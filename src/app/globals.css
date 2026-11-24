@@ -152,3 +152,4 @@ body { background: var(--bg); }
 .g-bpmlock { display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 6px; border-radius: 12px; box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); } .g-bpmlock.on { outline: 1px solid var(--accent); } .g-bpmlock .g-in { width: 64px; text-align: center; min-height: 28px; padding: 2px 4px; } .g-bpmlock .g-row { margin: 0; gap: 4px; justify-content: center; }
 .g-fader input:disabled { opacity: .45; }
 .g-bpmlock .g-row { flex-wrap: nowrap !important; } .g-bpmlock .g-in { width: 48px !important; } .g-bpmlock .g-btn.tiny { padding: 2px 8px; min-width: 24px; }
+@media (max-width: 820px) { .g-lctl { flex-wrap: wrap; } .g-lctl .g-knobwrap { margin-left: 0; } .g-seg button { min-width: 18px; padding: 3px 2px; } }
