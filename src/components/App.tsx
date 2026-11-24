@@ -1,8 +1,10 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { midi, targets } from '../engine/midi';
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
 
 const engine = new Engine();
+if (typeof window !== 'undefined') (window as any).__midi = midi;
 if (typeof window !== 'undefined') (window as any).__dj = engine;
 type SyncMode = 'full' | 'tempo' | 'off';
 type Theme = 'light' | 'dark';
@@ -43,12 +45,18 @@ function Wave({ deck }: { deck: () => Deck | null }) {
     return <div className="g-wave"><canvas ref={zoom} className="g-zoom" /><canvas ref={over} className="g-over" onPointerDown={seek} aria-label="Track overview, tap to seek" /></div>;
 }
 
+function LoopBar({ slot }: { slot?: LoopSlot }) {
+    const r = useRef<HTMLDivElement>(null);
+    useEffect(() => { let id = 0; const t = () => { if (r.current && slot) { const pr = slot.playing ? slot.progress() : 0; r.current.style.width = pr * 100 + '%'; r.current.style.opacity = slot.armed ? '.3' : '1'; } id = requestAnimationFrame(t); }; id = requestAnimationFrame(t); return () => cancelAnimationFrame(id); }, [slot]);
+    return <div className="g-lbar"><div ref={r} /></div>;
+}
+
 // Rotary knob: drag up/down or use arrow keys. Double tap resets.
-function Knob({ label, min, max, value, onChange, reset, fmtv }: { label: string; min: number; max: number; value: number; onChange: (v: number) => void; reset: number; fmtv?: (v: number) => string }) {
-    const drag = useRef<{ y: number; v: number } | null>(null);
+function Knob({ label, min, max, value, onChange, reset, fmtv, mid }: { mid?: string; label: string; min: number; max: number; value: number; onChange: (v: number) => void; reset: number; fmtv?: (v: number) => string }) {
+    const drag = useRef<{ y: number; v: number } | null>(null); const mp = useMap(mid, label, min, max, onChange);
     const norm = (value - min) / (max - min), ang = -135 + norm * 270;
     const set = (v: number) => onChange(Math.max(min, Math.min(max, v)));
-    return <div className="g-knobwrap"><div className="g-knob" role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(value * 10) / 10}
+    return <div className={'g-knobwrap' + mp.cls} onClickCapture={mp.pick}><div className="g-knob" role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(value * 10) / 10}
         onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag.current = { y: e.clientY, v: value }; }}
         onPointerMove={(e) => { if (drag.current) set(drag.current.v + ((drag.current.y - e.clientY) / 150) * (max - min)); }}
         onPointerUp={() => { drag.current = null; }} onDoubleClick={() => onChange(reset)}
@@ -56,8 +64,16 @@ function Knob({ label, min, max, value, onChange, reset, fmtv }: { label: string
         <i className="g-ticks" /><i className="g-cap" style={{ transform: `rotate(${ang}deg)` }}><b /></i></div><span className="g-klabel">{label}</span><span className="g-kval">{fmtv ? fmtv(value) : ''}</span></div>;
 }
 
-function Fader({ label, min, max, step, value, onChange, reset, sub }: { label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; reset?: number; sub?: string }) {
-    return <label className="g-fader"><input type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(parseFloat(e.target.value))} onDoubleClick={() => reset !== undefined && onChange(reset)} /><span className="g-klabel">{label}</span>{sub && <span className="g-kval">{sub}</span>}</label>;
+function useMap(id: string | undefined, label: string, min: number, max: number, onChange: (v: number) => void) {
+    const cb = useRef(onChange); cb.current = onChange; const [, f] = useState(0);
+    useEffect(() => { if (!id) return; targets.set(id, { label, apply: (n) => cb.current(min + n * (max - min)) }); const s = () => f((x) => x + 1); midi.subs.add(s); return () => { midi.subs.delete(s); targets.delete(id); }; }, [id, label, min, max]);
+    const learn = !!id && midi.learning; const bound = !!id && Object.values(midi.map).includes(id);
+    return { cls: (learn ? ' learn' : '') + (bound ? ' bound' : '') + (learn && midi.armed === id ? ' armed' : ''), pick: (e: React.SyntheticEvent) => { if (learn) { e.preventDefault(); e.stopPropagation(); midi.armed = id!; midi.emit(); } } };
+}
+
+function Fader({ label, min, max, step, value, onChange, reset, sub, mid, disabled }: { disabled?: boolean; mid?: string; label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; reset?: number; sub?: string }) {
+    const mp = useMap(mid, label, min, max, onChange);
+    return <label className={'g-fader' + mp.cls} onClickCapture={mp.pick}><input type="range" disabled={disabled} min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(parseFloat(e.target.value))} onDoubleClick={() => reset !== undefined && onChange(reset)} /><span className="g-klabel">{label}</span>{sub && <span className="g-kval">{sub}</span>}</label>;
 }
 
 function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump: () => void; tick: number; syncMode: SyncMode; setStatus: (s: string) => void }) {
@@ -71,12 +87,12 @@ function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump:
     useEffect(() => { let raf = 0; const u = () => { raf = requestAnimationFrame(u); const x = d(); if (x && time.current) time.current.textContent = x.meta ? fmt(x.pos()) : '0:00'; if (x && plat.current) plat.current.style.setProperty('--rot', x.meta ? `${(x.pos() * 200) % 360}deg` : '0deg'); }; raf = requestAnimationFrame(u); return () => cancelAnimationFrame(raf); });
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
-    const play = () => { const x = d(); if (!x || !x.meta) return; engine.init(); const o = other(); if (!x.playing && syncMode !== 'off' && o.playing && o.meta && o.meta.bpm) { if (syncMode === 'full') x.sync(o); else x.setRate(Math.min(1.5, Math.max(0.5, (o.meta.bpm * o.rate) / x.meta.bpm))); setStatus(`Auto-sync: Deck ${'AB'[idx]} matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM`); } x.toggle(); bump(); f(); };
-    const doSync = () => { const x = d(); if (!x) return; const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
-    const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq({ ...eq, [b]: v }); d()?.setEq(b, v); };
+    const play = () => { const x = d(); if (!x || !x.meta) return; engine.init(); const o = other(); if (!engine.lockBpm && !x.playing && syncMode !== 'off' && o.playing && o.meta && o.meta.bpm) { if (syncMode === 'full') x.sync(o); else x.setRate(Math.min(1.5, Math.max(0.5, (o.meta.bpm * o.rate) / x.meta.bpm))); setStatus(`Auto-sync: Deck ${'AB'[idx]} matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM`); } x.toggle(); bump(); f(); };
+    const doSync = () => { const x = d(); if (!x) return; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
+    const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
     const loopBtn = (n: number) => { const x = d(); if (!x) return; if (x.loop.on && Math.abs(x.loop.end - x.loop.start - n * x.beatLen()) < 0.001) x.setLoop(null); else x.setLoop(n); f(); };
-    const nudge = (dv: number) => { const v = Math.max(-16, Math.min(16, tempo + dv)); setTempo(v); d()?.setRate(1 + v / 100); f(); };
+    const nudge = (dv: number) => { if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM. Unlock to change it.'); return; } const v = Math.max(-16, Math.min(16, tempo + dv)); setTempo(v); d()?.setRate(1 + v / 100); f(); };
     const db = (v: number) => (v > 0 ? '+' : '') + v.toFixed(0);
     return <section className={'g-deck deck' + 'AB'[idx]}>
         <header className="g-dhead"><b className="g-badge">{'AB'[idx]}</b>
@@ -94,10 +110,10 @@ function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump:
         <div className="g-row">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '')} onClick={() => { d()?.hotCue(i, clr); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
             <button type="button" className={'g-btn ghost' + (clr ? ' on' : '')} onClick={() => setClr(!clr)}>clear</button></div>
         <div className="g-panel"><span className="g-ptitle">EQ</span>
-            <div className="g-knobs">{(['high', 'mid', 'low'] as const).map((b) => <div key={b} className="g-kcol"><Knob label={b.toUpperCase()} min={-24} max={12} value={eq[b]} reset={0} onChange={(v) => setBand(b, v)} fmtv={(v) => db(v) + ' dB'} /><button type="button" className={'g-btn tiny' + (kill[b] ? ' on' : '')} onClick={() => toggleKill(b)}>kill</button></div>)}
-                <div className="g-kcol"><Knob label="FILTER" min={-1} max={1} value={filt} reset={0} onChange={(v) => { setFilt(v); d()?.setFilter(v); }} fmtv={(v) => (Math.abs(v) < 0.03 ? 'off' : v < 0 ? 'low-pass' : 'high-pass')} /></div></div></div>
+            <div className="g-knobs">{(['high', 'mid', 'low'] as const).map((b) => <div key={b} className="g-kcol"><Knob mid={'AB'[idx] + '.eq.' + b} label={b.toUpperCase()} min={-24} max={12} value={eq[b]} reset={0} onChange={(v) => setBand(b, v)} fmtv={(v) => db(v) + ' dB'} /><button type="button" className={'g-btn tiny' + (kill[b] ? ' on' : '')} onClick={() => toggleKill(b)}>kill</button></div>)}
+                <div className="g-kcol"><Knob mid={'AB'[idx] + '.filter'} label="FILTER" min={-1} max={1} value={filt} reset={0} onChange={(v) => { setFilt(v); d()?.setFilter(v); }} fmtv={(v) => (Math.abs(v) < 0.03 ? 'off' : v < 0 ? 'low-pass' : 'high-pass')} /></div></div></div>
         <div className="g-faders">
-            <div className="g-panel g-pf"><span className="g-ptitle">LEVEL</span><div className="g-fr"><Fader label="VOL" min={0} max={1} step={0.01} value={vol} onChange={(v) => { setVol(v); d()?.setVol(v); }} /><Fader label="TEMPO" min={-16} max={16} step={0.1} value={tempo} reset={0} onChange={(v) => { setTempo(v); d()?.setRate(1 + v / 100); f(); }} sub={(tempo >= 0 ? '+' : '') + tempo.toFixed(1) + '%'} /></div></div>
+            <div className="g-panel g-pf"><span className="g-ptitle">LEVEL</span><div className="g-fr"><Fader mid={'AB'[idx] + '.vol'} label="VOL" min={0} max={1} step={0.01} value={vol} onChange={(v) => { setVol(v); d()?.setVol(v); }} /><Fader mid={'AB'[idx] + '.tempo'} label="TEMPO" disabled={!!engine.lockBpm} min={-16} max={16} step={0.1} value={tempo} reset={0} onChange={(v) => { setTempo(v); d()?.setRate(1 + v / 100); f(); }} sub={(tempo >= 0 ? '+' : '') + tempo.toFixed(1) + '%'} /></div></div>
             <div className="g-panel g-pfx"><span className="g-ptitle">FX</span><div className="g-row">{(['echo', 'reverb', 'flanger'] as FxType[]).map((t) => <button type="button" key={t} className={'g-btn' + (fx === t ? ' on' : '')} onClick={() => { setFx(t); d()?.setFx(t, amt); }}>{t}</button>)}</div>
                 <label className="g-amt"><span className="g-klabel">AMOUNT</span><input type="range" min={0} max={1} step={0.01} value={amt} aria-label="FX amount" onChange={(e) => { const v = parseFloat(e.target.value); setAmt(v); d()?.setFx(fx, v); }} /></label></div>
         </div>
@@ -140,7 +156,7 @@ export function App() {
             const buf = it.demo ? demoBufs[it.demo] : await engine.decode(it.file!);
             dk.pause(); dk.load(buf, it.meta);
             const o = engine.decks[1 - di];
-            if (syncMode !== 'off' && o.playing && o.meta && o.meta.bpm && it.meta.bpm) { dk.setRate((o.meta.bpm * o.rate) / it.meta.bpm); setStatus(`Loaded on ${'AB'[di]}: tempo auto-matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM (beat aligns when you press PLAY).`); } else setStatus(`Loaded "${it.meta.name}" on Deck ${'AB'[di]}.`);
+            if (engine.lockBpm && it.meta.bpm) setStatus(`Loaded on ${'AB'[di]}: locked to ${engine.lockBpm} BPM (rate ${(dk.rate * 100).toFixed(1)}%).`); else if (syncMode !== 'off' && o.playing && o.meta && o.meta.bpm && it.meta.bpm) { dk.setRate((o.meta.bpm * o.rate) / it.meta.bpm); setStatus(`Loaded on ${'AB'[di]}: tempo auto-matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM (beat aligns when you press PLAY).`); } else setStatus(`Loaded "${it.meta.name}" on Deck ${'AB'[di]}.`);
         } catch { setStatus('Could not decode that file.'); }
         setBusy(''); bump();
     };
@@ -149,6 +165,11 @@ export function App() {
     const onDrop = (e: React.DragEvent) => { e.preventDefault(); void importFiles(e.dataTransfer.files); };
     const padNames = ['Kick', 'Snare', 'Clap', 'Hat', 'Horn', 'Siren', 'Laser', 'Riser'];
     const sorted = [...shown].sort((a, b) => a.meta.bpm - b.meta.bpm);
+    const xfm = useMap('xfade', 'CROSSFADER', 0, 1, (v) => { setXf(v); engine.init(); engine.setCrossfader(v); });
+    const [mopen, setMopen] = useState(false); const [, mtick] = useState(0);
+    useEffect(() => { midi.load(); void midi.init(); const f = () => mtick((x) => x + 1); midi.subs.add(f); const iv = setInterval(() => engine.loops.forEach((l) => l.refresh()), 100); return () => { midi.subs.delete(f); clearInterval(iv); }; }, []);
+    const [lockVal, setLockVal] = useState(120); const [lockOn, setLockOn] = useState(false);
+    const applyLock = (on: boolean, v: number) => { setLockOn(on); setLockVal(v); engine.setLock(on ? v : null); bump(); lb(); };
     const [, loopTick] = useState(0); const lb = () => loopTick((t) => t + 1);
     const loadLoop = async (i: number, f: File) => { try { engine.init(); const buf = await engine.decode(f); const m = engine.analyse(buf, f.name); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div className="g-app" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
@@ -159,23 +180,31 @@ export function App() {
         <div className="g-decks" data-dv={dv}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} />
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
+                <div className={'g-bpmlock' + (lockOn ? ' on' : '')}><span className="g-klabel">MASTER BPM</span><div className="g-row"><button type="button" className="g-btn tiny" aria-label="BPM down" onClick={() => applyLock(lockOn, Math.max(60, +(lockVal - 0.5).toFixed(1)))}>-</button><input type="number" className="g-in" min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); if (v >= 60 && v <= 200) applyLock(lockOn, v); else setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className="g-btn tiny" aria-label="BPM up" onClick={() => applyLock(lockOn, Math.min(200, +(lockVal + 0.5).toFixed(1)))}>+</button></div>
+                    <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button></div></div>
                 <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
                     <button type="button" role="switch" aria-checked={syncOn} aria-label="Auto-sync" className={'g-switch' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(!syncOn)}><i /></button>
                     <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
-                <div className="g-meterwrap"><div className="g-led" ref={meter} aria-label="Master level" /><Fader label="MASTER" min={0} max={1} step={0.01} value={master} onChange={(v) => { setMaster(v); engine.setMaster(v); }} /></div>
-                <div className="g-xf"><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
+                <div className="g-meterwrap"><div className="g-led" ref={meter} aria-label="Master level" /><Fader mid="master" label="MASTER" min={0} max={1} step={0.01} value={master} onChange={(v) => { setMaster(v); engine.setMaster(v); }} /></div>
+                <div className={'g-xf' + xfm.cls} onClickCapture={xfm.pick}><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
             <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} />
         </div>
+        <section className={'g-panel g-midi' + (mopen ? ' open' : '')}><button type="button" className={'g-btn tiny' + (midi.learning ? ' on' : '')} aria-expanded={mopen} onClick={() => setMopen(!mopen)}>MIDI{midi.learning ? ' LEARN' : ''}</button>
+            {mopen && <div className="g-mbody"><span>{!midi.supported ? 'This browser has no Web MIDI (use Chrome or Edge on desktop or Android).' : midi.error ? midi.error : midi.devices.length ? 'Connected: ' + midi.devices.join(', ') : 'No MIDI device found. Plug one in.'}</span>
+                <button type="button" className={'g-btn tiny' + (midi.learning ? ' on' : '')} disabled={!midi.supported} onClick={() => { midi.learning = !midi.learning; midi.armed = null; midi.emit(); }}>{midi.learning ? 'Done' : 'Learn'}</button>
+                <button type="button" className={'g-btn tiny' + (midi.wizard ? ' on' : '')} disabled={!midi.supported || !midi.devices.length} title="Walks through every knob and fader: move one control on your controller for each step" onClick={() => (midi.wizard ? (midi.wizard = false, midi.learning = false, midi.emit()) : midi.startWizard())}>{midi.wizard ? 'Stop auto-map' : 'Auto-map controller'}</button>{midi.wizard && <><b>Move on controller: {midi.currentLabel()} ({midi.step + 1}/{midi.order().length})</b><button type="button" className="g-btn tiny" onClick={() => midi.skip()}>Skip</button></>}
+                <button type="button" className="g-btn tiny" onClick={() => midi.clearAll()}>Clear all</button>
+                <span>{Object.keys(midi.map).length} mapped{midi.learning ? (midi.armed ? ' | move a knob on your controller' : ' | click a knob or fader here') : ''}{midi.last ? ' | ' + midi.last : ''}</span></div>}</section>
         <div className="g-lower">
         <section className="g-panel g-pads"><span className="g-ptitle">LOOP MACHINE (KEYS 1-8)</span>
-            <div className="g-loops">                {Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '')}>
-                    <div className="g-lh"><small>{i + 1}</small><b title={L?.name}>{L?.buf ? L.name : 'Empty'}</b>{L?.buf && L.bpm > 0 && <span className="g-lb">{L.bpm.toFixed(0)} BPM</span>}</div>
-                    <div className="g-row">
-                        <label className="g-btn file tiny">{L?.buf ? 'Replace' : 'Upload loop'}<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLoop(i, f); e.target.value = ''; }} /></label>
-                        <button type="button" className={'g-btn tiny' + (L?.playing ? ' on' : '')} disabled={!L?.buf} onClick={() => { L?.toggle(); lb(); }}>{L?.playing ? 'Stop' : 'Play'}</button>
-                        <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!L?.buf || !L.bpm} title="Match this loop's tempo to the playing deck" onClick={() => { L?.setMatch(!L.match); lb(); }}>Match</button>
-                        <button type="button" className="g-btn tiny" disabled={!L?.buf} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button></div>
-                    <label className="g-amt"><span className="g-klabel">VOL</span><input type="range" min={0} max={1} step={0.01} defaultValue={0.8} aria-label={'Loop ' + (i + 1) + ' volume'} disabled={!L?.buf} onChange={(e) => L?.setVol(parseFloat(e.target.value))} /></label></div>; })}</div></section>
+            <div className="g-loops">{Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; const has = !!L?.buf; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '') + (L?.armed ? ' armed' : '')}>
+                    <div className="g-lh"><small>{i + 1}</small><b title={L?.name}>{has ? L!.name : 'Empty slot'}</b>{has && <span className="g-lb">{engine.masterBpm() && L!.match ? engine.masterBpm()!.toFixed(0) : L!.bpm.toFixed(0)} BPM</span>}<button type="button" className="g-x" disabled={!has} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button></div>
+                    {has ? <button type="button" className="g-lpad" onClick={() => { L!.toggle(); lb(); setTimeout(lb, ((L!.lastDelay || 0) * 1000) + 60); }}>{L!.playing ? (L!.armed ? 'WAITING FOR BAR' : 'PLAYING') : 'PLAY'}</button>
+                        : <label className="g-lpad file">+ LOAD LOOP<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLoop(i, f); e.target.value = ''; }} /></label>}
+                    <LoopBar slot={L} />
+                    <div className="g-lctl"><div className="g-seg" role="group" aria-label="Loop length in bars">{[1, 2, 4, 8, 16].map((n) => <button key={n} type="button" className={L?.bars === n ? 'on' : ''} disabled={!has} onClick={() => { L!.setBars(n); lb(); }}>{n}</button>)}</div>
+                        <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!has} title="Lock to the playing deck's tempo and start on its next bar" onClick={() => { L!.setMatch(!L!.match); lb(); }}>SYNC</button>
+                        <Knob mid={'loop' + (i + 1) + '.vol'} label="VOL" min={0} max={1} value={L?.vol ?? 0.8} reset={0.8} onChange={(v) => { L?.setVol(v); lb(); }} /></div></div>; })}</div></section>
         <section className="g-panel g-lib"><div className="g-libhead"><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span></div>
             <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
                 <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>

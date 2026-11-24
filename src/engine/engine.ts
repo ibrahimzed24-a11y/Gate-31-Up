@@ -71,7 +71,13 @@ export class Engine {
     }
 
     /** tempo of the playing deck (or null) used to match loops */
-    masterBpm(): number | null { const d = this.decks.find((x) => x.playing && x.meta && x.meta.bpm); return d ? d.meta!.bpm * d.rate : null; }
+    lockBpm: number | null = null;
+    /** lock the whole set to one tempo: every loaded deck (and sync'd loop) follows it */
+    setLock(bpm: number | null) {
+        this.lockBpm = bpm ? Math.max(60, Math.min(200, bpm)) : null;
+        if (this.lockBpm) for (const d of this.decks) if (d.meta && d.meta.bpm) d.setRate(this.lockBpm / d.meta.bpm);
+    }
+    masterBpm(): number | null { if (this.lockBpm) return this.lockBpm; const d = this.decks.find((x) => x.playing && x.meta && x.meta.bpm); return d ? d.meta!.bpm * d.rate : null; }
     // ---------- sampler (all synthesized, no copyrighted audio) ----------
     pad(i: number) {
         this.init();
@@ -146,7 +152,7 @@ export class Deck {
     private reanchor() { this.anchorPos = this.pos(); this.anchorTime = this.e.ctx.currentTime; }
     load(buf: AudioBuffer, meta: TrackMeta) {
         this.stopSrc(); this.playing = false; this.buffer = buf; this.meta = meta; this.anchorPos = 0; this.cue = meta.firstBeat;
-        this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.setRate(1); this.updateFx();
+        this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
     }
     private stopSrc() { if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
     private startSrc() {
@@ -255,19 +261,49 @@ export function makeDemo(ctx: AudioContext, kind: 'house' | 'techno'): AudioBuff
 
 /** One loop slot: any uploaded audio, looped seamlessly; many slots can play at once. */
 export class LoopSlot {
-    name = ''; buf: AudioBuffer | null = null; bpm = 0; playing = false; vol = 0.8; match = false;
+    name = ''; buf: AudioBuffer | null = null; bpm = 0; bars = 1; playing = false; armed = false; vol = 0.8; match = false;
+    startAt = 0; lastDelay = 0;
     private src: AudioBufferSourceNode | null = null; private gain: GainNode | null = null;
     constructor(private e: Engine) {}
-    load(buf: AudioBuffer, name: string, bpm: number) { this.stop(); this.buf = buf; this.name = name; this.bpm = bpm; }
+    load(buf: AudioBuffer, name: string, bpm: number) {
+        this.stop(); this.buf = buf; this.name = name;
+        // guess bar count from detected tempo, snap to 1/2/4/8/16, then derive exact loop tempo from it
+        const guess = bpm > 0 ? (buf.duration * bpm) / 240 : 1; const opts = [1, 2, 4, 8, 16];
+        this.bars = opts.reduce((a, b) => (Math.abs(b - guess) < Math.abs(a - guess) ? b : a), 1); this.syncBpm(); this.match = true;
+    }
+    syncBpm() { this.bpm = this.buf ? (this.bars * 240) / this.buf.duration : 0; }
+    setBars(n: number) { this.bars = n; this.syncBpm(); this.refresh(); }
     clear() { this.stop(); this.buf = null; this.name = ''; this.bpm = 0; }
     rate(): number { const m = this.e.masterBpm(); return this.match && m && this.bpm ? Math.min(2, Math.max(0.5, m / this.bpm)) : 1; }
+    /** seconds (audio clock) until the next bar line of the playing deck; 0 when nothing to sync to */
+    delayToBar(): number {
+        const d = this.e.decks.find((x) => x.playing && x.meta && x.meta.bpm); if (!d || !this.match) return 0;
+        const bl = d.beatLen(), idx = (d.pos() - d.meta!.firstBeat) / bl, next = Math.ceil(idx / 4 - 1e-6) * 4;
+        return Math.max(0, ((next - idx) * bl) / d.rate);
+    }
     start() {
         if (!this.buf || this.playing) return; this.e.init();
         const c = this.e.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf; s.loop = true; s.playbackRate.value = this.rate(); g.gain.value = this.vol;
-        s.connect(g); g.connect(this.e.sampler); s.start(); this.src = s; this.gain = g; this.playing = true;
+        s.connect(g); g.connect(this.e.sampler); const delay = this.delayToBar(); this.lastDelay = delay; this.startAt = c.currentTime + delay; s.start(this.startAt); this.src = s; this.gain = g; this.playing = true;
+        if (delay > 0.02) { this.armed = true; setTimeout(() => { this.armed = false; }, delay * 1000); }
+        this.rateAt = c.currentTime; this.posAtRate = 0;
     }
-    stop() { if (this.src) { try { this.src.stop(); } catch { /* already stopped */ } this.src.disconnect(); } this.gain?.disconnect(); this.src = null; this.gain = null; this.playing = false; }
+    private rateAt = 0; private posAtRate = 0;
+    /** position inside the loop as 0..1 (0 while armed) */
+    progress(): number {
+        if (!this.src || !this.buf) return 0; const c = this.e.ctx; if (c.currentTime < this.startAt) return 0;
+        const from = Math.max(this.rateAt, this.startAt); const sec = this.posAtRate + (c.currentTime - from) * this.src.playbackRate.value;
+        return (((sec / this.buf.duration) % 1) + 1) % 1;
+    }
+    /** keep playbackRate locked to the master tempo */
+    refresh() {
+        if (!this.src) return; const r = this.rate(); if (Math.abs(this.src.playbackRate.value - r) < 1e-4) return;
+        const c = this.e.ctx, from = Math.max(this.rateAt, this.startAt);
+        if (c.currentTime > from) this.posAtRate += (c.currentTime - from) * this.src.playbackRate.value; this.rateAt = Math.max(c.currentTime, this.startAt);
+        this.src.playbackRate.value = r;
+    }
+    stop() { if (this.src) { try { this.src.stop(); } catch { /* already stopped */ } this.src.disconnect(); } this.gain?.disconnect(); this.src = null; this.gain = null; this.playing = false; this.armed = false; }
     toggle() { if (this.playing) this.stop(); else this.start(); }
     setVol(v: number) { this.vol = v; if (this.gain) this.gain.gain.value = v; }
-    setMatch(m: boolean) { this.match = m; if (this.src) this.src.playbackRate.value = this.rate(); }
+    setMatch(m: boolean) { this.match = m; this.refresh(); }
 }
