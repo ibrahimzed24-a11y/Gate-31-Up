@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import '@fontsource-variable/montserrat';
 
 export const metadata: Metadata = {
   title: 'Gate 31',

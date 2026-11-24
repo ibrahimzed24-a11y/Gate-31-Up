@@ -172,3 +172,7 @@ body { background: var(--bg); }
   .g-deck .g-name { font-size: 15px; } .g-brand h1 { font-size: 26px; } .g-bpmlock .g-in { width: 56px !important; padding: 2px 2px; font-size: 13px; }
   .g-app.simple .g-deck .g-platwrap { align-self: start; } .g-app.simple .g-btn.big { min-height: 40px; font-size: 14px; }
 }
+/* font: Montserrat (geometric bold sans, close to the Serato / Traktor look) */
+.g-app, .g-app button, .g-app input, .g-app select { font-family: 'Montserrat Variable', Montserrat, Inter, system-ui, sans-serif; }
+.g-ptitle, .g-brand h1, .g-bpmn, .g-name { font-weight: 800; } .g-brand h1 { letter-spacing: 3px; }
+@media (min-width: 1300px) { .g-app { font-size: 14px; } .g-deck .g-name { font-size: 14px; } .g-btn { letter-spacing: 0; } .g-lpad { letter-spacing: 1px; font-size: 10.5px; } }
