@@ -1,0 +1,549 @@
+{
+ "schema": 1,
+ "id": "ddj-rev1",
+ "name": "Pioneer DDJ-REV1",
+ "vendor": "Pioneer DJ / AlphaTheta",
+ "match": "DDJ-?\\s?REV\\s?1",
+ "source": "https://downloads.support.alphatheta.com/software_info/dj-controllers/DDJ-REV1/DDJ-REV1_MIDI_Message_List_E1.pdf",
+ "notes": "Deck n uses MIDI channel n (decks 3/4 not used). Mixer on channel 7. Pads: channel 8/10 (+SHIFT 9/11). Not mapped: headphone cue, tempo range, pad modes other than hot cue, LEDs.",
+ "outputs": [],
+ "controls": [
+  {
+   "action": "A.trim",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 4,
+    "lsb": 36,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "A.vol",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 19,
+    "lsb": 51,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "A.eq.high",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 7,
+    "lsb": 39,
+    "encoding": "abs14"
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "A.eq.mid",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 11,
+    "lsb": 43,
+    "encoding": "abs14"
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "A.eq.low",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 15,
+    "lsb": 47,
+    "encoding": "abs14"
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "A.tempo",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 0,
+    "lsb": 32,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "A.filter",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 23,
+    "lsb": 55,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "A.jog",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 34,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.jog",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 35,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.jogw",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 33,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.jogs",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 31,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.jogw",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 38,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.trim",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 4,
+    "lsb": 36,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "B.vol",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 19,
+    "lsb": 51,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "B.eq.high",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 7,
+    "lsb": 39,
+    "encoding": "abs14"
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "B.eq.mid",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 11,
+    "lsb": 43,
+    "encoding": "abs14"
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "B.eq.low",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 15,
+    "lsb": 47,
+    "encoding": "abs14"
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "B.tempo",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 0,
+    "lsb": 32,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "B.filter",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 24,
+    "lsb": 56,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "B.jog",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 34,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.jog",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 35,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.jogw",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 33,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.jogs",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 31,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.jogw",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 38,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "xfade",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 31,
+    "lsb": 63,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "master",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 8,
+    "lsb": 40,
+    "encoding": "abs14"
+   }
+  },
+  {
+   "action": "browse",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 64,
+    "encoding": "rel-signed"
+   }
+  },
+  {
+   "action": "A.touch",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 54
+   }
+  },
+  {
+   "action": "A.touch",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 103
+   }
+  },
+  {
+   "action": "A.play",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 11
+   }
+  },
+  {
+   "action": "A.cue",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 12
+   }
+  },
+  {
+   "action": "A.sync",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 88
+   }
+  },
+  {
+   "action": "A.loop4",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 20
+   }
+  },
+  {
+   "action": "A.loophalf",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 18
+   }
+  },
+  {
+   "action": "A.loopdouble",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 19
+   }
+  },
+  {
+   "action": "A.hot0",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 0
+   }
+  },
+  {
+   "action": "A.hotclr0",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 0
+   }
+  },
+  {
+   "action": "A.hot1",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 1
+   }
+  },
+  {
+   "action": "A.hotclr1",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 1
+   }
+  },
+  {
+   "action": "A.hot2",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 2
+   }
+  },
+  {
+   "action": "A.hotclr2",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 2
+   }
+  },
+  {
+   "action": "A.hot3",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 3
+   }
+  },
+  {
+   "action": "A.hotclr3",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 3
+   }
+  },
+  {
+   "action": "B.touch",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 54
+   }
+  },
+  {
+   "action": "B.touch",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 103
+   }
+  },
+  {
+   "action": "B.play",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 11
+   }
+  },
+  {
+   "action": "B.cue",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 12
+   }
+  },
+  {
+   "action": "B.sync",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 88
+   }
+  },
+  {
+   "action": "B.loop4",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 20
+   }
+  },
+  {
+   "action": "B.loophalf",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 18
+   }
+  },
+  {
+   "action": "B.loopdouble",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 19
+   }
+  },
+  {
+   "action": "B.hot0",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 0
+   }
+  },
+  {
+   "action": "B.hotclr0",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 0
+   }
+  },
+  {
+   "action": "B.hot1",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 1
+   }
+  },
+  {
+   "action": "B.hotclr1",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 1
+   }
+  },
+  {
+   "action": "B.hot2",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 2
+   }
+  },
+  {
+   "action": "B.hotclr2",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 2
+   }
+  },
+  {
+   "action": "B.hot3",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 3
+   }
+  },
+  {
+   "action": "B.hotclr3",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 3
+   }
+  },
+  {
+   "action": "load.A",
+   "input": {
+    "type": "note",
+    "channel": 7,
+    "number": 70
+   }
+  },
+  {
+   "action": "load.B",
+   "input": {
+    "type": "note",
+    "channel": 7,
+    "number": 71
+   }
+  }
+ ]
+}
