@@ -64,3 +64,13 @@ body { background: var(--bg); }
 .g-loop { padding: 10px 12px; border-radius: 16px; box-shadow: 5px 5px 11px var(--sh), -5px -5px 11px var(--hi); display: flex; flex-direction: column; gap: 8px; min-width: 0; } .g-loop.on { outline: 2px solid var(--accent); }
 .g-lh { display: flex; align-items: center; gap: 8px; min-width: 0; } .g-lh b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; } .g-lh small, .g-lb { color: var(--ink2); font-size: 12px; }
 @media (min-width: 821px) { .g-loops { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.g-libhead { display: flex; align-items: center; gap: 12px; } .g-count { min-width: 28px; padding: 2px 10px; border-radius: 12px; text-align: center; color: var(--accent); font-weight: 700; box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); }
+.g-libbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 10px; } .g-libmain { min-width: 0; }
+.g-crates { display: flex; flex-direction: column; gap: 8px; }
+.g-crate { border: 0; background: var(--bg); color: var(--ink); font: inherit; text-align: left; min-height: 40px; padding: 6px 14px; border-radius: 14px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-shadow: 4px 4px 9px var(--sh), -4px -4px 9px var(--hi); } .g-crate b { color: var(--ink2); font-weight: 600; }
+.g-crate.on { color: var(--accent); font-weight: 700; box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); } .g-crate.on b { color: var(--accent); }
+.g-newcrate { display: flex; gap: 8px; align-items: center; margin-top: 4px; } .g-newcrate .g-in { flex: 1; min-width: 0; } .g-round { width: 40px; padding: 0; border-radius: 50%; font-size: 20px; flex: none; }
+.g-tip { color: var(--ink2); font-size: 12px; margin: 14px 4px 0; } .g-tip kbd { font: inherit; padding: 1px 8px; border-radius: 8px; box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); }
+@media (min-width: 821px) { .g-libbody { grid-template-columns: 220px minmax(0, 1fr); } .g-crates { border-right: 1px solid var(--sh); padding-right: 16px; } }
+.g-in::placeholder { color: var(--ink2); opacity: .8; }

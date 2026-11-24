@@ -106,7 +106,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump:
 
 export function App() {
     const [items, setItems] = useState<Item[]>([]); const [playlists, setPlaylists] = useState<string[]>(['Library']); const [pl, setPl] = useState('Library');
-    const [target, setTarget] = useState('Suno import'); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
+    const [newCrate, setNewCrate] = useState(''); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
     const [theme, setTheme] = useState<Theme>('light');
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
@@ -127,7 +127,7 @@ export function App() {
     const importFiles = async (files: FileList | File[]) => {
         const list = Array.from(files).filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff)$/i.test(f.name));
         if (!list.length) { setStatus('No audio files found in that selection.'); return; }
-        engine.init(); const name = target.trim() || 'Imported'; const out: Item[] = []; let fail = 0;
+        engine.init(); const name = pl === 'Library' ? 'Imported' : pl; const out: Item[] = []; let fail = 0;
         for (let i = 0; i < list.length; i++) {
             setBusy(`Analysing ${i + 1}/${list.length}: ${list[i].name}`); await new Promise((r) => setTimeout(r, 20));
             try { const buf = await engine.decode(list[i]); out.push({ meta: engine.analyse(buf, list[i].name.replace(/\.[^.]+$/, '')), file: list[i], playlist: name }); } catch { fail++; }
@@ -174,17 +174,25 @@ export function App() {
                         <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!L?.buf || !L.bpm} title="Match this loop's tempo to the playing deck" onClick={() => { L?.setMatch(!L.match); lb(); }}>Match</button>
                         <button type="button" className="g-btn tiny" disabled={!L?.buf} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button></div>
                     <label className="g-amt"><span className="g-klabel">VOL</span><input type="range" min={0} max={1} step={0.01} defaultValue={0.8} aria-label={'Loop ' + (i + 1) + ' volume'} disabled={!L?.buf} onChange={(e) => L?.setVol(parseFloat(e.target.value))} /></label></div>; })}</div></section>
-        <section className="g-panel g-lib"><span className="g-ptitle">LIBRARY</span>
-            <div className="g-row">{playlists.map((p) => <button type="button" key={p} className={'g-btn' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}</button>)}</div>
-            <div className="g-import"><input className="g-in" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Playlist name for import" placeholder="Playlist name" />
+        <section className="g-panel g-lib"><div className="g-libhead"><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span></div>
+            <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
+                <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>
+                {playlists.filter((p) => p !== 'Library').map((p) => <button type="button" key={p} className={'g-crate' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}<b>{items.filter((x) => x.playlist === p).length}</b></button>)}
+                <form className="g-newcrate" onSubmit={(e) => { e.preventDefault(); const n = newCrate.trim(); if (!n) return; setPlaylists((c) => (c.includes(n) ? c : [...c, n])); setPl(n); setNewCrate(''); }}>
+                    <input className="g-in" value={newCrate} onChange={(e) => setNewCrate(e.target.value)} aria-label="New crate name" placeholder="New crate" />
+                    <button type="submit" className="g-btn g-round" aria-label="Create crate" title="Create crate">+</button></form></aside>
+            <div className="g-libmain">
+            <div className="g-import">
                 <label className="g-btn file">Import audio files<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
                 <label className="g-btn file">Import folder<input type="file" multiple {...({ webkitdirectory: '' } as any)} onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
                 <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button></div>
-            <p className="g-hint">Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. The library clears when you reload.</p>
+            <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. The library clears when you reload.</p>
             <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
                 {sorted.map((it) => <div key={it.meta.id} className="g-track"><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb">{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
                     <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
+        </div></div>
         </section>
+        <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
         <p className="g-foot">Prototype limits: no key-lock (tempo change also shifts pitch), BPM assumes a steady tempo, no stems or recording yet, nothing is saved after reload.</p>
     </div>;
 }
