@@ -88,7 +88,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump:
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
     const play = () => { const x = d(); if (!x || !x.meta) return; engine.init(); const o = other(); if (!engine.lockBpm && !x.playing && syncMode !== 'off' && o.playing && o.meta && o.meta.bpm) { if (syncMode === 'full') x.sync(o); else x.setRate(Math.min(1.5, Math.max(0.5, (o.meta.bpm * o.rate) / x.meta.bpm))); setStatus(`Auto-sync: Deck ${'AB'[idx]} matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM`); } x.toggle(); bump(); f(); };
-    const doSync = () => { const x = d(); if (!x) return; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
+    const doSync = () => { const x = d(); if (!x) return; (engine as any).syncs = ((engine as any).syncs || 0) + 1; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
     const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
     const loopBtn = (n: number) => { const x = d(); if (!x) return; if (x.loop.on && Math.abs(x.loop.end - x.loop.start - n * x.beatLen()) < 0.001) x.setLoop(null); else x.setLoop(n); f(); };
@@ -169,13 +169,26 @@ export function App() {
     const [simple, setSimple] = useState(true);
     useEffect(() => { try { const v = localStorage.getItem('gate31.simple'); if (v !== null) setSimple(v === '1'); } catch { /* blocked */ } }, []);
     const toggleSimple = () => { const v = !simple; setSimple(v); try { localStorage.setItem('gate31.simple', v ? '1' : '0'); } catch { /* blocked */ } };
+    const [guide, setGuide] = useState(-1); // -1 hidden, 0..5 current step, 6 finished
+    const xfRef = useRef(0.5); xfRef.current = xf;
+    useEffect(() => { try { if (localStorage.getItem('gate31.guide') !== 'done') setGuide(0); } catch { setGuide(0); } }, []);
+    useEffect(() => {
+        if (guide < 0 || guide > 5) return;
+        const iv = setInterval(() => {
+            const [a, b] = engine.decks; const both = !!(a?.meta && b?.meta), anyPlay = !!(a?.playing || b?.playing), bothPlay = !!(a?.playing && b?.playing);
+            setGuide((g) => g === 0 && (a?.meta || b?.meta) ? 1 : g === 1 && anyPlay ? 2 : g === 2 && both ? 3 : g === 3 && bothPlay ? 4 : g === 4 && (engine as any).syncs > 0 ? 5 : g === 5 && Math.abs(xfRef.current - 0.5) > 0.15 ? 6 : g);
+        }, 300); return () => clearInterval(iv);
+    }, [guide]);
+    useEffect(() => { if (guide === 6) { try { localStorage.setItem('gate31.guide', 'done'); } catch { /* blocked */ } const t = setTimeout(() => setGuide(-1), 3500); return () => clearTimeout(t); } }, [guide]);
+    const endGuide = () => { try { localStorage.setItem('gate31.guide', 'done'); } catch { /* blocked */ } setGuide(-1); };
+    const guideText = ['Pick a track in the Library and press Load A (or Load B).', 'Press PLAY on the deck. You will hear it and see the waveform move.', 'Now load a second track on the other deck (press Load B if you used A).', 'Press PLAY on the second deck too.', 'Press SYNC on one deck. Gate 31 matches the tempo and the beat for you.', 'Slide the crossfader from A to B to mix the two tracks.', 'You are DJing! This guide will not show again.'];
     const [mopen, setMopen] = useState(false); const [, mtick] = useState(0);
     useEffect(() => { midi.load(); void midi.init(); const f = () => mtick((x) => x + 1); midi.subs.add(f); const iv = setInterval(() => engine.loops.forEach((l) => l.refresh()), 100); return () => { midi.subs.delete(f); clearInterval(iv); }; }, []);
     const [lockVal, setLockVal] = useState(120); const [lockOn, setLockOn] = useState(false);
     const applyLock = (on: boolean, v: number) => { setLockOn(on); setLockVal(v); engine.setLock(on ? v : null); bump(); lb(); };
     const [, loopTick] = useState(0); const lb = () => loopTick((t) => t + 1);
     const loadLoop = async (i: number, f: File) => { try { engine.init(); const buf = await engine.decode(f); const m = engine.analyse(buf, f.name); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
-    return <div className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
             <div className="g-topr"><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
@@ -192,7 +205,7 @@ export function App() {
                 <div className={'g-xf' + xfm.cls} onClickCapture={xfm.pick}><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
             <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} />
         </div>
-        <p className="g-steps"><b>1</b> Pick a track in the Library and press <i>Load A</i> or <i>Load B</i> <b>2</b> Press <i>PLAY</i> <b>3</b> Load a second track on the other deck, press <i>SYNC</i>, then slide the crossfader</p>
+        {guide >= 0 && <p className="g-steps" role="status"><b>{Math.min(guide + 1, 6)}</b><span className="g-gtext"><small>{guide < 6 ? `STEP ${guide + 1} OF 6` : 'DONE'}</small>{guideText[guide]}</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < guide ? 'done' : i === guide ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={endGuide} aria-label="Close guide">Skip guide</button></p>}
         <section className={'g-panel g-midi' + (mopen ? ' open' : '')}><button type="button" className={'g-btn tiny' + (midi.learning ? ' on' : '')} aria-expanded={mopen} onClick={() => setMopen(!mopen)}>MIDI{midi.learning ? ' LEARN' : ''}</button>
             {mopen && <div className="g-mbody"><span>{!midi.supported ? 'This browser has no Web MIDI (use Chrome or Edge on desktop or Android).' : midi.error ? midi.error : midi.devices.length ? 'Connected: ' + midi.devices.join(', ') : 'No MIDI device found. Plug one in.'}</span>
                 <button type="button" className={'g-btn tiny' + (midi.learning ? ' on' : '')} disabled={!midi.supported} onClick={() => { midi.learning = !midi.learning; midi.armed = null; midi.emit(); }}>{midi.learning ? 'Done' : 'Learn'}</button>
