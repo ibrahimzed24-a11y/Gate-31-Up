@@ -1,0 +1,100 @@
+// Beatgrid analyzer (Phase 1). Written for Gate 31 from published methods (onset strength, autocorrelation tempo, dynamic-programming beat tracking as described by Ellis 2007).
+// No code copied from Essentia, librosa or Mixxx. Pure functions: runs in a Web Worker, never in the audio thread.
+export interface BeatEvent { time_seconds: number; source_sample: number; beat_index: number; bar_index: number; beat_in_bar: number; confidence: number; source: 'algorithm' | 'manual' | 'corrected' }
+export interface BeatGrid {
+    analysis_version: string; duration_seconds: number; sample_rate: number;
+    tempo: { global_bpm: number; candidates_bpm: number[]; variable: boolean };
+    meter: { numerator: number; denominator: number; downbeat_confidence: number };
+    beat_events: BeatEvent[]; tempo_segments: { start_seconds: number; end_seconds: number; start_bpm: number; end_bpm: number }[];
+    overall_confidence: number; low_confidence_reasons: string[]; user_corrections: unknown[];
+}
+const SR = 22050, N = 1024, HOP = 256;
+function fft(re: Float64Array, im: Float64Array) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { const a = re[i]; re[i] = re[j]; re[j] = a; const b = im[i]; im[i] = im[j]; im[j] = b; } }
+    for (let len = 2; len <= n; len <<= 1) {
+        const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+        for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const a = i + k, b = a + len / 2; const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr; re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } }
+    }
+}
+function resample(x: Float32Array, from: number): Float32Array {
+    const r = from / SR, n = Math.floor(x.length / r), o = new Float32Array(n), w = Math.max(1, Math.round(r));
+    for (let i = 0; i < n; i++) { const s = Math.floor(i * r); let a = 0, c = 0; for (let k = 0; k < w && s + k < x.length; k++) { a += x[s + k]; c++; } o[i] = c ? a / c : 0; }
+    return o;
+}
+/** onset strength: positive log-magnitude spectral flux, one value per HOP samples */
+export function onsetStrength(x: Float32Array): Float32Array {
+    const frames = Math.max(0, Math.floor((x.length - N) / HOP)), env = new Float32Array(frames);
+    const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180; // about 40 Hz to 3.9 kHz
+    for (let f = 0; f < frames; f++) {
+        for (let i = 0; i < N; i++) { re[i] = x[f * HOP + i] * win[i]; im[i] = 0; }
+        fft(re, im); let flux = 0;
+        for (let k = lo; k < hi; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k]) / N * 8); const d = m - prev[k]; if (d > 0) flux += d; prev[k] = m; }
+        env[f] = flux;
+    }
+    let mean = 0; for (const v of env) mean += v; mean /= env.length || 1; let sd = 0; for (const v of env) sd += (v - mean) ** 2; sd = Math.sqrt(sd / (env.length || 1)) || 1;
+    for (let i = 0; i < env.length; i++) env[i] = Math.max(0, (env[i] - mean) / sd);
+    return env;
+}
+const FPS = SR / HOP; let ONSET_LAG = -0.0085; // measured: beats came out 8.5 ms early on synthetic tracks with known beat times
+export const _setLag = (v: number) => { ONSET_LAG = v; };
+function tempoCandidates(env: Float32Array): { bpm: number; score: number }[] {
+    const minLag = Math.floor(FPS * 60 / 200), maxLag = Math.ceil(FPS * 60 / 60), n = env.length, ac: number[] = [];
+    for (let l = 0; l <= maxLag + 2; l++) { let s = 0; for (let i = 0; i + l < n; i++) s += env[i] * env[i + l]; ac.push(s / Math.max(1, n - l)); }
+    const out: { bpm: number; score: number }[] = [];
+    for (let l = minLag; l <= maxLag; l++) {
+        if (!(ac[l] > ac[l - 1] && ac[l] >= ac[l + 1])) continue;
+        // parabolic refinement of the peak lag
+        const a = ac[l - 1], b = ac[l], c = ac[l + 1], d = a - 2 * b + c, off = d ? 0.5 * (a - c) / d : 0, lag = l + off, bpm = 60 * FPS / lag;
+        const prior = Math.exp(-0.5 * (Math.log2(bpm / 120) / 0.9) ** 2); // mild preference for 120 BPM, wide so 90-170 are fine
+        out.push({ bpm, score: ac[l] * (0.5 + prior) });
+    }
+    return out.sort((p, q) => q.score - p.score);
+}
+function track(env: Float32Array, bpm: number): { beats: number[]; strength: number[] } {
+    const period = 60 * FPS / bpm, n = env.length, tight = 100, C = new Float64Array(n), from = new Int32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+        let best = 0, bj = -1; const j0 = Math.max(0, Math.floor(i - 2 * period)), j1 = Math.floor(i - period / 2);
+        for (let j = j0; j <= j1; j++) { const v = C[j] - tight * Math.log((i - j) / period) ** 2; if (bj < 0 || v > best) { best = v; bj = j; } }
+        C[i] = env[i] + (bj >= 0 ? Math.max(best, 0) : 0); from[i] = bj >= 0 && best > 0 ? bj : -1;
+    }
+    let end = n - 1, bv = -1; for (let i = Math.max(0, n - Math.ceil(period)); i < n; i++) if (C[i] > bv) { bv = C[i]; end = i; }
+    const idx: number[] = []; for (let i = end; i >= 0; i = from[i]) { idx.push(i); if (from[i] < 0) break; } idx.reverse();
+    // pull each beat to the local onset peak (within 15% of a beat) for time accuracy
+    const w = Math.max(1, Math.round(period * 0.15)), beats: number[] = [], strength: number[] = [];
+    for (const i of idx) { let bi = i, bv2 = -1; for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) if (env[k] > bv2) { bv2 = env[k]; bi = k; } beats.push(bi); strength.push(bv2); }
+    return { beats, strength };
+}
+export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGrid {
+    const dur = input.length / sampleRate, x = resample(input, sampleRate), env = onsetStrength(x);
+    const grid: BeatGrid = { analysis_version: 'beatgrid-v1', duration_seconds: dur, sample_rate: sampleRate, tempo: { global_bpm: 0, candidates_bpm: [], variable: false }, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, beat_events: [], tempo_segments: [], overall_confidence: 0, low_confidence_reasons: [], user_corrections: [] };
+    if (env.length < FPS * 8) { grid.low_confidence_reasons.push('track too short or too quiet to find a tempo'); return grid; }
+    const cands = tempoCandidates(env); if (!cands.length) { grid.low_confidence_reasons.push('no clear repeating pulse found'); return grid; }
+    let top = cands[0];
+    // octave check: a pulse that looks like 60-79 BPM is usually the 2x tempo at half level (e.g. kick on every second beat). The slower one stays in the candidate list.
+    if (top.bpm < 80) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= 0.3 * top.score); if (d) top = d; }
+    const alts = new Set<number>(); [top.bpm, top.bpm / 2, top.bpm * 2, ...cands.slice(1, 4).map((c) => c.bpm)].forEach((b) => { if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10); });
+    grid.tempo.candidates_bpm = [...alts];
+    const { beats, strength } = track(env, top.bpm); if (beats.length < 8) { grid.low_confidence_reasons.push('too few beats found'); return grid; }
+    const ints = beats.slice(1).map((b, i) => b - beats[i]).sort((a, b) => a - b), med = ints[Math.floor(ints.length / 2)];
+    // global tempo: least-squares slope of beat time against beat number (more exact than the median frame interval)
+    let sx = 0, sy = 0, sxx = 0, sxy = 0; const nb = beats.length; beats.forEach((b, i) => { sx += i; sy += b; sxx += i * i; sxy += i * b; }); const slope = (nb * sxy - sx * sy) / (nb * sxx - sx * sx);
+    const gbpm = 60 * FPS / (Number.isFinite(slope) && slope > 0 ? slope : med); grid.tempo.global_bpm = Math.round(gbpm * 100) / 100;
+    // downbeat: choose the phase (0-3) whose beats carry the most onset energy; confidence = margin over the runner-up
+    const sums = [0, 0, 0, 0]; strength.forEach((s, i) => { sums[i % 4] += s; }); const order = [0, 1, 2, 3].sort((a, b) => sums[b] - sums[a]); const phase = order[0];
+    grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sums[order[0]] - sums[order[1]]) / (sums[order[0]] || 1) * 4)) * 100) / 100;
+    const smax = Math.max(...strength) || 1, tms = beats.map((b) => (b * HOP + N / 2) / SR - ONSET_LAG); // frame centre in seconds
+    grid.beat_events = tms.map((t, i) => { const bi = i - phase; return { time_seconds: Math.round(t * 1000) / 1000, source_sample: Math.round(t * sampleRate), beat_index: i, bar_index: Math.floor(bi / 4), beat_in_bar: ((bi % 4) + 4) % 4 + 1, confidence: Math.round(Math.min(1, strength[i] / smax) * 100) / 100, source: 'algorithm' as const }; });
+    // tempo segments from windows of 16 beats
+    const seg: BeatGrid['tempo_segments'] = []; for (let s = 0; s + 8 < tms.length; s += 16) { const e = Math.min(tms.length - 1, s + 16), b = 60 * (e - s) / (tms[e] - tms[s]); seg.push({ start_seconds: tms[s], end_seconds: tms[e], start_bpm: Math.round(b * 10) / 10, end_bpm: Math.round(b * 10) / 10 }); }
+    grid.tempo_segments = seg; const bp = seg.map((q) => q.start_bpm); grid.tempo.variable = bp.length > 1 && (Math.max(...bp) - Math.min(...bp)) / gbpm > 0.05;
+    // confidence: regular spacing, beats on real onsets, and a clear winner among tempo candidates
+    const dev = ints.map((v) => Math.abs(v - med) / med), reg = 1 - Math.min(1, dev.reduce((a, b) => a + b, 0) / dev.length * 8);
+    const onset = strength.reduce((a, b) => a + (b > 0.5 ? 1 : 0), 0) / strength.length;
+    const second = cands.find((c) => Math.abs(c.bpm / top.bpm - 1) > 0.08 && Math.abs(c.bpm / top.bpm - 2) > 0.1 && Math.abs(c.bpm / top.bpm - 0.5) > 0.05); const margin = second ? Math.min(1, 1 - second.score / top.score) : 1;
+    grid.overall_confidence = Math.round((0.4 * reg + 0.35 * onset + 0.25 * margin) * 100) / 100;
+    if (reg < 0.6) grid.low_confidence_reasons.push('beat spacing is uneven'); if (onset < 0.6) grid.low_confidence_reasons.push('weak transients at many beats'); if (margin < 0.3) grid.low_confidence_reasons.push('competing tempo candidates');
+    if (grid.tempo.variable) grid.low_confidence_reasons.push('tempo changes during the track'); if (grid.meter.downbeat_confidence < 0.3) grid.low_confidence_reasons.push('bar start (beat 1) is ambiguous');
+    return grid;
+}

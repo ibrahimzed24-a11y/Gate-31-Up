@@ -3,6 +3,7 @@ import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 export interface TrackMeta {
     id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
     bpmConf: number; hi: Float32Array; // 100 peaks per second
+    grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
 }
 export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
 
@@ -97,6 +98,7 @@ export class Engine {
             const p = this.ctx.decodeAudioData(buf, res, rej); if (p && (p as any).catch) (p as any).catch(rej);
         });
     }
+    mono(buf: AudioBuffer): Float32Array { const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c)); return downmix(chs); }
     analyse(buf: AudioBuffer, name: string): TrackMeta {
         const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
         const mono = downmix(chs);

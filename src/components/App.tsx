@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { midi, targets, actions } from '../engine/midi';
 import { PRESETS } from '../engine/presets';
+import { gridAsync } from '../engine/gridClient';
 import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } from '../engine/store';
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
 
@@ -164,6 +165,13 @@ export function App() {
     } catch { if (!off) setStore('saving is not available in this browser mode (private window?)'); } })(); return () => { off = true; }; }, []);
     useEffect(() => { void saveCrates(playlists).catch(() => undefined); }, [playlists]);
     const persistNew = async (arr: Item[]) => { const rows = arr.filter((x) => x.file).map((x) => ({ id: x.meta.id, meta: x.meta, blob: x.file as Blob, name: x.file!.name, type: x.file!.type, playlist: x.playlist })); if (!rows.length) return; try { await saveItems(rows); const i = await persistInfo(); setStore(`${(i.used / 1048576).toFixed(0)} MB used${i.quota ? ' of ' + (i.quota / 1048576 / 1024).toFixed(1) + ' GB' : ''}`); } catch { setStatus('Imported, but this device is out of storage space or blocks saving, so these tracks will not survive a reload.'); } };
+    /** background beat analysis: runs in a worker, never blocks playback; the old BPM stays if it fails or is not confident */
+    const gridFor = async (it: Item, buf: AudioBuffer) => {
+        const g = await gridAsync(engine.mono(buf), buf.sampleRate); if (!g || !g.beat_events.length) return;
+        it.meta.grid = g;
+        if (g.overall_confidence >= 0.6) { const d = g.beat_events.find((b) => b.beat_in_bar === 1) || g.beat_events[0]; it.meta.bpm = g.tempo.global_bpm; it.meta.firstBeat = d.time_seconds - Math.floor(d.time_seconds / (60 / g.tempo.global_bpm)) * (60 / g.tempo.global_bpm); it.meta.bpmConf = g.overall_confidence; }
+        setItems((cur) => [...cur]); void persistNew([it]); bump();
+    };
     const addItems = (arr: Item[]) => { void persistNew(arr); setItems((cur) => [...cur, ...arr]); setPlaylists((cur) => { const s = new Set(cur); arr.forEach((a) => s.add(a.playlist)); return Array.from(s); }); };
     const demos = async () => {
         engine.init(); setBusy('Generating demo tracks…'); await new Promise((r) => setTimeout(r, 30));
@@ -177,7 +185,7 @@ export function App() {
         engine.init(); const name = pl === 'Library' ? 'Imported' : pl; const out: Item[] = []; let fail = 0;
         for (let i = 0; i < list.length; i++) {
             setBusy(`Analysing ${i + 1}/${list.length}: ${list[i].name}`); await new Promise((r) => setTimeout(r, 20));
-            try { const buf = await engine.decode(list[i]); out.push({ meta: engine.analyse(buf, list[i].name.replace(/\.[^.]+$/, '')), file: list[i], playlist: name }); } catch { fail++; }
+            try { const buf = await engine.decode(list[i]); { const it: Item = { meta: engine.analyse(buf, list[i].name.replace(/\.[^.]+$/, '')), file: list[i], playlist: name }; out.push(it); void gridFor(it, buf); } } catch { fail++; }
         }
         addItems(out); setPl(name); setBusy(''); setStatus(`Imported ${out.length} track(s) into "${name}"${fail ? `, ${fail} could not be decoded` : ''}.`); bump();
     };
@@ -304,7 +312,7 @@ export function App() {
                 <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button></div>
             <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. Your library is saved on this device (this browser only) and comes back after a reload{store ? ': ' + store : ''}. <button type="button" className="g-btn tiny" onClick={() => { if (confirm('Remove all saved tracks and crates from this device?')) { void clearAll().then(() => { setItems([]); setPlaylists(['Library']); setPl('Library'); setStatus('Saved library cleared.'); }); } }}>Clear saved library</button></p>
             <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
-                {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb">{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
+                {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb" title={it.meta.grid ? `Beatgrid confidence ${(it.meta.grid.overall_confidence * 100).toFixed(0)}%${it.meta.grid.low_confidence_reasons.length ? '. ' + it.meta.grid.low_confidence_reasons.join(', ') : ''}. Other tempo candidates: ${it.meta.grid.tempo.candidates_bpm.join(', ')}` : 'Beatgrid analysis pending'}>{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM{it.meta.grid ? ' · ' + (it.meta.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
                     <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
         </div></div>
         </section>
