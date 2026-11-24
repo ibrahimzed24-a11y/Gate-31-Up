@@ -1,11 +1,11 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Engine, Deck, TrackMeta, FxType, makeDemo } from '../engine/engine';
+import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
 
 const engine = new Engine();
 if (typeof window !== 'undefined') (window as any).__dj = engine;
 type SyncMode = 'full' | 'tempo' | 'off';
-type Theme = 'system' | 'light' | 'dark';
+type Theme = 'light' | 'dark';
 interface Item { meta: TrackMeta; file?: File; demo?: 'house' | 'techno'; playlist: string; }
 const demoBufs: Record<string, AudioBuffer> = {};
 const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -106,14 +106,14 @@ function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump:
 
 export function App() {
     const [items, setItems] = useState<Item[]>([]); const [playlists, setPlaylists] = useState<string[]>(['Library']); const [pl, setPl] = useState('Library');
-    const [target, setTarget] = useState('Suno import'); const [tick, setTick] = useState(0); const [status, setStatus] = useState('Tap "Load demo tracks" or import your own audio files, then press PLAY.');
+    const [target, setTarget] = useState('Suno import'); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
-    const [theme, setTheme] = useState<Theme>('system');
+    const [theme, setTheme] = useState<Theme>('light');
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
     const meter = useRef<HTMLDivElement>(null);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
     const bump = useCallback(() => setTick((t) => t + 1), []);
-    useEffect(() => { try { const t = localStorage.getItem('g31-theme') as Theme | null; if (t) setTheme(t); } catch { /* storage blocked */ } }, []);
+    useEffect(() => { let t: Theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; try { const v = localStorage.getItem('g31-theme'); if (v === 'light' || v === 'dark') t = v; } catch { /* storage blocked */ } setTheme(t); }, []);
     useEffect(() => { document.documentElement.setAttribute('data-theme', theme); try { localStorage.setItem('g31-theme', theme); } catch { /* storage blocked */ } }, [theme]);
     useEffect(() => { let raf = 0; const u = () => { raf = requestAnimationFrame(u); if (meter.current) meter.current.style.setProperty('--lvl', String(Math.min(1, engine.level()))); }; raf = requestAnimationFrame(u); return () => cancelAnimationFrame(raf); }, []);
 
@@ -144,16 +144,17 @@ export function App() {
         } catch { setStatus('Could not decode that file.'); }
         setBusy(''); bump();
     };
-    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) engine.pad(parseInt(k, 10) - 1); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
+    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
     const shown = items.filter((i) => pl === 'Library' || i.playlist === pl);
     const onDrop = (e: React.DragEvent) => { e.preventDefault(); void importFiles(e.dataTransfer.files); };
     const padNames = ['Kick', 'Snare', 'Clap', 'Hat', 'Horn', 'Siren', 'Laser', 'Riser'];
     const sorted = [...shown].sort((a, b) => a.meta.bpm - b.meta.bpm);
-    const nextTheme = () => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system');
+    const [, loopTick] = useState(0); const lb = () => loopTick((t) => t + 1);
+    const loadLoop = async (i: number, f: File) => { try { engine.init(); const buf = await engine.decode(f); const m = engine.analyse(buf, f.name); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div className="g-app" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
-            <div className="g-topr"><button type="button" className="g-btn" onClick={nextTheme} aria-label="Change theme">Theme: {theme}</button></div></div>
-        <div className="g-status" role="status">{busy || status}</div>
+            <div className="g-topr"><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
+        {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
         <div className="g-decks">
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} />
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
@@ -164,7 +165,15 @@ export function App() {
                 <div className="g-xf"><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
             <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} />
         </div>
-        <section className="g-panel g-pads"><span className="g-ptitle">SAMPLER (KEYS 1-8)</span><div className="g-padgrid">{padNames.map((n, i) => <button type="button" key={n} className="g-pad" onPointerDown={() => engine.pad(i)}><small>{i + 1}</small>{n}</button>)}</div></section>
+        <section className="g-panel g-pads"><span className="g-ptitle">LOOP MACHINE (KEYS 1-8)</span>
+            <div className="g-loops">                {Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '')}>
+                    <div className="g-lh"><small>{i + 1}</small><b title={L?.name}>{L?.buf ? L.name : 'Empty'}</b>{L?.buf && L.bpm > 0 && <span className="g-lb">{L.bpm.toFixed(0)} BPM</span>}</div>
+                    <div className="g-row">
+                        <label className="g-btn file tiny">{L?.buf ? 'Replace' : 'Upload loop'}<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLoop(i, f); e.target.value = ''; }} /></label>
+                        <button type="button" className={'g-btn tiny' + (L?.playing ? ' on' : '')} disabled={!L?.buf} onClick={() => { L?.toggle(); lb(); }}>{L?.playing ? 'Stop' : 'Play'}</button>
+                        <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!L?.buf || !L.bpm} title="Match this loop's tempo to the playing deck" onClick={() => { L?.setMatch(!L.match); lb(); }}>Match</button>
+                        <button type="button" className="g-btn tiny" disabled={!L?.buf} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button></div>
+                    <label className="g-amt"><span className="g-klabel">VOL</span><input type="range" min={0} max={1} step={0.01} defaultValue={0.8} aria-label={'Loop ' + (i + 1) + ' volume'} disabled={!L?.buf} onChange={(e) => L?.setVol(parseFloat(e.target.value))} /></label></div>; })}</div></section>
         <section className="g-panel g-lib"><span className="g-ptitle">LIBRARY</span>
             <div className="g-row">{playlists.map((p) => <button type="button" key={p} className={'g-btn' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}</button>)}</div>
             <div className="g-import"><input className="g-in" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Playlist name for import" placeholder="Playlist name" />

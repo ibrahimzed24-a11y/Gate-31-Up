@@ -13,6 +13,7 @@ export class Engine {
     ctx!: AudioContext;
     master!: GainNode; analyser!: AnalyserNode; sampler!: GainNode;
     decks: Deck[] = [];
+    loops: LoopSlot[] = [];
     xf = 0.5;
     ready = false;
     init() {
@@ -26,6 +27,7 @@ export class Engine {
         this.master.connect(comp); comp.connect(this.analyser); this.analyser.connect(this.ctx.destination);
         this.sampler = this.ctx.createGain(); this.sampler.gain.value = 0.9; this.sampler.connect(this.master);
         this.decks = [new Deck(this, 0), new Deck(this, 1)];
+        this.loops = Array.from({ length: 8 }, () => new LoopSlot(this));
         this.setCrossfader(this.xf);
         this.ready = true;
         void this.ctx.resume();
@@ -68,6 +70,8 @@ export class Engine {
         return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))) };
     }
 
+    /** tempo of the playing deck (or null) used to match loops */
+    masterBpm(): number | null { const d = this.decks.find((x) => x.playing && x.meta && x.meta.bpm); return d ? d.meta!.bpm * d.rate : null; }
     // ---------- sampler (all synthesized, no copyrighted audio) ----------
     pad(i: number) {
         this.init();
@@ -247,4 +251,23 @@ export function makeDemo(ctx: AudioContext, kind: 'house' | 'techno'): AudioBuff
     const buf = ctx.createBuffer(2, n, sr); const l = buf.getChannelData(0), r = buf.getChannelData(1);
     for (let i = 0; i < n; i++) { l[i] = x[i] * g; r[i] = x[i] * g; }
     return buf;
+}
+
+/** One loop slot: any uploaded audio, looped seamlessly; many slots can play at once. */
+export class LoopSlot {
+    name = ''; buf: AudioBuffer | null = null; bpm = 0; playing = false; vol = 0.8; match = false;
+    private src: AudioBufferSourceNode | null = null; private gain: GainNode | null = null;
+    constructor(private e: Engine) {}
+    load(buf: AudioBuffer, name: string, bpm: number) { this.stop(); this.buf = buf; this.name = name; this.bpm = bpm; }
+    clear() { this.stop(); this.buf = null; this.name = ''; this.bpm = 0; }
+    rate(): number { const m = this.e.masterBpm(); return this.match && m && this.bpm ? Math.min(2, Math.max(0.5, m / this.bpm)) : 1; }
+    start() {
+        if (!this.buf || this.playing) return; this.e.init();
+        const c = this.e.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf; s.loop = true; s.playbackRate.value = this.rate(); g.gain.value = this.vol;
+        s.connect(g); g.connect(this.e.sampler); s.start(); this.src = s; this.gain = g; this.playing = true;
+    }
+    stop() { if (this.src) { try { this.src.stop(); } catch { /* already stopped */ } this.src.disconnect(); } this.gain?.disconnect(); this.src = null; this.gain = null; this.playing = false; }
+    toggle() { if (this.playing) this.stop(); else this.start(); }
+    setVol(v: number) { this.vol = v; if (this.gain) this.gain.gain.value = v; }
+    setMatch(m: boolean) { this.match = m; if (this.src) this.src.playbackRate.value = this.rate(); }
 }
