@@ -26,7 +26,8 @@ export const midi = {
                 const b = pr.ccs[`${ch}:${d1}`];
                 if (b) {
                     const t = targets.get(b.tgt);
-                    if (b.kind === 'rel') { const a = actions.get(b.tgt); if (a) a(d2 <= 64 ? d2 : d2 - 128); }
+                    if (b.kind === 'jog') { const a = actions.get(b.tgt); if (a) a(d2 - 64); }
+                    else if (b.kind === 'rel') { const a = actions.get(b.tgt); if (a) a(d2 <= 64 ? d2 : d2 - 128); }
                     else if (t) {
                         const k = b.tgt;
                         if (b.kind === 'msb') { this.msb[k] = d2; this.lsb[k] = this.lsb[k] ?? 0; } else this.lsb[k] = d2;

@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { midi, targets, actions } from '../engine/midi';
 import { PRESETS } from '../engine/presets';
+import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } from '../engine/store';
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
 
 const engine = new Engine();
@@ -80,7 +81,7 @@ function Fader({ label, min, max, step, value, onChange, reset, sub, mid, disabl
 function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump: () => void; tick: number; syncMode: SyncMode; setStatus: (s: string) => void }) {
     const d = (): Deck | null => engine.ready ? engine.decks[idx] : null;
     const dk = d(); const m = dk && dk.meta;
-    const [eq, setEq] = useState({ low: 0, mid: 0, high: 0 }); const [kill, setKill] = useState({ low: false, mid: false, high: false });
+    const [trim, setTrim] = useState(0); const [eq, setEq] = useState({ low: 0, mid: 0, high: 0 }); const [kill, setKill] = useState({ low: false, mid: false, high: false });
     const [filt, setFilt] = useState(0); const [vol, setVol] = useState(0.9); const [fx, setFx] = useState<FxType>('echo'); const [amt, setAmt] = useState(0);
     const [tempo, setTempo] = useState(0); const [clr, setClr] = useState(false);
     const [, force] = useState(0); const f = () => force((n) => n + 1);
@@ -104,6 +105,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump:
             play: (v) => { if (on(v)) fnRef.current.play(); },
             cue: (v) => { const x = d(); if (!x) return; if (on(v)) x.cueDown(); else x.cueUp(); fnRef.current.f(); },
             sync: (v) => { if (on(v)) fnRef.current.doSync(); },
+            jog: (v) => d()?.jog(v), jogs: (v) => d()?.jog(v * 4), jogw: (v) => d()?.jog(v, true), touch: (v) => d()?.setTouch(v > 0),
             loop4: (v) => { if (on(v)) fnRef.current.loopBtn(4); },
             loophalf: (v) => { const n = loopLen(); if (on(v) && n > 1) { d()?.setLoop(n / 2); fnRef.current.f(); } },
             loopdouble: (v) => { const n = loopLen(); if (on(v) && n && n < 32) { d()?.setLoop(n * 2); fnRef.current.f(); } },
@@ -129,6 +131,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus }: { idx: number; bump:
             <button type="button" className={'g-btn ghost' + (clr ? ' on' : '')} onClick={() => setClr(!clr)}>clear</button></div>
         <div className="g-panel"><span className="g-ptitle">EQ</span>
             <div className="g-knobs">{(['high', 'mid', 'low'] as const).map((b) => <div key={b} className="g-kcol"><Knob mid={'AB'[idx] + '.eq.' + b} label={b.toUpperCase()} min={-24} max={12} value={eq[b]} reset={0} onChange={(v) => setBand(b, v)} fmtv={(v) => db(v) + ' dB'} /><button type="button" className={'g-btn tiny' + (kill[b] ? ' on' : '')} onClick={() => toggleKill(b)}>kill</button></div>)}
+                <div className="g-kcol"><Knob mid={'AB'[idx] + '.trim'} label="TRIM" min={-12} max={12} value={trim} reset={0} onChange={(v) => { setTrim(v); d()?.setTrim(v); }} fmtv={(v) => db(v) + ' dB'} /></div>
                 <div className="g-kcol"><Knob mid={'AB'[idx] + '.filter'} label="FILTER" min={-1} max={1} value={filt} reset={0} onChange={(v) => { setFilt(v); d()?.setFilter(v); }} fmtv={(v) => (Math.abs(v) < 0.03 ? 'off' : v < 0 ? 'low-pass' : 'high-pass')} /></div></div></div>
         <div className="g-faders">
             <div className="g-panel g-pf"><span className="g-ptitle">LEVEL</span><div className="g-fr"><Fader mid={'AB'[idx] + '.vol'} label="VOL" min={0} max={1} step={0.01} value={vol} onChange={(v) => { setVol(v); d()?.setVol(v); }} /><Fader mid={'AB'[idx] + '.tempo'} label="TEMPO" disabled={!!engine.lockBpm} min={-16} max={16} step={0.1} value={tempo} reset={0} onChange={(v) => { if (engine.lockBpm) return; setTempo(v); d()?.setRate(1 + v / 100); f(); }} sub={(tempo >= 0 ? '+' : '') + tempo.toFixed(1) + '%'} /></div></div>
@@ -151,7 +154,17 @@ export function App() {
     useEffect(() => { document.documentElement.setAttribute('data-theme', theme); try { localStorage.setItem('g31-theme', theme); } catch { /* storage blocked */ } }, [theme]);
     useEffect(() => { let raf = 0; const u = () => { raf = requestAnimationFrame(u); if (meter.current) meter.current.style.setProperty('--lvl', String(Math.min(1, engine.level()))); }; raf = requestAnimationFrame(u); return () => cancelAnimationFrame(raf); }, []);
 
-    const addItems = (arr: Item[]) => { setItems((cur) => [...cur, ...arr]); setPlaylists((cur) => { const s = new Set(cur); arr.forEach((a) => s.add(a.playlist)); return Array.from(s); }); };
+    const [store, setStore] = useState('');
+    useEffect(() => { let off = false; (async () => { try {
+        const [saved, crates] = await Promise.all([loadItems(), loadCrates()]);
+        if (off) return;
+        if (saved.length) { setItems((cur) => [...saved.map((s) => ({ meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist })), ...cur]); setPlaylists((cur) => Array.from(new Set([...cur, ...crates, ...saved.map((s) => s.playlist)]))); setStatus(`Restored ${saved.length} saved track(s) from this device.`); }
+        else if (crates.length) setPlaylists((cur) => Array.from(new Set([...cur, ...crates])));
+        const i = await persistInfo(); if (!off) setStore(`${(i.used / 1048576).toFixed(0)} MB used${i.quota ? ' of ' + (i.quota / 1048576 / 1024).toFixed(1) + ' GB' : ''}${i.persistent ? '' : ' (browser may clear it if the device runs low on space)'}`);
+    } catch { if (!off) setStore('saving is not available in this browser mode (private window?)'); } })(); return () => { off = true; }; }, []);
+    useEffect(() => { void saveCrates(playlists).catch(() => undefined); }, [playlists]);
+    const persistNew = async (arr: Item[]) => { const rows = arr.filter((x) => x.file).map((x) => ({ id: x.meta.id, meta: x.meta, blob: x.file as Blob, name: x.file!.name, type: x.file!.type, playlist: x.playlist })); if (!rows.length) return; try { await saveItems(rows); const i = await persistInfo(); setStore(`${(i.used / 1048576).toFixed(0)} MB used${i.quota ? ' of ' + (i.quota / 1048576 / 1024).toFixed(1) + ' GB' : ''}`); } catch { setStatus('Imported, but this device is out of storage space or blocks saving, so these tracks will not survive a reload.'); } };
+    const addItems = (arr: Item[]) => { void persistNew(arr); setItems((cur) => [...cur, ...arr]); setPlaylists((cur) => { const s = new Set(cur); arr.forEach((a) => s.add(a.playlist)); return Array.from(s); }); };
     const demos = async () => {
         engine.init(); setBusy('Generating demo tracks…'); await new Promise((r) => setTimeout(r, 30));
         const out: Item[] = [];
@@ -285,7 +298,7 @@ export function App() {
                 <label className="g-btn file">Import audio files<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
                 <label className="g-btn file">Import folder<input type="file" multiple {...({ webkitdirectory: '' } as any)} onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
                 <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button></div>
-            <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. The library clears when you reload.</p>
+            <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. Your library is saved on this device (this browser only) and comes back after a reload{store ? ': ' + store : ''}. <button type="button" className="g-btn tiny" onClick={() => { if (confirm('Remove all saved tracks and crates from this device?')) { void clearAll().then(() => { setItems([]); setPlaylists(['Library']); setPl('Library'); setStatus('Saved library cleared.'); }); } }}>Clear saved library</button></p>
             <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
                 {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb">{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
                     <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
@@ -293,6 +306,6 @@ export function App() {
         </section>
         </div>
         <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
-        <p className="g-foot">Prototype limits: no key-lock (tempo change also shifts pitch), BPM assumes a steady tempo, no stems or recording yet, nothing is saved after reload.</p>
+        <p className="g-foot">Prototype limits: key lock is a basic real-time type (slight warble at large tempo changes), BPM assumes a steady tempo, no stems or recording yet. The library is saved in this browser only.</p>
     </div>;
 }

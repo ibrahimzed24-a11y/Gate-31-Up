@@ -7,7 +7,7 @@ export interface TrackMeta {
 export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
 
 let uid = 0;
-export const newId = () => 't' + ++uid;
+export const newId = () => 't' + Date.now().toString(36) + (++uid).toString(36) + Math.random().toString(36).slice(2, 6);
 
 
 export const SHIFTER_SRC = `
@@ -43,16 +43,17 @@ export class Engine {
     loops: LoopSlot[] = [];
     xf = 0.5;
     ready = false;
-    keyLock = true; shifterOk = false;
+    keyLock = true; shifterOk = false; comp!: DynamicsCompressorNode;
     makeShifter(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-shifter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     ratioFor(rate: number) { return this.keyLock ? 1 / rate : 1; }
+    needShift(rate: number) { return this.keyLock && this.shifterOk && Math.abs(rate - 1) > 0.002; }
     setKeyLock(on: boolean) { this.keyLock = on; for (const d of this.decks) d.applyShift(); for (const l of this.loops) l.applyShift(); }
     init() {
         if (this.ready) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
         const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
         this.ctx = new AC();
         const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -4; comp.knee.value = 3; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.1;
+        comp.threshold.value = -1; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.002; comp.release.value = 0.12; this.comp = comp;
         this.master = this.ctx.createGain(); this.master.gain.value = 0.8;
         this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 1024;
         this.master.connect(comp); comp.connect(this.analyser); this.analyser.connect(this.ctx.destination);
@@ -149,12 +150,14 @@ export class Deck {
     onEnd?: () => void;
     constructor(public e: Engine, public idx: number) {
         const c = e.ctx;
+        this.trimG = c.createGain(); this.kd = c.createGain(); this.kw = c.createGain(); this.kw.gain.value = 0;
         this.low = c.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 250;
         this.mid = c.createBiquadFilter(); this.mid.type = 'peaking'; this.mid.frequency.value = 1200; this.mid.Q.value = 0.7;
         this.high = c.createBiquadFilter(); this.high.type = 'highshelf'; this.high.frequency.value = 4000;
         this.filt = c.createBiquadFilter(); this.filt.type = 'allpass'; this.filt.frequency.value = 1000;
         this.fxIn = c.createGain(); this.dry = c.createGain(); this.wet = c.createGain();
         this.vol = c.createGain(); this.vol.gain.value = 0.9; this.xfade = c.createGain(); this.analyser = c.createAnalyser(); this.analyser.fftSize = 512;
+        this.kd.connect(this.trimG); this.kw.connect(this.trimG); this.trimG.connect(this.low);
         this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.filt); this.filt.connect(this.fxIn);
         this.fxIn.connect(this.dry); this.dry.connect(this.vol); this.wet.connect(this.vol);
         // echo
@@ -188,14 +191,26 @@ export class Deck {
         this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
     }
     private stopSrc() { if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
-    shifter: AudioWorkletNode | null = null;
-    initShifter() { if (this.shifter) return; const n = this.e.makeShifter(); if (!n) return; n.connect(this.low); this.shifter = n; this.applyShift(); if (this.playing) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
-    applyShift() { const p = this.shifter?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate), this.e.ctx.currentTime); }
+    shifter: AudioWorkletNode | null = null; trimG!: GainNode; kd!: GainNode; kw!: GainNode; trimDb = 0;
+    setTrim(db: number) { this.trimDb = db; this.trimG.gain.setTargetAtTime(Math.pow(10, db / 20), this.e.ctx.currentTime, 0.01); }
+    private touched = false; private pend = 0; private pt: ReturnType<typeof setTimeout> | null = null; private bt: ReturnType<typeof setTimeout> | null = null;
+    setTouch(on: boolean) { this.touched = on; }
+    /** jog wheel: d = signed tick count. Touched or stopped: move the position (scratch). Playing: short pitch bend (nudge). */
+    jog(d: number, side = false) {
+        if (!this.buffer || !d) return;
+        if (!this.playing || (this.touched && !side)) { this.pend += d; if (!this.pt) this.pt = setTimeout(() => { this.pt = null; const x = this.pend; this.pend = 0; this.seek(this.pos() + x * 0.0012); }, 25); return; }
+        const r = this.rate * (1 + Math.max(-12, Math.min(12, d)) * 0.012);
+        if (this.src) this.src.playbackRate.setValueAtTime(r, this.e.ctx.currentTime);
+        if (this.bt) clearTimeout(this.bt);
+        this.bt = setTimeout(() => { this.bt = null; if (this.src) this.src.playbackRate.setValueAtTime(this.rate, this.e.ctx.currentTime); }, 70);
+    }
+    initShifter() { if (this.shifter) return; const n = this.e.makeShifter(); if (!n) return; n.connect(this.kw); this.shifter = n; this.applyShift(); if (this.playing) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
+    applyShift() { const t = this.e.ctx.currentTime, p = this.shifter?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate), t); const w = this.shifter && this.e.needShift(this.rate) ? 1 : 0; this.kw.gain.setTargetAtTime(w, t, 0.015); this.kd.gain.setTargetAtTime(1 - w, t, 0.015); }
     private startSrc() {
         if (!this.buffer) return;
         const s = this.e.ctx.createBufferSource(); s.buffer = this.buffer; s.playbackRate.value = this.rate;
         if (this.loop.on) { s.loop = true; s.loopStart = this.loop.start; s.loopEnd = this.loop.end; }
-        s.connect(this.shifter || this.low); s.start(0, Math.min(this.anchorPos, this.buffer.duration - 0.001));
+        s.connect(this.kd); if (this.shifter) s.connect(this.shifter); s.start(0, Math.min(this.anchorPos, this.buffer.duration - 0.001));
         this.anchorTime = this.e.ctx.currentTime;
         s.onended = () => { if (this.src === s && this.playing) { this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.src = null; this.onEnd?.(); } };
         this.src = s;
@@ -320,14 +335,15 @@ export class LoopSlot {
     start() {
         if (!this.buf || this.playing) return; this.e.init();
         const c = this.e.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf; s.loop = true; s.playbackRate.value = this.rate(); g.gain.value = this.vol;
-        const sh = this.e.makeShifter(); this.shift = sh; if (sh) { sh.parameters.get('p')!.value = this.e.ratioFor(this.rate()); s.connect(sh); sh.connect(g); } else s.connect(g);
+        const sh = this.e.makeShifter(); this.shift = sh; const dg = c.createGain(); s.connect(dg); dg.connect(g); this.dg = dg; this.wg = null;
+        if (sh) { sh.parameters.get('p')!.value = this.e.ratioFor(this.rate()); const wg = c.createGain(); s.connect(sh); sh.connect(wg); wg.connect(g); this.wg = wg; this.applyShift(); }
         g.connect(this.e.sampler); const delay = this.delayToBar(); this.lastDelay = delay; this.startAt = c.currentTime + delay; s.start(this.startAt); this.src = s; this.gain = g; this.playing = true;
         if (delay > 0.02) { this.armed = true; setTimeout(() => { this.armed = false; }, delay * 1000); }
         this.rateAt = c.currentTime; this.posAtRate = 0;
     }
     private rateAt = 0; private posAtRate = 0;
-    shift: AudioWorkletNode | null = null;
-    applyShift() { const p = this.shift?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate()), this.e.ctx.currentTime); }
+    shift: AudioWorkletNode | null = null; dg: GainNode | null = null; wg: GainNode | null = null;
+    applyShift() { const t = this.e.ctx.currentTime, p = this.shift?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate()), t); const w = this.shift && this.e.needShift(this.rate()) ? 1 : 0; this.wg?.gain.setTargetAtTime(w, t, 0.015); this.dg?.gain.setTargetAtTime(1 - w, t, 0.015); }
     /** position inside the loop as 0..1 (0 while armed) */
     progress(): number {
         if (!this.src || !this.buf) return 0; const c = this.e.ctx; if (c.currentTime < this.startAt) return 0;
