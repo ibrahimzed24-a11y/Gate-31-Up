@@ -3,6 +3,7 @@ import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 export interface TrackMeta {
     id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
     bpmConf: number; hi: Float32Array; // 100 peaks per second
+    auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset
     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
 }
 export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
@@ -193,6 +194,34 @@ export class Deck {
         this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
     }
     private stopSrc() { if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
+    // ---- Phase 2: grid corrections (saved with the track; the analyzer's own values are kept for Reset)
+    private taps: number[] = [];
+    editGrid(op: 'half' | 'double' | 'first' | 'shift-' | 'shift+' | 'tap' | 'reset'): string {
+        const m = this.meta; if (!m || !this.buffer) return 'Load a track first.';
+        if (!m.auto) m.auto = { bpm: m.bpm, firstBeat: m.firstBeat };
+        const was = { bpm: m.bpm, firstBeat: m.firstBeat }; let note = '';
+        if (op === 'half') { m.bpm = Math.max(40, m.bpm / 2); note = 'BPM halved'; }
+        else if (op === 'double') { m.bpm = Math.min(300, m.bpm * 2); note = 'BPM doubled'; }
+        else if (op === 'first') { m.firstBeat = this.pos(); note = 'first beat set at the playhead'; }
+        else if (op === 'shift-' || op === 'shift+') { m.firstBeat += op === 'shift+' ? 0.005 : -0.005; note = 'grid moved 5 ms'; }
+        else if (op === 'tap') {
+            const t = performance.now(); if (this.taps.length && t - this.taps[this.taps.length - 1] > 2000) this.taps = []; this.taps.push(t); if (this.taps.length > 8) this.taps.shift();
+            if (this.taps.length < 4) return `Tap ${this.taps.length}/4 ...`;
+            const iv = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1) / 1000; m.bpm = Math.round(600 / iv) / 10; m.firstBeat = this.pos(); note = `tapped ${m.bpm} BPM, first beat at the playhead`;
+        }
+        else if (op === 'reset') { m.bpm = m.auto.bpm; m.firstBeat = m.auto.firstBeat; note = 'grid reset to the analyzer values'; }
+        // keep the stored grid consistent with the corrected constant grid
+        const bl = 60 / m.bpm, g = m.grid;
+        if (g) {
+            if (op !== 'reset') g.user_corrections.push({ op, at: new Date().toISOString(), from: was, to: { bpm: m.bpm, firstBeat: m.firstBeat } });
+            g.tempo.global_bpm = m.bpm; g.tempo.variable = false; if (op !== 'reset') g.overall_confidence = Math.max(g.overall_confidence, 0.9);
+            const sr = g.sample_rate, n = Math.floor((g.duration_seconds - m.firstBeat) / bl);
+            g.beat_events = Array.from({ length: Math.max(0, n) }, (_, i) => { const t = m.firstBeat + i * bl; return { time_seconds: Math.round(t * 1000) / 1000, source_sample: Math.round(t * sr), beat_index: i, bar_index: Math.floor(i / 4), beat_in_bar: (i % 4) + 1, confidence: op === 'reset' ? 0.5 : 1, source: (op === 'reset' ? 'algorithm' : 'corrected') as 'algorithm' | 'corrected' }; });
+            g.tempo_segments = [{ start_seconds: 0, end_seconds: g.duration_seconds, start_bpm: m.bpm, end_bpm: m.bpm }];
+        }
+        if (this.e.lockBpm && m.bpm) this.setRate(this.e.lockBpm / m.bpm);
+        this.updateFx(); return note;
+    }
     shifter: AudioWorkletNode | null = null; trimG!: GainNode; kd!: GainNode; kw!: GainNode; trimDb = 0;
     setTrim(db: number) { this.trimDb = db; this.trimG.gain.setTargetAtTime(Math.pow(10, db / 20), this.e.ctx.currentTime, 0.01); }
     private touched = false; private pend = 0; private pt: ReturnType<typeof setTimeout> | null = null; private bt: ReturnType<typeof setTimeout> | null = null;
@@ -253,16 +282,20 @@ export class Deck {
         if (c !== null && !this.playing) this.play();
     }
     // SYNC: match tempo and align beat phase to another deck
-    sync(o: Deck): string {
+    syncTempo(o: Deck): string {
         if (!this.meta || !o.meta || !this.meta.bpm || !o.meta.bpm) return 'Both decks need a detected BPM';
         const target = o.meta.bpm * o.rate; let r = target / this.meta.bpm;
-        // allow half/double time matches
-        if (r > 1.4) r /= 2; else if (r < 0.7) r *= 2;
-        this.setRate(r);
-        let d = o.phase() - this.phase(); d -= Math.round(d);
-        this.seek(this.pos() + d * this.beatLen());
-        return '';
+        if (r > 1.4) r /= 2; else if (r < 0.7) r *= 2; // half/double-time match
+        const c = Math.max(0.5, Math.min(1.5, r)); this.setRate(c);
+        return Math.abs(c - r) > 1e-6 ? 'Target tempo is outside the pitch range' : '';
     }
+    /** beat phase difference to another deck in seconds of this deck's own time, -half..+half beat (0 = aligned). Drift monitor reads this. */
+    phaseError(o: Deck): number { if (!this.meta || !o.meta || !this.beatLen()) return 0; let d = o.phase() - this.phase(); d -= Math.round(d); return d * this.beatLen(); }
+    syncPhase(o: Deck): string {
+        if (!this.meta || !o.meta || !this.meta.bpm || !o.meta.bpm) return 'Both decks need a detected BPM';
+        const e = this.phaseError(o); if (Math.abs(e) < 0.002) return ''; this.seek(this.pos() + e); return '';
+    }
+    sync(o: Deck): string { const m = this.syncTempo(o); if (m === 'Both decks need a detected BPM') return m; const p = this.syncPhase(o); return m || p; }
     setEq(band: 'low' | 'mid' | 'high', db: number) {
         this.eq[band] = db; const n = this[band]; n.gain.setTargetAtTime(this.kill[band] ? -40 : db, this.e.ctx.currentTime, 0.01);
     }
