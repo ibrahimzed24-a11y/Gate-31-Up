@@ -153,3 +153,22 @@ body { background: var(--bg); }
 .g-fader input:disabled { opacity: .45; }
 .g-bpmlock .g-row { flex-wrap: nowrap !important; } .g-bpmlock .g-in { width: 48px !important; } .g-bpmlock .g-btn.tiny { padding: 2px 8px; min-width: 24px; }
 @media (max-width: 820px) { .g-lctl { flex-wrap: wrap; } .g-lctl .g-knobwrap { margin-left: 0; } .g-seg button { min-width: 18px; padding: 3px 2px; } }
+
+/* readability: bigger headings and labels, stronger contrast */
+:root, :root[data-theme="light"] { --ink: #2B3340; --ink2: #546073; }
+:root[data-theme="dark"] { --ink2: #E1E8F7; }
+.g-app { font-size: 15px; }
+.g-ptitle { font-size: 15px !important; letter-spacing: 1.5px !important; font-weight: 800 !important; color: var(--ink) !important; }
+.g-klabel { font-size: 12px !important; letter-spacing: 1.2px !important; font-weight: 700 !important; color: var(--ink) !important; }
+.g-brand h1 { font-size: 30px; } .g-name { font-size: 17px; font-weight: 700; } .g-meta { font-size: 13px; } .g-lh b { font-size: 14px !important; } .g-count { font-size: 14px; }
+.g-btn { font-size: 13px; } .g-btn.tiny { font-size: 12px; } .g-track b, .g-track strong { font-size: 14px; }
+.g-steps { display: none; margin: 6px 2px; color: var(--ink); font-size: 15px; } .g-steps b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--onacc); margin: 0 6px 0 12px; font-size: 13px; } .g-steps b:first-child { margin-left: 0; } .g-steps i { font-style: normal; font-weight: 700; color: var(--accent); }
+.g-simple-hide { display: none; }
+/* simple mode: hide advanced controls */
+.g-app.simple .g-steps { display: block; }
+.g-app.simple .g-midi, .g-app.simple .g-tip, .g-app.simple .g-pfx, .g-app.simple .g-kcol .g-btn, .g-app.simple .g-deck > .g-transport + .g-row, .g-app.simple .g-deck > .g-transport + .g-row + .g-row, .g-app.simple .g-seg, .g-app.simple .g-lctl .g-knobwrap { display: none !important; }
+@media (min-width: 1300px) {
+  .g-deck .g-klabel, .g-mixer .g-klabel { font-size: 10px !important; letter-spacing: .6px !important; } .g-deck .g-ptitle, .g-mixer .g-ptitle { font-size: 13px !important; letter-spacing: 1px !important; }
+  .g-deck .g-name { font-size: 15px; } .g-brand h1 { font-size: 26px; } .g-bpmlock .g-in { width: 56px !important; padding: 2px 2px; font-size: 13px; }
+  .g-app.simple .g-deck .g-platwrap { align-self: start; } .g-app.simple .g-btn.big { min-height: 40px; font-size: 14px; }
+}
