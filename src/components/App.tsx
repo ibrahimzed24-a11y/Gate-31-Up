@@ -108,7 +108,7 @@ export function App() {
     const [items, setItems] = useState<Item[]>([]); const [playlists, setPlaylists] = useState<string[]>(['Library']); const [pl, setPl] = useState('Library');
     const [newCrate, setNewCrate] = useState(''); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
-    const [theme, setTheme] = useState<Theme>('light');
+    const [theme, setTheme] = useState<Theme>('light'); const [dv, setDv] = useState(0);
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
     const meter = useRef<HTMLDivElement>(null);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
@@ -155,7 +155,8 @@ export function App() {
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
             <div className="g-topr"><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
-        <div className="g-decks">
+        <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
+        <div className="g-decks" data-dv={dv}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} />
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
                 <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
@@ -165,6 +166,7 @@ export function App() {
                 <div className="g-xf"><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
             <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} />
         </div>
+        <div className="g-lower">
         <section className="g-panel g-pads"><span className="g-ptitle">LOOP MACHINE (KEYS 1-8)</span>
             <div className="g-loops">                {Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '')}>
                     <div className="g-lh"><small>{i + 1}</small><b title={L?.name}>{L?.buf ? L.name : 'Empty'}</b>{L?.buf && L.bpm > 0 && <span className="g-lb">{L.bpm.toFixed(0)} BPM</span>}</div>
@@ -192,6 +194,7 @@ export function App() {
                     <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
         </div></div>
         </section>
+        </div>
         <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
         <p className="g-foot">Prototype limits: no key-lock (tempo change also shifts pitch), BPM assumes a steady tempo, no stems or recording yet, nothing is saved after reload.</p>
     </div>;

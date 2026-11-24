@@ -74,3 +74,37 @@ body { background: var(--bg); }
 .g-tip { color: var(--ink2); font-size: 12px; margin: 14px 4px 0; } .g-tip kbd { font: inherit; padding: 1px 8px; border-radius: 8px; box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); }
 @media (min-width: 821px) { .g-libbody { grid-template-columns: 220px minmax(0, 1fr); } .g-crates { border-right: 1px solid var(--sh); padding-right: 16px; } }
 .g-in::placeholder { color: var(--ink2); opacity: .8; }
+
+/* ---- compact density (v0.4) ---- */
+.g-app { font-size: 13px; padding: 10px; } .g-status { margin: 8px 0; padding: 7px 12px; min-height: 32px; }
+.g-panel, .g-deck, .g-mixer { padding: 12px; border-radius: 18px; } .g-decks { gap: 12px; margin-bottom: 12px; }
+.g-btn { min-height: 36px; padding: 4px 12px; } .g-btn.big { min-height: 44px; } .g-btn.tiny { min-height: 26px; }
+.g-plat { width: min(190px, 56vw); } .g-platwrap { margin: 8px 0; } .g-time { font-size: 22px; } .g-bpmn { font-size: 28px; }
+.g-zoom { height: 54px; } .g-over { height: 24px; } .g-wave { margin: 4px 0 8px; padding: 6px; }
+.g-knob { width: 50px; height: 50px; } .g-cap { inset: 7px; } .g-ticks { inset: -7px; } .g-fader input { height: 96px; } .g-led { height: 96px; }
+.g-row { margin: 6px 0; } .g-loop { padding: 8px 10px; gap: 6px; } .g-pads { margin-bottom: 12px; } .g-lower { display: block; } .g-lower > .g-pads { margin-bottom: 12px; }
+.g-track { padding: 8px 10px; } .g-list { gap: 8px; }
+@media (min-width: 1181px) { .g-lower { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; } .g-lower > .g-pads, .g-lower > .g-lib { margin: 0; } .g-loops { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .g-libbody { grid-template-columns: 150px minmax(0, 1fr); } .g-crates { padding-right: 12px; } .g-track { grid-template-columns: 1fr 56px 56px auto auto; } .g-list { max-height: 300px; overflow: auto; padding: 4px; } }
+@media (min-width: 1181px) { .g-decks { grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr); } }
+@media (min-width: 821px) and (max-width: 1180px) { .g-loops { grid-template-columns: repeat(4, minmax(0, 1fr)); } .g-plat { width: 170px; } }
+@media (max-width: 560px) { .g-app { padding: 8px; } .g-plat { width: min(170px, 50vw); } .g-bpmn { font-size: 24px; } .g-loops { gap: 8px; } .g-btn.big { letter-spacing: 2px; } .g-mixer { gap: 10px; } }
+@media (min-width: 1181px) {
+  .g-deck { display: grid; grid-template-columns: 190px minmax(0, 1fr); column-gap: 14px; row-gap: 4px; align-content: start; }
+  .g-deck > .g-dhead, .g-deck > .g-panel, .g-deck > .g-faders { grid-column: 1 / -1; }
+  .g-deck > .g-platwrap { grid-column: 1; grid-row: 2 / span 4; margin: 0; align-self: center; }
+  .g-deck > .g-wave, .g-deck > .g-transport, .g-deck > .g-row { grid-column: 2; }
+  .g-deck .g-plat { width: 180px; } .g-deck .g-zoom { height: 46px; } .g-deck .g-over { height: 20px; }
+  .g-deck > .g-panel { padding: 8px 12px; } .g-deck > .g-panel > .g-ptitle { margin: 0 0 4px; } .g-deck .g-knobs { grid-template-columns: repeat(4, 1fr); }
+  .g-deck .g-fader input { height: 64px; } .g-deck .g-faders { margin-top: 4px; gap: 10px; } .g-deck .g-faders .g-panel { padding: 8px 12px; }
+}
+
+.g-decktabs { display: none; }
+@media (max-width: 820px) {
+  .g-decktabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px; }
+  .g-decks[data-dv="0"] .deckB, .g-decks[data-dv="1"] .deckA { position: absolute; left: -9999px; top: 0; width: calc(100vw - 20px); visibility: hidden; pointer-events: none; }
+  .g-decks { position: relative; }
+}
+@media (min-width: 1181px) { .g-deck > .g-row .g-btn:not(.big) { padding: 4px 8px; min-width: 34px; min-height: 32px; } .g-deck > .g-row { gap: 5px; } }
+@media (min-width: 1181px) { .g-deck > .g-row .g-btn:not(.big) { padding: 4px 6px; min-width: 30px; } .g-deck > .g-row { gap: 4px; } .g-deck > .g-row .g-sp { display: none; } .g-deck > .g-transport + .g-row { justify-content: space-between; } }
+@media (min-width: 1181px) { .g-deck > .g-transport + .g-row { flex-wrap: nowrap; } .g-deck > .g-transport + .g-row .g-btn { font-size: 12px; padding: 4px 4px; min-width: 28px; } }
+@media (max-width: 560px) { .g-mixer .g-led, .g-mixer .g-fader input { height: 70px; } .g-deck > .g-transport + .g-row { flex-wrap: wrap; } }
