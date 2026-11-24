@@ -1,0 +1,250 @@
+import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
+
+export interface TrackMeta {
+    id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
+    bpmConf: number; hi: Float32Array; // 100 peaks per second
+}
+export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
+
+let uid = 0;
+export const newId = () => 't' + ++uid;
+
+export class Engine {
+    ctx!: AudioContext;
+    master!: GainNode; analyser!: AnalyserNode; sampler!: GainNode;
+    decks: Deck[] = [];
+    xf = 0.5;
+    ready = false;
+    init() {
+        if (this.ready) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
+        const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+        this.ctx = new AC();
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -4; comp.knee.value = 3; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.1;
+        this.master = this.ctx.createGain(); this.master.gain.value = 0.8;
+        this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 1024;
+        this.master.connect(comp); comp.connect(this.analyser); this.analyser.connect(this.ctx.destination);
+        this.sampler = this.ctx.createGain(); this.sampler.gain.value = 0.9; this.sampler.connect(this.master);
+        this.decks = [new Deck(this, 0), new Deck(this, 1)];
+        this.setCrossfader(this.xf);
+        this.ready = true;
+        void this.ctx.resume();
+        this.unlockMobileAudio();
+    }
+    // iOS: Web Audio is muted by the ring/silent switch unless the page uses the "playback" audio session.
+    // Safari 16.4+ supports navigator.audioSession; older iOS needs a looping silent <audio> element.
+    private unlockMobileAudio() {
+        try { const as = (navigator as any).audioSession; if (as) as.type = 'playback'; } catch { /* unsupported */ }
+        try {
+            const wav = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+            const a = new Audio(wav); a.loop = true; a.setAttribute('playsinline', ''); void a.play().catch(() => undefined);
+        } catch { /* unsupported */ }
+    }
+    setCrossfader(x: number) {
+        this.xf = x;
+        if (!this.ready) return;
+        const t = this.ctx.currentTime;
+        this.decks[0].xfade.gain.setTargetAtTime(Math.cos(x * Math.PI / 2), t, 0.01);
+        this.decks[1].xfade.gain.setTargetAtTime(Math.sin(x * Math.PI / 2), t, 0.01);
+    }
+    setMaster(v: number) { if (this.ready) this.master.gain.value = v; }
+    level(): number {
+        if (!this.ready) return 0;
+        const a = new Float32Array(this.analyser.fftSize); this.analyser.getFloatTimeDomainData(a);
+        let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i])); return m;
+    }
+
+    async decode(file: File): Promise<AudioBuffer> {
+        this.init();
+        const buf = await file.arrayBuffer();
+        return await new Promise<AudioBuffer>((res, rej) => {
+            const p = this.ctx.decodeAudioData(buf, res, rej); if (p && (p as any).catch) (p as any).catch(rej);
+        });
+    }
+    analyse(buf: AudioBuffer, name: string): TrackMeta {
+        const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+        const mono = downmix(chs);
+        const b = detectBpm(mono, buf.sampleRate), k = detectKey(mono, buf.sampleRate);
+        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))) };
+    }
+
+    // ---------- sampler (all synthesized, no copyrighted audio) ----------
+    pad(i: number) {
+        this.init();
+        const c = this.ctx, t = c.currentTime, out = this.sampler;
+        const env = (g: GainNode, peak: number, dur: number) => { g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); };
+        const noise = (dur: number) => { const b = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1; const s = c.createBufferSource(); s.buffer = b; return s; };
+        const osc = (type: OscillatorType, f: number) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; return o; };
+        switch (i) {
+            case 0: { const o = osc('sine', 160), g = c.createGain(); o.frequency.exponentialRampToValueAtTime(45, t + 0.15); env(g, 1, 0.4); o.connect(g).connect(out); o.start(t); o.stop(t + 0.45); break; } // kick
+            case 1: { const n = noise(0.25), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'highpass'; f.frequency.value = 1500; env(g, 0.8, 0.2); n.connect(f).connect(g).connect(out); n.start(t); const o = osc('triangle', 190), g2 = c.createGain(); env(g2, 0.6, 0.12); o.connect(g2).connect(out); o.start(t); o.stop(t + 0.15); break; } // snare
+            case 2: { for (let k = 0; k < 3; k++) { const n = noise(0.1), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.frequency.value = 1500; const tt = t + k * 0.012; g.gain.setValueAtTime(0.7, tt); g.gain.exponentialRampToValueAtTime(0.001, tt + 0.1); n.connect(f).connect(g).connect(out); n.start(tt); } break; } // clap
+            case 3: { const n = noise(0.1), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'highpass'; f.frequency.value = 7000; env(g, 0.5, 0.06); n.connect(f).connect(g).connect(out); n.start(t); break; } // hat
+            case 4: { const g = c.createGain(); env(g, 0.35, 0.9); for (const f of [415, 524, 622]) { const o = osc('sawtooth', f); o.connect(g); o.start(t); o.stop(t + 0.95); } g.connect(out); break; } // air horn
+            case 5: { const o = osc('sawtooth', 600), g = c.createGain(); o.frequency.linearRampToValueAtTime(1200, t + 0.5); o.frequency.linearRampToValueAtTime(600, t + 1); env(g, 0.25, 1); o.connect(g).connect(out); o.start(t); o.stop(t + 1.05); break; } // siren
+            case 6: { const o = osc('square', 2400), g = c.createGain(); o.frequency.exponentialRampToValueAtTime(200, t + 0.25); env(g, 0.3, 0.3); o.connect(g).connect(out); o.start(t); o.stop(t + 0.35); break; } // laser
+            default: { const n = noise(2), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(9000, t + 2); g.gain.setValueAtTime(0.01, t); g.gain.exponentialRampToValueAtTime(0.7, t + 1.9); g.gain.linearRampToValueAtTime(0, t + 2); n.connect(f).connect(g).connect(out); n.start(t); break; } // riser
+        }
+    }
+}
+
+export class Deck {
+    buffer: AudioBuffer | null = null; meta: TrackMeta | null = null;
+    rate = 1; playing = false; anchorPos = 0; anchorTime = 0;
+    loop: { on: boolean; start: number; end: number } = { on: false, start: 0, end: 0 };
+    cues: (number | null)[] = [null, null, null, null];
+    cue = 0;
+    src: AudioBufferSourceNode | null = null;
+    low: BiquadFilterNode; mid: BiquadFilterNode; high: BiquadFilterNode; filt: BiquadFilterNode;
+    vol: GainNode; xfade: GainNode; analyser: AnalyserNode;
+    dry: GainNode; wet: GainNode; fxIn: GainNode;
+    delay: DelayNode; fb: GainNode; echoWet: GainNode; verb: ConvolverNode; verbWet: GainNode;
+    flDelay: DelayNode; flLfo: OscillatorNode; flDepth: GainNode; flWet: GainNode; flFb: GainNode;
+    fx: FxType = 'echo'; fxAmt = 0;
+    kill = { low: false, mid: false, high: false };
+    eq = { low: 0, mid: 0, high: 0 };
+    onEnd?: () => void;
+    constructor(public e: Engine, public idx: number) {
+        const c = e.ctx;
+        this.low = c.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 250;
+        this.mid = c.createBiquadFilter(); this.mid.type = 'peaking'; this.mid.frequency.value = 1200; this.mid.Q.value = 0.7;
+        this.high = c.createBiquadFilter(); this.high.type = 'highshelf'; this.high.frequency.value = 4000;
+        this.filt = c.createBiquadFilter(); this.filt.type = 'allpass'; this.filt.frequency.value = 1000;
+        this.fxIn = c.createGain(); this.dry = c.createGain(); this.wet = c.createGain();
+        this.vol = c.createGain(); this.vol.gain.value = 0.9; this.xfade = c.createGain(); this.analyser = c.createAnalyser(); this.analyser.fftSize = 512;
+        this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.filt); this.filt.connect(this.fxIn);
+        this.fxIn.connect(this.dry); this.dry.connect(this.vol); this.wet.connect(this.vol);
+        // echo
+        this.delay = c.createDelay(2); this.fb = c.createGain(); this.fb.gain.value = 0.45; this.echoWet = c.createGain(); this.echoWet.gain.value = 0;
+        this.fxIn.connect(this.delay); this.delay.connect(this.fb); this.fb.connect(this.delay); this.delay.connect(this.echoWet); this.echoWet.connect(this.wet);
+        // reverb (synthetic impulse)
+        this.verb = c.createConvolver(); const len = Math.floor(c.sampleRate * 2.2), ir = c.createBuffer(2, len, c.sampleRate);
+        for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+        this.verb.buffer = ir; this.verbWet = c.createGain(); this.verbWet.gain.value = 0;
+        this.fxIn.connect(this.verb); this.verb.connect(this.verbWet); this.verbWet.connect(this.wet);
+        // flanger
+        this.flDelay = c.createDelay(0.05); this.flDelay.delayTime.value = 0.004; this.flLfo = c.createOscillator(); this.flLfo.frequency.value = 0.25;
+        this.flDepth = c.createGain(); this.flDepth.gain.value = 0.003; this.flWet = c.createGain(); this.flWet.gain.value = 0; this.flFb = c.createGain(); this.flFb.gain.value = 0.5;
+        this.flLfo.connect(this.flDepth); this.flDepth.connect(this.flDelay.delayTime); this.flLfo.start();
+        this.fxIn.connect(this.flDelay); this.flDelay.connect(this.flFb); this.flFb.connect(this.flDelay); this.flDelay.connect(this.flWet); this.flWet.connect(this.wet);
+        this.vol.connect(this.xfade); this.vol.connect(this.analyser); this.xfade.connect(e.master);
+        this.setFx(this.fx, 0);
+    }
+    get trackRate() { return this.rate; }
+    get bpmNow() { return this.meta && this.meta.bpm ? this.meta.bpm * this.rate : 0; }
+    pos(): number {
+        if (!this.buffer) return 0;
+        if (!this.playing) return this.anchorPos;
+        let p = this.anchorPos + (this.e.ctx.currentTime - this.anchorTime) * this.rate;
+        if (this.loop.on && p >= this.loop.end) { const L = this.loop.end - this.loop.start; p = this.loop.start + ((p - this.loop.start) % L); }
+        return Math.min(p, this.buffer.duration);
+    }
+    private reanchor() { this.anchorPos = this.pos(); this.anchorTime = this.e.ctx.currentTime; }
+    load(buf: AudioBuffer, meta: TrackMeta) {
+        this.stopSrc(); this.playing = false; this.buffer = buf; this.meta = meta; this.anchorPos = 0; this.cue = meta.firstBeat;
+        this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.setRate(1); this.updateFx();
+    }
+    private stopSrc() { if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
+    private startSrc() {
+        if (!this.buffer) return;
+        const s = this.e.ctx.createBufferSource(); s.buffer = this.buffer; s.playbackRate.value = this.rate;
+        if (this.loop.on) { s.loop = true; s.loopStart = this.loop.start; s.loopEnd = this.loop.end; }
+        s.connect(this.low); s.start(0, Math.min(this.anchorPos, this.buffer.duration - 0.001));
+        this.anchorTime = this.e.ctx.currentTime;
+        s.onended = () => { if (this.src === s && this.playing) { this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.src = null; this.onEnd?.(); } };
+        this.src = s;
+    }
+    play() { if (!this.buffer || this.playing) return; if (this.anchorPos >= this.buffer.duration - 0.05) this.anchorPos = 0; this.playing = true; this.startSrc(); }
+    pause() { if (!this.playing) return; this.anchorPos = this.pos(); this.playing = false; this.stopSrc(); }
+    toggle() { this.playing ? this.pause() : this.play(); }
+    seek(t: number) {
+        if (!this.buffer) return; t = Math.max(0, Math.min(t, this.buffer.duration - 0.01));
+        this.anchorPos = t; if (this.playing) { this.stopSrc(); this.startSrc(); }
+    }
+    // CUE: playing -> jump to cue & pause. Paused -> if at cue, preview while held; otherwise set cue here.
+    cueDown() {
+        if (!this.buffer) return;
+        if (this.playing) { this.pause(); this.anchorPos = this.cue; return; }
+        if (Math.abs(this.anchorPos - this.cue) > 0.02) this.cue = this.anchorPos; else { this.preview = true; this.play(); }
+    }
+    preview = false;
+    cueUp() { if (this.preview) { this.preview = false; this.pause(); this.anchorPos = this.cue; } }
+    setRate(r: number) {
+        r = Math.max(0.5, Math.min(1.5, r)); if (this.playing) this.reanchor(); this.rate = r;
+        if (this.src) this.src.playbackRate.setValueAtTime(r, this.e.ctx.currentTime); this.updateFx();
+    }
+    beatLen(): number { return this.meta && this.meta.bpm ? 60 / this.meta.bpm : 0; }
+    phase(p = this.pos()): number { const b = this.beatLen(); if (!b || !this.meta) return 0; const x = (p - this.meta.firstBeat) / b; return x - Math.floor(x); }
+    jumpBeats(n: number) { const b = this.beatLen(); if (b) this.seek(this.pos() + n * b); }
+    setLoop(beats: number | null) {
+        const b = this.beatLen(); if (!this.buffer) return;
+        if (beats === null || !b) { if (this.loop.on) { this.reanchor(); this.loop.on = false; if (this.playing) { this.stopSrc(); this.startSrc(); } } return; }
+        const p = this.pos(), m = this.meta!, snap = Math.round((p - m.firstBeat) / b), s = Math.max(0, m.firstBeat + snap * b);
+        this.reanchor(); this.loop = { on: true, start: s, end: s + beats * b };
+        if (this.playing) { if (this.anchorPos > this.loop.end) this.anchorPos = s; this.stopSrc(); this.startSrc(); }
+    }
+    hotCue(i: number, clear = false) {
+        if (!this.buffer) return;
+        if (clear) { this.cues[i] = null; return; }
+        const c = this.cues[i]; if (c === null) this.cues[i] = this.pos(); else this.seek(c);
+        if (c !== null && !this.playing) this.play();
+    }
+    // SYNC: match tempo and align beat phase to another deck
+    sync(o: Deck): string {
+        if (!this.meta || !o.meta || !this.meta.bpm || !o.meta.bpm) return 'Both decks need a detected BPM';
+        const target = o.meta.bpm * o.rate; let r = target / this.meta.bpm;
+        // allow half/double time matches
+        if (r > 1.4) r /= 2; else if (r < 0.7) r *= 2;
+        this.setRate(r);
+        let d = o.phase() - this.phase(); d -= Math.round(d);
+        this.seek(this.pos() + d * this.beatLen());
+        return '';
+    }
+    setEq(band: 'low' | 'mid' | 'high', db: number) {
+        this.eq[band] = db; const n = this[band]; n.gain.setTargetAtTime(this.kill[band] ? -40 : db, this.e.ctx.currentTime, 0.01);
+    }
+    setKill(band: 'low' | 'mid' | 'high', on: boolean) { this.kill[band] = on; this.setEq(band, this.eq[band]); }
+    setFilter(v: number) { // -1..1 ; <0 low-pass, >0 high-pass
+        const t = this.e.ctx.currentTime;
+        if (Math.abs(v) < 0.03) { this.filt.type = 'allpass'; return; }
+        if (v < 0) { this.filt.type = 'lowpass'; this.filt.frequency.setTargetAtTime(20000 * Math.pow(0.0125, -v), t, 0.02); }
+        else { this.filt.type = 'highpass'; this.filt.frequency.setTargetAtTime(20 * Math.pow(250, v), t, 0.02); }
+        this.filt.Q.value = 2;
+    }
+    setVol(v: number) { this.vol.gain.setTargetAtTime(v, this.e.ctx.currentTime, 0.01); }
+    setFx(t: FxType, amt: number) { this.fx = t; this.fxAmt = amt; this.updateFx(); }
+    updateFx() {
+        const c = this.e.ctx.currentTime, a = this.fxAmt, bl = this.beatLen() ? this.beatLen() / (this.rate || 1) : 0.45;
+        this.echoWet.gain.setTargetAtTime(this.fx === 'echo' ? a * 0.9 : 0, c, 0.02);
+        this.verbWet.gain.setTargetAtTime(this.fx === 'reverb' ? a * 1.2 : 0, c, 0.02);
+        this.flWet.gain.setTargetAtTime(this.fx === 'flanger' ? a * 0.8 : 0, c, 0.02);
+        this.delay.delayTime.setTargetAtTime(Math.min(1.9, bl * 0.75), c, 0.05);
+    }
+    level(): number { const a = new Float32Array(this.analyser.fftSize); this.analyser.getFloatTimeDomainData(a); let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i])); return m; }
+}
+
+// ---------- built-in demo tracks (synthesized) so the app can be tried with no files ----------
+export function makeDemo(ctx: AudioContext, kind: 'house' | 'techno'): AudioBuffer {
+    const sr = ctx.sampleRate, secs = 72, bpm = kind === 'house' ? 124 : 130, beat = 60 / bpm;
+    const n = Math.floor(sr * secs), x = new Float32Array(n), first = kind === 'house' ? 0.25 : 0.1;
+    const chord = kind === 'house' ? [[220, 261.63, 329.63], [174.61, 220, 261.63], [196, 246.94, 293.66], [164.81, 207.65, 246.94]] : [[146.83, 174.61, 220], [146.83, 174.61, 220], [130.81, 155.56, 196], [116.54, 146.83, 174.61]];
+    const bassN = kind === 'house' ? [55, 43.65, 49, 41.2] : [36.71, 36.71, 32.7, 29.14];
+    let seed = kind === 'house' ? 7 : 13; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 * 2 - 1; };
+    const total = Math.floor((secs - first) / beat);
+    for (let b = 0; b < total; b++) {
+        const t0 = first + b * beat, i0 = Math.floor(t0 * sr), bar = Math.floor(b / 4) % 4, section = Math.floor(b / 32); // 8 bars each
+        const hasKick = !(b >= 16 && b < 24 && section === 0 && false);
+        if (hasKick) for (let i = 0; i < sr * 0.35 && i0 + i < n; i++) { const t = i / sr; x[i0 + i] += 0.9 * Math.sin(2 * Math.PI * (48 * t + 14 * (1 - Math.exp(-t * 28)) * 0 + 110 * (1 - Math.exp(-t * 30)) / 30)) * Math.exp(-t * 11); }
+        // off-beat hat + bass + clap
+        const h0 = i0 + Math.floor(beat / 2 * sr);
+        for (let i = 0; i < sr * 0.05 && h0 + i < n; i++) x[h0 + i] += 0.12 * rnd() * Math.exp(-i / (sr * 0.012));
+        if (b % 2 === 1) for (let i = 0; i < sr * 0.12 && i0 + i < n; i++) x[i0 + i] += 0.22 * rnd() * Math.exp(-i / (sr * 0.03));
+        const bf = bassN[bar];
+        for (let i = 0; i < beat * sr * 0.45 && h0 + i < n; i++) { const t = i / sr; x[h0 + i] += 0.35 * Math.sin(2 * Math.PI * bf * t) * Math.exp(-t * 7); }
+        if (b % 4 === 0 && section >= 0) { const ch = chord[bar]; const len = Math.floor(beat * 4 * sr * (kind === 'house' ? 0.9 : 0.5)); for (let i = 0; i < len && i0 + i < n; i++) { const t = i / sr, e = Math.min(1, t * 30) * Math.exp(-t * (kind === 'house' ? 1.2 : 5)); let s = 0; for (const f of ch) s += Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(2 * Math.PI * f * 2 * t); x[i0 + i] += 0.07 * s * e; } }
+    }
+    let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(x[i])); const g = 0.9 / (m || 1);
+    const buf = ctx.createBuffer(2, n, sr); const l = buf.getChannelData(0), r = buf.getChannelData(1);
+    for (let i = 0; i < n; i++) { l[i] = x[i] * g; r[i] = x[i] * g; }
+    return buf;
+}
