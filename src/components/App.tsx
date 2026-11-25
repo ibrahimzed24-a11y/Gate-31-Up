@@ -164,7 +164,7 @@ export function App() {
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
     const [theme, setTheme] = useState<Theme>('light'); const [dv, setDv] = useState(0);
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
-    engine.autoSync = syncMode; engine.onAuto = setStatus;
+    useEffect(() => { engine.autoSync = syncMode; engine.onAuto = setStatus; return () => { engine.onAuto = null; }; }, [syncMode]);
     const meter = useRef<HTMLDivElement>(null);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
     const bump = useCallback(() => setTick((t) => t + 1), []);
@@ -345,6 +345,6 @@ export function App() {
         </section>
         </div>
         <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
-        <p className="g-foot">Prototype limits: key lock is a basic real-time type (slight warble at large tempo changes), BPM assumes a steady tempo, no stems or recording yet. The library is saved in this browser only.</p>
+        <p className="g-foot">Prototype limits: key lock uses the Signalsmith Stretch engine (can sound soft on cymbals at big tempo changes), the 8 loop slots still use a simpler key lock, BPM assumes a steady tempo unless the grid is variable, no stems or recording yet. The library is saved in this browser only.</p>
     </div>;
 }
