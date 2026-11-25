@@ -2,6 +2,7 @@ import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 
 export interface TrackMeta {
     id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
+    crates?: string[]; // extra crates this track was added to (it also stays in the crate it was imported into)
     bpmConf: number; hi: Float32Array; // 100 peaks per second
     auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset
     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
@@ -57,7 +58,24 @@ class Scratch extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('gate-scratch', Scratch);`;
+registerProcessor('gate-scratch', Scratch);
+class Limiter extends AudioWorkletProcessor {
+  constructor() { super(); this.N = 128; this.D = this.N - 1; this.B = 1024; this.x = [new Float32Array(this.B), new Float32Array(this.B)]; this.q = new Float32Array(this.B).fill(1); this.m = new Float32Array(this.B).fill(1); this.r = new Float32Array(this.B).fill(1); this.i = 0; this.sum = this.N; this.rp = 1; this.ceil = 0.944; this.rel = 1 / (0.15 * sampleRate); }
+  process(inputs, outputs) {
+    const inp = inputs[0], out = outputs[0]; if (!out || !out.length) return true; const B = this.B, mask = B - 1, N = this.N, D = this.D, n = out[0].length;
+    for (let s = 0; s < n; s++) {
+      const i = this.i, l = inp && inp[0] ? inp[0][s] : 0, r = inp && inp[1] ? inp[1][s] : l; this.x[0][i & mask] = l; this.x[1][i & mask] = r;
+      const pk = Math.max(Math.abs(l), Math.abs(r)); this.q[i & mask] = pk > this.ceil ? this.ceil / pk : 1;
+      let mn = 1; for (let k = 0; k < N; k++) { const v = this.q[(i - k) & mask]; if (v < mn) mn = v; }
+      this.rp = Math.min(mn, this.rp + this.rel); const old = this.r[(i - N) & mask]; this.r[i & mask] = this.rp; this.sum += this.rp - old;
+      const g = this.sum / N, j = (i - D) & mask;
+      out[0][s] = this.x[0][j] * g; if (out[1]) out[1][s] = this.x[1][j] * g;
+      this.i = i + 1;
+    }
+    return true;
+  }
+}
+registerProcessor('gate-limiter', Limiter);`;
 
 export class Engine {
     ctx!: AudioContext;
@@ -66,7 +84,7 @@ export class Engine {
     loops: LoopSlot[] = [];
     xf = 0.5;
     ready = false;
-    keyLock = true; shifterOk = false; comp!: DynamicsCompressorNode;
+    keyLock = true; shifterOk = false; limiterOk = false; post!: GainNode; comp!: DynamicsCompressorNode;
     jogScale = 0.001; // seconds of audio per jog tick while scratching (adjustable in the MIDI panel)
     makeScratch(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-scratch', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     makeShifter(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-shifter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
@@ -81,12 +99,12 @@ export class Engine {
         comp.threshold.value = -1; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.002; comp.release.value = 0.12; this.comp = comp;
         this.master = this.ctx.createGain(); this.master.gain.value = 0.8;
         this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 1024;
-        this.master.connect(comp); comp.connect(this.analyser); this.analyser.connect(this.ctx.destination);
+        this.post = this.ctx.createGain(); this.master.connect(comp); comp.connect(this.post); this.post.connect(this.analyser); this.analyser.connect(this.ctx.destination);
         this.sampler = this.ctx.createGain(); this.sampler.gain.value = 0.9; this.sampler.connect(this.master);
         this.decks = [new Deck(this, 0), new Deck(this, 1)];
         this.loops = Array.from({ length: 8 }, () => new LoopSlot(this));
         const blob = URL.createObjectURL(new Blob([SHIFTER_SRC], { type: 'application/javascript' }));
-        this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
+        this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
         this.setCrossfader(this.xf);
         this.ready = true;
         void this.ctx.resume();
@@ -132,6 +150,7 @@ export class Engine {
 
     /** tempo of the playing deck (or null) used to match loops */
     lockBpm: number | null = null;
+    autoSync: 'off' | 'full' | 'tempo' = 'full'; onAuto: ((m: string) => void) | null = null;
     /** lock the whole set to one tempo: every loaded deck (and sync'd loop) follows it */
     setLock(bpm: number | null) {
         this.lockBpm = bpm ? Math.max(60, Math.min(200, bpm)) : null;
@@ -184,7 +203,7 @@ export class Deck {
         this.fxIn = c.createGain(); this.dry = c.createGain(); this.wet = c.createGain();
         this.vol = c.createGain(); this.vol.gain.value = 0.9; this.xfade = c.createGain(); this.analyser = c.createAnalyser(); this.analyser.fftSize = 512;
         this.kd.connect(this.trimG); this.kw.connect(this.trimG); this.trimG.connect(this.low);
-        this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.filt); this.filt.connect(this.fxIn);
+        this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.fxIn);
         this.fxIn.connect(this.dry); this.dry.connect(this.vol); this.wet.connect(this.vol);
         // echo
         this.delay = c.createDelay(2); this.fb = c.createGain(); this.fb.gain.value = 0.45; this.echoWet = c.createGain(); this.echoWet.gain.value = 0;
@@ -199,7 +218,7 @@ export class Deck {
         this.flDepth = c.createGain(); this.flDepth.gain.value = 0.003; this.flWet = c.createGain(); this.flWet.gain.value = 0; this.flFb = c.createGain(); this.flFb.gain.value = 0.5;
         this.flLfo.connect(this.flDepth); this.flDepth.connect(this.flDelay.delayTime); this.flLfo.start();
         this.fxIn.connect(this.flDelay); this.flDelay.connect(this.flFb); this.flFb.connect(this.flDelay); this.flDelay.connect(this.flWet); this.flWet.connect(this.wet);
-        this.vol.connect(this.xfade); this.vol.connect(this.analyser); this.xfade.connect(e.master);
+        this.filtIn = false; this.vol.connect(this.xfade); this.vol.connect(this.analyser); this.xfade.connect(e.master);
         this.setFx(this.fx, 0);
     }
     get trackRate() { return this.rate; }
@@ -263,7 +282,7 @@ export class Deck {
             this.scratching = true; this.sTarget = this.anchorPos; this.sPos = this.anchorPos; const sr = this.buffer.sampleRate; this.sendWin(this.anchorPos * sr, 'begin');
         } else if (!on && this.scratching) {
             this.scratching = false; this.scratchNode?.port.postMessage({ t: 'end' });
-            this.anchorPos = Math.max(0, Math.min(this.sPos, this.buffer!.duration - 0.01)); if (this.wasPlaying) this.play();
+            this.anchorPos = Math.max(0, Math.min(this.sPos, this.buffer!.duration - 0.01)); if (this.wasPlaying) this.play(false);
         }
     }
     /** jog wheel: d = signed tick count. Touched: scratch. Not touched and playing (or side wheel): short pitch bend that returns by itself. Stopped: step the position. */
@@ -287,7 +306,14 @@ export class Deck {
         s.onended = () => { if (this.src === s && this.playing) { this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.src = null; this.onEnd?.(); } };
         this.src = s;
     }
-    play() { if (!this.buffer || this.playing) return; if (this.anchorPos >= this.buffer.duration - 0.05) this.anchorPos = 0; this.playing = true; this.startSrc(); }
+    play(auto = true) { if (!this.buffer || this.playing) return; if (this.anchorPos >= this.buffer.duration - 0.05) this.anchorPos = 0; if (auto) this.autoStart(); this.playing = true; this.startSrc(); }
+    /** Auto-sync at the moment a deck starts: match the tempo and/or snap to the beat of the deck that is already playing, from any point of the track */
+    autoStart() {
+        const e = this.e; if (e.autoSync === 'off' || e.lockBpm || !this.meta || !this.meta.bpm) return;
+        const o = e.decks.find((x) => x !== this); if (!o || !o.playing || o.scratching || !o.meta || !o.meta.bpm) return;
+        const msg = e.autoSync === 'full' ? this.sync(o) : this.syncTempo(o);
+        e.onAuto?.(msg || `Auto-sync: matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM${e.autoSync === 'full' ? ' and snapped to the beat' : ''}`);
+    }
     pause() { if (!this.playing) return; this.anchorPos = this.pos(); this.playing = false; this.stopSrc(); }
     toggle() { this.playing ? this.pause() : this.play(); }
     seek(t: number) {
@@ -298,7 +324,7 @@ export class Deck {
     cueDown() {
         if (!this.buffer) return;
         if (this.playing) { this.pause(); this.anchorPos = this.cue; return; }
-        if (Math.abs(this.anchorPos - this.cue) > 0.02) this.cue = this.anchorPos; else { this.preview = true; this.play(); }
+        if (Math.abs(this.anchorPos - this.cue) > 0.02) this.cue = this.anchorPos; else { this.preview = true; this.play(false); }
     }
     preview = false;
     cueUp() { if (this.preview) { this.preview = false; this.pause(); this.anchorPos = this.cue; } }
@@ -307,7 +333,17 @@ export class Deck {
         if (this.src) this.src.playbackRate.setValueAtTime(r, this.e.ctx.currentTime); this.applyShift(); this.updateFx();
     }
     beatLen(): number { return this.meta && this.meta.bpm ? 60 / this.meta.bpm : 0; }
-    phase(p = this.pos()): number { const b = this.beatLen(); if (!b || !this.meta) return 0; const x = (p - this.meta.firstBeat) / b; return x - Math.floor(x); }
+    phase(p = this.pos()): number {
+        const b = this.beatLen(); if (!b || !this.meta) return 0;
+        const ev = this.meta.grid?.beat_events, vr = !!this.meta.grid?.tempo.variable;
+        if (vr && ev && ev.length >= 2 && p >= ev[0].time_seconds && p < ev[ev.length - 1].time_seconds) {
+            let lo = 0, hi = ev.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ev[m].time_seconds <= p) lo = m; else hi = m; }
+            const a = ev[lo].time_seconds, c = ev[hi].time_seconds; return c > a ? (p - a) / (c - a) : 0;
+        }
+        const x = (p - (ev && ev.length ? ev[0].time_seconds : this.meta.firstBeat)) / b; return x - Math.floor(x);
+    }
+    /** seconds of delay the Key Lock shifter adds (about half its 2048-sample window) when it is in the signal path */
+    shiftLatency(): number { return this.shifter && this.e.needShift(this.rate) ? 1024 / this.e.ctx.sampleRate : 0; }
     jumpBeats(n: number) { const b = this.beatLen(); if (b) this.seek(this.pos() + n * b); }
     setLoop(beats: number | null) {
         const b = this.beatLen(); if (!this.buffer) return;
@@ -334,16 +370,20 @@ export class Deck {
     phaseError(o: Deck): number { if (!this.meta || !o.meta || !this.beatLen()) return 0; let d = o.phase() - this.phase(); d -= Math.round(d); return d * this.beatLen(); }
     syncPhase(o: Deck): string {
         if (!this.meta || !o.meta || !this.meta.bpm || !o.meta.bpm) return 'Both decks need a detected BPM';
-        const e = this.phaseError(o); if (Math.abs(e) < 0.002) return ''; this.seek(this.pos() + e); return '';
+        const e = this.phaseError(o) + (this.shiftLatency() * this.rate - o.shiftLatency() * o.rate); if (Math.abs(e) < 0.002) return ''; this.seek(this.pos() + e); return '';
     }
     sync(o: Deck): string { const m = this.syncTempo(o); if (m === 'Both decks need a detected BPM') return m; const p = this.syncPhase(o); return m || p; }
     setEq(band: 'low' | 'mid' | 'high', db: number) {
         this.eq[band] = db; const n = this[band]; n.gain.setTargetAtTime(this.kill[band] ? -40 : db, this.e.ctx.currentTime, 0.01);
     }
     setKill(band: 'low' | 'mid' | 'high', on: boolean) { this.kill[band] = on; this.setEq(band, this.eq[band]); }
+    private filtIn = true;
+    /** the filter is taken out of the signal path when the knob is centred (even an allpass shifts phase) */
+    private filtRoute(on: boolean) { if (on === this.filtIn) return; this.filtIn = on; if (on) { this.high.disconnect(this.fxIn); this.high.connect(this.filt); this.filt.connect(this.fxIn); } else { this.high.disconnect(this.filt); this.filt.disconnect(this.fxIn); this.high.connect(this.fxIn); } }
     setFilter(v: number) { // -1..1 ; <0 low-pass, >0 high-pass
         const t = this.e.ctx.currentTime;
-        if (Math.abs(v) < 0.03) { this.filt.type = 'allpass'; return; }
+        if (Math.abs(v) < 0.03) { this.filt.type = 'allpass'; this.filtRoute(false); return; }
+        this.filtRoute(true);
         if (v < 0) { this.filt.type = 'lowpass'; this.filt.frequency.setTargetAtTime(20000 * Math.pow(0.0125, -v), t, 0.02); }
         else { this.filt.type = 'highpass'; this.filt.frequency.setTargetAtTime(20 * Math.pow(250, v), t, 0.02); }
         this.filt.Q.value = 2;

@@ -34,7 +34,19 @@ function Wave({ deck }: { deck: () => Deck | null }) {
             for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; const a = Math.max(1, hi[i] * mid * 0.95); zc.globalAlpha = x < W / 2 ? 0.4 : 0.9; zc.fillRect(x, mid - a, 1.6, a * 2); }
             zc.globalAlpha = 1;
             const bl = d.beatLen();
-            if (bl) { const k0 = Math.ceil((p - span / 2 - m.firstBeat) / bl), k1 = Math.floor((p + span / 2 - m.firstBeat) / bl); for (let k = k0; k <= k1; k++) { const t = m.firstBeat + k * bl, x = ((t - p) / span + 0.5) * W; zc.globalAlpha = k % 4 === 0 ? 0.7 : 0.25; zc.fillStyle = ink; zc.fillRect(x, k % 4 === 0 ? 0 : H * 0.8, k % 4 === 0 ? 2 : 1, k % 4 === 0 ? H : H * 0.2); } zc.globalAlpha = 1; }
+            const ev = m.grid?.beat_events;
+            if (ev && ev.length > 1) {
+                let lo = 0, hi2 = ev.length; while (lo < hi2) { const q = (lo + hi2) >> 1; if (ev[q].time_seconds < p - span / 2) lo = q + 1; else hi2 = q; }
+                zc.font = `${Math.round(10 * (window.devicePixelRatio || 1))}px sans-serif`;
+                for (let k = lo; k < ev.length && ev[k].time_seconds <= p + span / 2; k++) {
+                    const b = ev[k], x = ((b.time_seconds - p) / span + 0.5) * W, bar = b.beat_in_bar === 1, bw = Math.max(1, Math.round(W / 700));
+                    zc.globalAlpha = bar ? 0.95 : 0.55; zc.fillStyle = bar ? accent : ink; zc.fillRect(x - (bar ? bw : bw / 2), bar ? 0 : H * 0.12, bar ? bw * 2 : bw, bar ? H : H * 0.76);
+                    if (bar) { zc.globalAlpha = 0.9; zc.fillStyle = accent; zc.fillText(String(b.bar_index + 1), x + bw * 3, H * 0.12); }
+                }
+                zc.globalAlpha = 1;
+                // overview: one faint tick per bar so the structure is visible over the whole track
+                const OWd = o.width, OHd = o.height; oc.fillStyle = ink; oc.globalAlpha = 0.28; for (const b of ev) if (b.beat_in_bar === 1 && b.bar_index % 4 === 0) oc.fillRect((b.time_seconds / m.duration) * OWd, 0, 1, OHd * 0.22); oc.globalAlpha = 1;
+            } else if (bl) { const k0 = Math.ceil((p - span / 2 - m.firstBeat) / bl), k1 = Math.floor((p + span / 2 - m.firstBeat) / bl); for (let k = k0; k <= k1; k++) { const t = m.firstBeat + k * bl, x = ((t - p) / span + 0.5) * W; zc.globalAlpha = k % 4 === 0 ? 0.8 : 0.45; zc.fillStyle = k % 4 === 0 ? accent : ink; zc.fillRect(x, 0, k % 4 === 0 ? 2 : 1, H); } zc.globalAlpha = 1; }
             if (d.loop.on) { const x1 = ((d.loop.start - p) / span + 0.5) * W, x2 = ((d.loop.end - p) / span + 0.5) * W; zc.fillStyle = 'rgba(255,176,32,.22)'; zc.fillRect(x1, 0, x2 - x1, H); }
             d.cues.forEach((c, i) => { if (c === null) return; const x = ((c - p) / span + 0.5) * W; zc.fillStyle = ['#ff5470', '#ffb020', '#34d399', accent][i]; zc.fillRect(x, 0, 3, H); });
             zc.fillStyle = accent; zc.fillRect(W / 2 - 1, 0, 2, H);
@@ -90,7 +102,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
     useEffect(() => { let raf = 0; const u = () => { raf = requestAnimationFrame(u); const x = d(); if (x && time.current) time.current.textContent = x.meta ? fmt(x.pos()) : '0:00'; if (x && plat.current) plat.current.style.setProperty('--rot', x.meta ? `${(x.pos() * 200) % 360}deg` : '0deg'); }; raf = requestAnimationFrame(u); return () => cancelAnimationFrame(raf); });
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
-    const play = () => { const x = d(); if (!x || !x.meta) return; engine.init(); const o = other(); if (!engine.lockBpm && !x.playing && syncMode !== 'off' && o.playing && o.meta && o.meta.bpm) { if (syncMode === 'full') x.sync(o); else x.setRate(Math.min(1.5, Math.max(0.5, (o.meta.bpm * o.rate) / x.meta.bpm))); setStatus(`Auto-sync: Deck ${'AB'[idx]} matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM`); } x.toggle(); bump(); f(); };
+    const play = () => { const x = d(); if (!x || !x.meta) return; engine.init(); x.toggle(); bump(); f(); };
     const doSync = () => { const x = d(); if (!x) return; (engine as any).syncs = ((engine as any).syncs || 0) + 1; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
     const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
@@ -152,6 +164,7 @@ export function App() {
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
     const [theme, setTheme] = useState<Theme>('light'); const [dv, setDv] = useState(0);
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
+    engine.autoSync = syncMode; engine.onAuto = setStatus;
     const meter = useRef<HTMLDivElement>(null);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
     const bump = useCallback(() => setTick((t) => t + 1), []);
@@ -206,10 +219,15 @@ export function App() {
         setBusy(''); bump();
     };
     useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
-    const shown = items.filter((i) => pl === 'Library' || i.playlist === pl);
+    const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
+    const shown = items.filter((i) => pl === 'Library' || inCrate(i, pl));
+    const [sortKey, setSortKey] = useState<'tempo' | 'key' | 'name'>('tempo');
+    useEffect(() => { try { const v = localStorage.getItem('g31-sort'); if (v === 'key' || v === 'tempo' || v === 'name') setSortKey(v); } catch { /* */ } }, []);
+    const camelotRank = (c: string) => { const m = /^(\d{1,2})([AB])$/.exec(c || ''); return m ? parseInt(m[1], 10) * 2 + (m[2] === 'B' ? 1 : 0) : 999; };
+    const addToCrate = (it: Item, c: string) => { if (!c || inCrate(it, c)) return; it.meta.crates = [...(it.meta.crates || []), c]; setItems((cur) => [...cur]); void persistNew([it]); setStatus(`Added "${it.meta.name}" to crate ${c}.`); };
     const onDrop = (e: React.DragEvent) => { e.preventDefault(); void importFiles(e.dataTransfer.files); };
     const padNames = ['Kick', 'Snare', 'Clap', 'Hat', 'Horn', 'Siren', 'Laser', 'Riser'];
-    const sorted = [...shown].sort((a, b) => a.meta.bpm - b.meta.bpm);
+    const sorted = [...shown].sort((a, b) => sortKey === 'key' ? camelotRank(a.meta.camelot) - camelotRank(b.meta.camelot) || a.meta.bpm - b.meta.bpm : sortKey === 'name' ? a.meta.name.localeCompare(b.meta.name) : a.meta.bpm - b.meta.bpm);
     const xfm = useMap('xfade', 'CROSSFADER', 0, 1, (v) => { setXf(v); engine.init(); engine.setCrossfader(v); });
     const [simple, setSimple] = useState(true);
     useEffect(() => { try { const v = localStorage.getItem('gate31.simple'); if (v !== null) setSimple(v === '1'); } catch { /* blocked */ } }, []);
@@ -308,7 +326,7 @@ export function App() {
         <section className="g-panel g-lib"><div className="g-libhead"><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span></div>
             <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
                 <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>
-                {playlists.filter((p) => p !== 'Library').map((p) => <button type="button" key={p} className={'g-crate' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}<b>{items.filter((x) => x.playlist === p).length}</b></button>)}
+                {playlists.filter((p) => p !== 'Library').map((p) => <button type="button" key={p} className={'g-crate' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}<b>{items.filter((x) => inCrate(x, p)).length}</b></button>)}
                 <form className="g-newcrate" onSubmit={(e) => { e.preventDefault(); const n = newCrate.trim(); if (!n) return; setPlaylists((c) => (c.includes(n) ? c : [...c, n])); setPl(n); setNewCrate(''); }}>
                     <input className="g-in" value={newCrate} onChange={(e) => setNewCrate(e.target.value)} aria-label="New crate name" placeholder="New crate" />
                     <button type="submit" className="g-btn g-round" aria-label="Create crate" title="Create crate">+</button></form></aside>
@@ -316,10 +334,12 @@ export function App() {
             <div className="g-import">
                 <label className="g-btn file">Import audio files<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
                 <label className="g-btn file">Import folder<input type="file" multiple {...({ webkitdirectory: '' } as any)} onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
-                <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button></div>
+                <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button>
+                <label className="g-mpreset"><span className="g-klabel">SORT BY</span><select aria-label="Sort tracks" value={sortKey} onChange={(e) => { const v = e.target.value as 'tempo' | 'key' | 'name'; setSortKey(v); try { localStorage.setItem('g31-sort', v); } catch { /* */ } }}><option value="tempo">Tempo (BPM)</option><option value="key">Key (Camelot)</option><option value="name">Name</option></select></label></div>
             <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. Your library is saved on this device (this browser only) and comes back after a reload{store ? ': ' + store : ''}. <button type="button" className="g-btn tiny" onClick={() => { if (confirm('Remove all saved tracks and crates from this device?')) { void clearAll().then(() => { setItems([]); setPlaylists(['Library']); setPl('Library'); setStatus('Saved library cleared.'); }); } }}>Clear saved library</button></p>
             <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
                 {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb" title={it.meta.grid ? `Beatgrid confidence ${(it.meta.grid.overall_confidence * 100).toFixed(0)}%${it.meta.grid.low_confidence_reasons.length ? '. ' + it.meta.grid.low_confidence_reasons.join(', ') : ''}. Other tempo candidates: ${it.meta.grid.tempo.candidates_bpm.join(', ')}` : 'Beatgrid analysis pending'}>{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM{it.meta.grid ? ' · ' + (it.meta.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
+                    <select className="g-addcrate" aria-label={'Add ' + it.meta.name + ' to crate'} value="" onClick={(e) => e.stopPropagation()} onChange={(e) => addToCrate(it, e.target.value)}><option value="">+ Crate</option>{playlists.filter((c) => c !== 'Library' && !inCrate(it, c)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
                     <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
         </div></div>
         </section>
