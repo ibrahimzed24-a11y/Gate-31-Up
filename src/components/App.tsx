@@ -345,6 +345,6 @@ export function App() {
         </section>
         </div>
         <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
-        <p className="g-foot">Prototype limits: key lock uses the Signalsmith Stretch engine (can sound soft on cymbals at big tempo changes), the 8 loop slots still use a simpler key lock, BPM assumes a steady tempo unless the grid is variable, no stems or recording yet. The library is saved in this browser only.</p>
+        <p className="g-foot">Prototype limits: key lock (decks and the 8 loop slots) uses the Signalsmith Stretch engine and can sound soft on cymbals at big tempo changes, BPM assumes a steady tempo unless the grid is variable, no stems or recording yet. The library is saved in this browser only.</p>
     </div>;
 }

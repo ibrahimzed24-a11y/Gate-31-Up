@@ -105,7 +105,7 @@ export class Engine {
         this.loops = Array.from({ length: 8 }, () => new LoopSlot(this));
         const blob = URL.createObjectURL(new Blob([SHIFTER_SRC], { type: 'application/javascript' }));
         this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
-        void import(/* webpackIgnore: true */ '/vendor/SignalsmithStretch.mjs' as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } }).catch(() => { this.stretchOk = false; });
+        void import(/* webpackIgnore: true */ '/vendor/SignalsmithStretch.mjs' as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
         this.setCrossfader(this.xf);
         this.ready = true;
         void this.ctx.resume();
@@ -453,11 +453,11 @@ export class LoopSlot {
         this.stop(); this.buf = buf; this.name = name;
         // guess bar count from detected tempo, snap to 1/2/4/8/16, then derive exact loop tempo from it
         const guess = bpm > 0 ? (buf.duration * bpm) / 240 : 1; const opts = [1, 2, 4, 8, 16];
-        this.bars = opts.reduce((a, b) => (Math.abs(b - guess) < Math.abs(a - guess) ? b : a), 1); this.syncBpm(); this.match = true;
+        this.bars = opts.reduce((a, b) => (Math.abs(b - guess) < Math.abs(a - guess) ? b : a), 1); this.syncBpm(); this.match = true; void this.initStretch();
     }
     syncBpm() { this.bpm = this.buf ? (this.bars * 240) / this.buf.duration : 0; }
     setBars(n: number) { this.bars = n; this.syncBpm(); this.refresh(); }
-    clear() { this.stop(); this.buf = null; this.name = ''; this.bpm = 0; }
+    clear() { this.stop(); this.buf = null; this.stLoaded = null; this.name = ""; this.bpm = 0; }
     rate(): number { const m = this.e.masterBpm(); return this.match && m && this.bpm ? Math.min(2, Math.max(0.5, m / this.bpm)) : 1; }
     /** seconds (audio clock) until the next bar line of the playing deck; 0 when nothing to sync to */
     delayToBar(): number {
@@ -465,32 +465,63 @@ export class LoopSlot {
         const bl = d.beatLen(), idx = (d.pos() - d.meta!.firstBeat) / bl, next = Math.ceil(idx / 4 - 1e-6) * 4;
         return Math.max(0, ((next - idx) * bl) / d.rate);
     }
+    st: any = null; private stLoaded: AudioBuffer | null = null; stOn = false; private curRate = 1;
+    /** per-slot Signalsmith Stretch node, created when a loop is loaded */
+    async initStretch() {
+        if (!this.buf || !this.e.stretchFn) return; const b = this.buf;
+        if (!this.st) { this.st = await this.e.stretchFn(this.e.ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); }
+        if (this.buf !== b || this.stLoaded === b) return; void this.st.dropBuffers(); this.stLoaded = b;
+        const L = b.getChannelData(0).slice(), R = (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice(); await this.st.addBuffers([L, R], [L.buffer, R.buffer]);
+        if (this.playing) this.applyShift();
+    }
+    useStretch(): boolean { return !!this.st && this.e.stretchOk && this.e.keyLock && !!this.buf && this.stLoaded === this.buf && Math.abs(this.curRate - 1) > 0.002; }
+    private stopNodes() {
+        if (this.stOn) { try { this.st.stop(); } catch { /* */ } try { this.st.disconnect(); } catch { /* */ } this.stOn = false; }
+        if (this.src) { try { this.src.stop(); } catch { /* already stopped */ } this.src.disconnect(); this.src = null; }
+        this.shift?.disconnect(); this.shift = null; this.dg = null; this.wg = null;
+    }
+    /** start sound from loop position pos (seconds) at audio time when */
+    private begin(pos: number, when: number) {
+        const c = this.e.ctx, g = this.gain!, b = this.buf!;
+        if (this.useStretch()) {
+            this.st.connect(g); this.st.schedule({ output: when, active: true, input: pos, rate: this.curRate, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: b.duration }); this.stOn = true; return;
+        }
+        const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = this.curRate;
+        const dg = c.createGain(); s.connect(dg); dg.connect(g); this.dg = dg; this.wg = null;
+        if (!this.e.stretchOk) { const sh = this.e.makeShifter(); this.shift = sh; if (sh) { sh.parameters.get('p')!.value = this.e.ratioFor(this.curRate); const wg = c.createGain(); s.connect(sh); sh.connect(wg); wg.connect(g); this.wg = wg; } }
+        s.start(when, pos); this.src = s; this.applyShift();
+    }
+    private posNow(): number {
+        if (!this.buf) return 0; const c = this.e.ctx; if (c.currentTime < this.startAt) return 0;
+        const from = Math.max(this.rateAt, this.startAt); const sec = this.posAtRate + (c.currentTime - from) * this.curRate; return ((sec % this.buf.duration) + this.buf.duration) % this.buf.duration;
+    }
     start() {
         if (!this.buf || this.playing) return; this.e.init();
-        const c = this.e.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf; s.loop = true; s.playbackRate.value = this.rate(); g.gain.value = this.vol;
-        const sh = this.e.makeShifter(); this.shift = sh; const dg = c.createGain(); s.connect(dg); dg.connect(g); this.dg = dg; this.wg = null;
-        if (sh) { sh.parameters.get('p')!.value = this.e.ratioFor(this.rate()); const wg = c.createGain(); s.connect(sh); sh.connect(wg); wg.connect(g); this.wg = wg; this.applyShift(); }
-        g.connect(this.e.sampler); const delay = this.delayToBar(); this.lastDelay = delay; this.startAt = c.currentTime + delay; s.start(this.startAt); this.src = s; this.gain = g; this.playing = true;
+        const c = this.e.ctx, g = c.createGain(); g.gain.value = this.vol; g.connect(this.e.sampler); this.gain = g; this.curRate = this.rate();
+        const delay = this.delayToBar(); this.lastDelay = delay; this.startAt = c.currentTime + delay; this.playing = true;
+        this.rateAt = c.currentTime; this.posAtRate = 0; this.begin(0, this.startAt);
         if (delay > 0.02) { this.armed = true; setTimeout(() => { this.armed = false; }, delay * 1000); }
-        this.rateAt = c.currentTime; this.posAtRate = 0;
     }
     private rateAt = 0; private posAtRate = 0;
     shift: AudioWorkletNode | null = null; dg: GainNode | null = null; wg: GainNode | null = null;
-    applyShift() { const t = this.e.ctx.currentTime, p = this.shift?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate()), t); const w = this.shift && this.e.needShift(this.rate()) ? 1 : 0; this.wg?.gain.setTargetAtTime(w, t, 0.015); this.dg?.gain.setTargetAtTime(1 - w, t, 0.015); }
+    applyShift() {
+        if (!this.playing || !this.buf) return; const c = this.e.ctx;
+        if (this.useStretch() !== this.stOn) { const armed = c.currentTime < this.startAt, pos = this.posNow(); this.posAtRate = pos; this.rateAt = Math.max(c.currentTime, this.startAt); this.stopNodes(); this.begin(pos, armed ? this.startAt : c.currentTime); return; }
+        if (this.stOn) return; const t = c.currentTime, p = this.shift?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.curRate), t);
+        const w = this.shift && this.e.needShift(this.curRate) ? 1 : 0; this.wg?.gain.setTargetAtTime(w, t, 0.015); this.dg?.gain.setTargetAtTime(1 - w, t, 0.015);
+    }
     /** position inside the loop as 0..1 (0 while armed) */
-    progress(): number {
-        if (!this.src || !this.buf) return 0; const c = this.e.ctx; if (c.currentTime < this.startAt) return 0;
-        const from = Math.max(this.rateAt, this.startAt); const sec = this.posAtRate + (c.currentTime - from) * this.src.playbackRate.value;
-        return (((sec / this.buf.duration) % 1) + 1) % 1;
-    }
-    /** keep playbackRate locked to the master tempo */
+    progress(): number { if (!this.playing || !this.buf) return 0; return this.posNow() / this.buf.duration; }
+    /** keep the loop locked to the master tempo */
     refresh() {
-        if (!this.src) return; const r = this.rate(); if (Math.abs(this.src.playbackRate.value - r) < 1e-4) return;
-        const c = this.e.ctx, from = Math.max(this.rateAt, this.startAt);
-        if (c.currentTime > from) this.posAtRate += (c.currentTime - from) * this.src.playbackRate.value; this.rateAt = Math.max(c.currentTime, this.startAt);
-        this.src.playbackRate.value = r; this.applyShift();
+        if (!this.playing || !this.buf) return; const r = this.rate(); if (Math.abs(this.curRate - r) < 1e-4) return;
+        const c = this.e.ctx, armed = c.currentTime < this.startAt, pos = this.posNow();
+        this.posAtRate = pos; this.rateAt = Math.max(c.currentTime, this.startAt); this.curRate = r;
+        if (this.stOn && this.useStretch()) { this.st.schedule({ output: armed ? this.startAt : c.currentTime, active: true, input: pos, rate: r, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: this.buf.duration }); return; }
+        if (this.src && !this.stOn && !this.useStretch()) { this.src.playbackRate.value = r; this.applyShift(); return; }
+        this.applyShift();
     }
-    stop() { if (this.src) { try { this.src.stop(); } catch { /* already stopped */ } this.src.disconnect(); } this.gain?.disconnect(); this.shift?.disconnect(); this.shift = null; this.src = null; this.gain = null; this.playing = false; this.armed = false; }
+    stop() { this.stopNodes(); this.gain?.disconnect(); this.gain = null; this.playing = false; this.armed = false; }
     toggle() { if (this.playing) this.stop(); else this.start(); }
     setVol(v: number) { this.vol = v; if (this.gain) this.gain.gain.value = v; }
     setMatch(m: boolean) { this.match = m; this.refresh(); }
