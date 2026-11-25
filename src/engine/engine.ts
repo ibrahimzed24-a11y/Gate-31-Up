@@ -36,7 +36,28 @@ class Shifter extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('gate-shifter', Shifter);`;
+registerProcessor('gate-shifter', Shifter);
+class Scratch extends AudioWorkletProcessor {
+  constructor() { super(); this.L = null; this.R = null; this.s0 = 0; this.pos = 0; this.target = 0; this.on = false; this.g = 0; this.n = 0; this.port.onmessage = (e) => { const m = e.data;
+    if (m.t === 'begin') { this.L = m.L; this.R = m.R; this.s0 = m.s0; this.pos = m.pos; this.target = m.pos; this.on = true; }
+    else if (m.t === 'win') { this.L = m.L; this.R = m.R; this.s0 = m.s0; }
+    else if (m.t === 'target') this.target = m.v; else if (m.t === 'end') this.on = false; }; }
+  process(inputs, outputs) {
+    const out = outputs[0]; if (!out || !out.length) return true; const o0 = out[0], o1 = out[1] || out[0], n = o0.length;
+    if (!this.L || (!this.on && this.g < 0.0005)) { this.g = 0; return true; }
+    const len = this.L.length;
+    for (let i = 0; i < n; i++) {
+      let v = (this.target - this.pos) * 0.0015; if (v > 4) v = 4; else if (v < -4) v = -4; if (!this.on) v = 0;
+      this.pos += v; const k = this.pos - this.s0; let l = 0, r = 0;
+      if (k >= 0 && k < len - 1) { const a = Math.floor(k), f = k - a; l = this.L[a] * (1 - f) + this.L[a + 1] * f; r = this.R[a] * (1 - f) + this.R[a + 1] * f; }
+      const sp = Math.min(1, Math.abs(v) / 0.04); const tg = this.on ? sp : 0; this.g += (tg - this.g) * 0.01;
+      o0[i] += l * this.g; o1[i] += r * this.g;
+    }
+    this.n++; if (this.n % 4 === 0) { const k = this.pos - this.s0; this.port.postMessage({ pos: this.pos, need: k < 22050 || k > len - 22050 }); }
+    return true;
+  }
+}
+registerProcessor('gate-scratch', Scratch);`;
 
 export class Engine {
     ctx!: AudioContext;
@@ -46,6 +67,8 @@ export class Engine {
     xf = 0.5;
     ready = false;
     keyLock = true; shifterOk = false; comp!: DynamicsCompressorNode;
+    jogScale = 0.001; // seconds of audio per jog tick while scratching (adjustable in the MIDI panel)
+    makeScratch(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-scratch', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     makeShifter(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-shifter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     ratioFor(rate: number) { return this.keyLock ? 1 / rate : 1; }
     needShift(rate: number) { return this.keyLock && this.shifterOk && Math.abs(rate - 1) > 0.002; }
@@ -225,17 +248,35 @@ export class Deck {
     shifter: AudioWorkletNode | null = null; trimG!: GainNode; kd!: GainNode; kw!: GainNode; trimDb = 0;
     setTrim(db: number) { this.trimDb = db; this.trimG.gain.setTargetAtTime(Math.pow(10, db / 20), this.e.ctx.currentTime, 0.01); }
     private touched = false; private pend = 0; private pt: ReturnType<typeof setTimeout> | null = null; private bt: ReturnType<typeof setTimeout> | null = null;
-    setTouch(on: boolean) { this.touched = on; }
-    /** jog wheel: d = signed tick count. Touched or stopped: move the position (scratch). Playing: short pitch bend (nudge). */
+    scratchNode: AudioWorkletNode | null = null; scratching = false; private wasPlaying = false; private sTarget = 0; private sPos = 0;
+    private sendWin(centre: number, type: 'begin' | 'win') {
+        const b = this.buffer!, sr = b.sampleRate, s0 = Math.max(0, Math.floor(centre) - 3 * sr), s1 = Math.min(b.length, Math.floor(centre) + 3 * sr);
+        const L = b.getChannelData(0).slice(s0, s1), R = (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice(s0, s1);
+        this.scratchNode!.port.postMessage({ t: type, L, R, s0, pos: centre }, [L.buffer, R.buffer]);
+    }
+    /** platter touch: the track stops under the hand, moving the wheel scrubs at wheel speed, release resumes at the normal tempo */
+    setTouch(on: boolean) {
+        this.touched = on;
+        if (on && !this.scratching) {
+            if (!this.buffer || !this.scratchNode) return; // no worklet (old browser): jog falls back to stepping the position
+            this.reanchor(); this.wasPlaying = this.playing; this.playing = false; this.stopSrc(); this.preview = false;
+            this.scratching = true; this.sTarget = this.anchorPos; this.sPos = this.anchorPos; const sr = this.buffer.sampleRate; this.sendWin(this.anchorPos * sr, 'begin');
+        } else if (!on && this.scratching) {
+            this.scratching = false; this.scratchNode?.port.postMessage({ t: 'end' });
+            this.anchorPos = Math.max(0, Math.min(this.sPos, this.buffer!.duration - 0.01)); if (this.wasPlaying) this.play();
+        }
+    }
+    /** jog wheel: d = signed tick count. Touched: scratch. Not touched and playing (or side wheel): short pitch bend that returns by itself. Stopped: step the position. */
     jog(d: number, side = false) {
         if (!this.buffer || !d) return;
-        if (!this.playing || (this.touched && !side)) { this.pend += d; if (!this.pt) this.pt = setTimeout(() => { this.pt = null; const x = this.pend; this.pend = 0; this.seek(this.pos() + x * 0.0012); }, 25); return; }
+        if (this.scratching) { if (side) return; this.sTarget = Math.max(0, Math.min(this.buffer.duration - 0.01, this.sTarget + d * this.e.jogScale)); this.scratchNode!.port.postMessage({ t: 'target', v: this.sTarget * this.buffer.sampleRate }); return; }
+        if (!this.playing || (this.touched && !side)) { this.pend += d; if (!this.pt) this.pt = setTimeout(() => { this.pt = null; const x = this.pend; this.pend = 0; this.seek(this.pos() + x * this.e.jogScale); }, 25); return; }
         const r = this.rate * (1 + Math.max(-12, Math.min(12, d)) * 0.012);
         if (this.src) this.src.playbackRate.setValueAtTime(r, this.e.ctx.currentTime);
         if (this.bt) clearTimeout(this.bt);
         this.bt = setTimeout(() => { this.bt = null; if (this.src) this.src.playbackRate.setValueAtTime(this.rate, this.e.ctx.currentTime); }, 70);
     }
-    initShifter() { if (this.shifter) return; const n = this.e.makeShifter(); if (!n) return; n.connect(this.kw); this.shifter = n; this.applyShift(); if (this.playing) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
+    initShifter() { if (this.shifter) return; const n = this.e.makeShifter(); if (!n) return; n.connect(this.kw); this.shifter = n; const sn = this.e.makeScratch(); if (sn) { sn.connect(this.trimG); sn.port.onmessage = (m) => { const d = m.data; this.sPos = d.pos / (this.buffer?.sampleRate || 44100); if (this.scratching) { this.anchorPos = this.sPos; if (d.need && this.buffer) this.sendWin(d.pos, 'win'); } }; this.scratchNode = sn; } this.applyShift(); if (this.playing) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
     applyShift() { const t = this.e.ctx.currentTime, p = this.shifter?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate), t); const w = this.shifter && this.e.needShift(this.rate) ? 1 : 0; this.kw.gain.setTargetAtTime(w, t, 0.015); this.kd.gain.setTargetAtTime(1 - w, t, 0.015); }
     private startSrc() {
         if (!this.buffer) return;

@@ -160,6 +160,7 @@ export function App() {
     useEffect(() => { let raf = 0; const u = () => { raf = requestAnimationFrame(u); if (meter.current) meter.current.style.setProperty('--lvl', String(Math.min(1, engine.level()))); }; raf = requestAnimationFrame(u); return () => cancelAnimationFrame(raf); }, []);
 
     const [store, setStore] = useState('');
+    useEffect(() => { try { const v = parseFloat(localStorage.getItem('g31-jog') || ''); if (v > 0) engine.jogScale = v; } catch { /* */ } }, []);
     useEffect(() => { let off = false; (async () => { try {
         const [saved, crates] = await Promise.all([loadItems(), loadCrates()]);
         if (off) return;
@@ -291,6 +292,7 @@ export function App() {
                 <button type="button" className="g-btn tiny" disabled={!midi.learned.length} title="Save your learned mappings as a profile file" onClick={() => { const p = midi.exportProfile(); const u = URL.createObjectURL(new Blob([JSON.stringify(p, null, 1)], { type: 'application/json' })); const l = document.createElement('a'); l.href = u; l.download = p.id + '.gate31-profile.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }}>Export profile</button>
                 <label className="g-btn tiny" style={{ cursor: 'pointer' }}>Import profile<input type="file" accept=".json,application/json" hidden aria-label="Import profile" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void f.text().then((t) => setStatus(midi.importProfile(t))); }} /></label>
                 {midi.imported.map((p) => <button type="button" key={p.id} className="g-btn tiny" title="Remove this imported profile" onClick={() => midi.removeImported(p.id)}>x {p.name}</button>)}
+                <label className="g-mpreset" title="How far the track moves per jog-wheel tick while the platter is touched"><span className="g-klabel">SCRATCH</span><input type="range" min={0.0003} max={0.004} step={0.0001} defaultValue={engine.jogScale} aria-label="Jog scratch sensitivity" onChange={(e) => { engine.jogScale = parseFloat(e.target.value); try { localStorage.setItem('g31-jog', e.target.value); } catch { /* */ } }} /></label>
                 <button type="button" className="g-btn tiny" onClick={() => midi.clearAll()}>Clear all</button>
                 <span>{midi.learned.length} learned{midi.learning ? (midi.armed ? ' | ' + (targets.has(midi.armed) ? 'move the knob on your controller' : 'press the button / turn the encoder on your controller') : ' | click a knob or fader here') : ''}{midi.last ? ' | ' + midi.last : ''}</span></div>}</section>
         <div className="g-lower">
