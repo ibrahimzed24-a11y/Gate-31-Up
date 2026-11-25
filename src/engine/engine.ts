@@ -149,6 +149,20 @@ export class Engine {
         return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))) };
     }
 
+    private aw: Worker | null = null; private aseq = 0; private apend = new Map<number, (r: any) => void>();
+    /** same result as analyse(), but the heavy work runs in a Web Worker so the screen never freezes (falls back to analyse() without Worker support) */
+    async analyseAsync(buf: AudioBuffer, name: string): Promise<TrackMeta> {
+        const mono = this.mono(buf);
+        const r: any = await new Promise((res) => {
+            try {
+                if (!this.aw) { this.aw = new Worker(new URL('./analysis.worker.ts', import.meta.url)); this.aw.onmessage = (e) => { const f = this.apend.get(e.data.id); this.apend.delete(e.data.id); f?.(e.data); }; this.aw.onerror = () => { this.aw = null; for (const f of this.apend.values()) f(null); this.apend.clear(); }; }
+                const id = ++this.aseq; this.apend.set(id, res); const copy = new Float32Array(mono); this.aw.postMessage({ id, mono: copy, sr: buf.sampleRate, dur: buf.duration }, [copy.buffer]);
+            } catch { res(null); }
+        });
+        if (!r || r.error) return this.analyse(buf, name);
+        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi };
+    }
+
     /** tempo of the playing deck (or null) used to match loops */
     lockBpm: number | null = null;
     autoSync: 'off' | 'full' | 'tempo' = 'full'; onAuto: ((m: string) => void) | null = null;

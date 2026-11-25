@@ -204,7 +204,7 @@ export function App() {
         engine.init(); const name = pl === 'Library' ? 'Imported' : pl; const out: Item[] = []; let fail = 0;
         for (let i = 0; i < list.length; i++) {
             setBusy(`Analysing ${i + 1}/${list.length}: ${list[i].name}`); await new Promise((r) => setTimeout(r, 20));
-            try { const buf = await engine.decode(list[i]); { const it: Item = { meta: engine.analyse(buf, list[i].name.replace(/\.[^.]+$/, '')), file: list[i], playlist: name }; out.push(it); void gridFor(it, buf); } } catch { fail++; }
+            try { const buf = await engine.decode(list[i]); { const it: Item = { meta: await engine.analyseAsync(buf, list[i].name.replace(/\.[^.]+$/, '')), file: list[i], playlist: name }; out.push(it); void gridFor(it, buf); } } catch { fail++; }
         }
         addItems(out); setPl(name); setBusy(''); setStatus(`Imported ${out.length} track(s) into "${name}"${fail ? `, ${fail} could not be decoded` : ''}.`); bump();
     };
@@ -261,7 +261,7 @@ export function App() {
     const [lockVal, setLockVal] = useState(120); const [lockOn, setLockOn] = useState(false);
     const applyLock = (on: boolean, v: number) => { if (lockOn && on && v !== lockVal) return; setLockOn(on); setLockVal(v); engine.setLock(on ? v : null); bump(); lb(); };
     const [, loopTick] = useState(0); const lb = () => loopTick((t) => t + 1);
-    const loadLoop = async (i: number, f: File) => { try { engine.init(); const buf = await engine.decode(f); const m = engine.analyse(buf, f.name); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
+    const loadLoop = async (i: number, f: File) => { try { engine.init(); const buf = await engine.decode(f); const m = await engine.analyseAsync(buf, f.name); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
             <div className="g-topr"><button type="button" className="g-btn tiny" onClick={() => setWiz(0)}>Setup</button><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
