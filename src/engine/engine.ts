@@ -1,5 +1,9 @@
+import { keyDeltaSemis } from './setkey';
 import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
+
+/** measured output delay of the HQ Signalsmith stretch path, in seconds of SOURCE audio (wall delay = this / rate; measured 0.170-0.179 s across rates 0.9-1.3) */
+const STRETCH_INPUT_LATENCY = 0.175;
 
 export interface TrackMeta {
     id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
@@ -129,7 +133,13 @@ export class Engine {
     makeScratch(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-scratch', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     makeShifter(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-shifter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     ratioFor(rate: number) { return this.keyLock ? 1 / rate : 1; }
+    /** set key: every deck is pitch-shifted into this Camelot key (tempo untouched). null = off */
+    setKey: string | null = null;
+    setSetKey(k: string | null) { this.setKey = k; if (!this.ctx) return; for (const d of this.decks) d.applyKeyShift(); }
     needShift(rate: number) { return this.keyLock && this.shifterOk && Math.abs(rate - 1) > 0.002; }
+    /** when on, cue points snap to the beat grid (Mixxx-style quantize) */
+    quantize = true;
+    setQuantize(on: boolean) { this.quantize = on; try { localStorage.setItem('gate31.quantize', on ? '1' : '0'); } catch { /* blocked */ } }
     setKeyLock(on: boolean) { this.keyLock = on; for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) l.applyShift(); }
     init() {
         if (this.ready) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
@@ -151,6 +161,7 @@ export class Engine {
         try {
             const m = localStorage.getItem('gate31.engine'); if (m === 'hq' || m === 'classic') this.forceEngine = m;
             const t = localStorage.getItem('gate31.tone'); if (t === 'smooth' || t === 'punchy') this.setStretchTone(t);
+            this.quantize = localStorage.getItem('gate31.quantize') !== '0';
         } catch { /* blocked */ }
         void this.ctx.resume();
         this.unlockMobileAudio();
@@ -287,6 +298,7 @@ export class Deck {
     pos(): number {
         if (!this.buffer) return 0;
         if (!this.playing) return this.anchorPos;
+        if (this.e.ctx.currentTime < this.anchorTime) return this.anchorPos; // latency-shifted start has not sounded yet
         let p = this.anchorPos + (this.e.ctx.currentTime - this.anchorTime) * this.rate;
         if (this.loop.on && p >= this.loop.end) { const L = this.loop.end - this.loop.start; p = this.loop.start + ((p - this.loop.start) % L); }
         return Math.min(p, this.buffer.duration);
@@ -332,11 +344,33 @@ export class Deck {
     /** high quality time-stretch / key-lock engine (Signalsmith Stretch, MIT) */
     async initStretch() { if (this.st || !this.e.stretchFn) return; this.st = await this.e.stretchFn(this.e.ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.st.connect(this.trimG); this.loadStretch(); }
     loadStretch() { if (!this.st || this.stLoaded === this.buffer) return; void this.st.dropBuffers(); this.stLoaded = this.buffer; const b = this.buffer; if (!b) return; const L = b.getChannelData(0).slice(), R = (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice(); void this.st.addBuffers([L, R], [L.buffer, R.buffer]); }
-    /** true when playback goes through the stretch engine (key lock on and tempo is not 100%) */
-    useStretch(): boolean { return !!this.st && this.e.hqActive() && this.e.keyLock && Math.abs(this.rate - 1) > 0.002 && this.stLoaded === this.buffer; }
+    /** semitones to shift this deck's track into the set key (0 when off or key unknown) */
+    keySemis(): number { if (!this.e.setKey || !this.meta) return 0; return keyDeltaSemis(this.meta.camelot, this.e.setKey) ?? 0; }
+    /** pitch ratio for the classic fallback shifter: set-key shift on top of tempo compensation */
+    private shiftRatio(): number { const s = this.keySemis(); if (!this.e.keyLock && s === 0) return 1; return Math.pow(2, s / 12) / this.rate; }
+    /** true when playback goes through the stretch engine (key lock on and tempo is not 100%, or a set-key shift is active) */
+    useStretch(): boolean { return !!this.st && this.e.hqActive() && this.stLoaded === this.buffer && ((this.e.keyLock && Math.abs(this.rate - 1) > 0.002) || this.keySemis() !== 0); }
     /** switch between the plain player and the stretch engine at the same playhead when the situation changes */
-    syncMode() { if (this.playing && !this.scratching && this.useStretch() !== this.stActive) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
-    private stSemis() { return 0; } // the stretch engine changes tempo only, so pitch (the key) stays put
+    syncMode() {
+        if (!this.playing || this.scratching || this.useStretch() === this.stActive) return;
+        if (!this.buffer) return;
+        const now = this.e.ctx.currentTime, p = this.pos();
+        if (this.useStretch()) {
+            // plain/classic -> stretch: the stretch output starts STRETCH_INPUT_LATENCY of source audio late;
+            // start it that far ahead and keep the old source running until its output arrives (seamless handover)
+            const Lw = STRETCH_INPUT_LATENCY / this.rate, old = this.src; this.src = null;
+            if (old) { old.onended = () => { try { old.disconnect(); } catch { /* */ } }; try { old.stop(now + Lw + 0.005); } catch { /* */ } }
+            this.anchorPos = Math.min(p + STRETCH_INPUT_LATENCY, this.buffer.duration - 0.01);
+            this.startSrc();
+        } else {
+            // stretch -> plain: pos() is audible-true (stretch latency is absorbed at start), so restart the plain path exactly at pos()
+            try { this.st.stop(); } catch { /* */ }
+            this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; }
+            this.anchorPos = p; this.anchorTime = now;
+            this.startSrc();
+        }
+    }
+    private stSemis() { return this.keySemis(); } // 0 = stretch changes tempo only (key lock); nonzero = set-key shift, tempo untouched
     private armEnd() { if (this.stEnd) clearTimeout(this.stEnd); if (!this.stActive || !this.buffer) return; const left = (this.loop.on ? 1e9 : (this.buffer.duration - this.pos()) / this.rate); if (left > 1e6) return; this.stEnd = setTimeout(() => { this.stEnd = null; if (this.stActive && this.playing) { this.stopSrc(); this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.onEnd?.(); } }, left * 1000 + 60); }
     scratchNode: AudioWorkletNode | null = null; scratching = false; private wasPlaying = false; private sTarget = 0; private sPos = 0;
     private sendWin(centre: number, type: 'begin' | 'win') {
@@ -367,18 +401,25 @@ export class Deck {
         this.bt = setTimeout(() => { this.bt = null; if (this.src) this.src.playbackRate.setValueAtTime(this.rate, this.e.ctx.currentTime); else if (this.stActive) this.st.schedule({ output: this.e.ctx.currentTime, rate: this.rate }); }, 70);
     }
     initShifter() { if (this.shifter) return; const n = this.e.makeShifter(); if (!n) return; n.connect(this.kw); this.shifter = n; const sn = this.e.makeScratch(); if (sn) { sn.connect(this.trimG); sn.port.onmessage = (m) => { const d = m.data; this.sPos = d.pos / (this.buffer?.sampleRate || 44100); if (this.scratching) { this.anchorPos = this.sPos; if (d.need && this.buffer) this.sendWin(d.pos, 'win'); } }; this.scratchNode = sn; } this.applyShift(); if (this.playing) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
-    applyShift() { const t = this.e.ctx.currentTime, p = this.shifter?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate), t); const w = this.shifter && !this.e.hqActive() && this.e.needShift(this.rate) ? 1 : 0; this.kw.gain.setTargetAtTime(w, t, 0.015); this.kd.gain.setTargetAtTime(1 - w, t, 0.015); }
+    applyShift() { const t = this.e.ctx.currentTime, p = this.shifter?.parameters.get('p'); const r = this.shiftRatio(); if (p) p.setValueAtTime(r, t); const w = this.shifter && !this.e.hqActive() && Math.abs(r - 1) > 0.002 ? 1 : 0; this.kw.gain.setTargetAtTime(w, t, 0.015); this.kd.gain.setTargetAtTime(1 - w, t, 0.015); }
+    /** re-apply the set-key shift: switch engines if needed, else reschedule with the new semitones */
+    applyKeyShift() { this.applyShift(); if (this.playing && !this.scratching) { if (this.useStretch() !== this.stActive) this.syncMode(); else if (this.stActive) { this.st.schedule({ output: this.e.ctx.currentTime, rate: this.rate, semitones: this.stSemis() }); this.armEnd(); } } }
     private startSrc() {
         if (!this.buffer) return;
         if (this.useStretch()) {
-            const o: Record<string, unknown> = { output: this.e.ctx.currentTime, active: true, input: Math.min(this.anchorPos, this.buffer.duration - 0.001), rate: this.rate, semitones: this.stSemis(), tonalityHz: 14000, loopStart: 0, loopEnd: 0 };
+            // the stretch path emits its first sample about STRETCH_INPUT_LATENCY/rate after schedule();
+            // anchor the playhead at the moment the requested position actually sounds, so pos() stays audible-true
+            const Lw = STRETCH_INPUT_LATENCY / this.rate, at = this.e.ctx.currentTime + Lw;
+            const o: Record<string, unknown> = { output: at, active: true, input: Math.min(this.anchorPos, this.buffer.duration - 0.001), rate: this.rate, semitones: this.stSemis(), tonalityHz: 14000, loopStart: 0, loopEnd: 0 };
             if (this.loop.on) { o.loopStart = this.loop.start; o.loopEnd = this.loop.end; }
-            this.st.schedule(o); this.stActive = true; this.anchorTime = this.e.ctx.currentTime; this.armEnd(); return;
+            this.st.schedule(o); this.stActive = true; this.anchorTime = at; this.armEnd(); return;
         }
         const s = this.e.ctx.createBufferSource(); s.buffer = this.buffer; s.playbackRate.value = this.rate;
         if (this.loop.on) { s.loop = true; s.loopStart = this.loop.start; s.loopEnd = this.loop.end; }
-        s.connect(this.kd); if (this.shifter && !this.e.hqActive()) s.connect(this.shifter); s.start(0, Math.min(this.anchorPos, this.buffer.duration - 0.001));
-        this.anchorTime = this.e.ctx.currentTime;
+        // same trick for the classic key-lock shifter: its ~1024-sample latency is absorbed into the start time
+        const lat = this.shifter && !this.e.hqActive() && Math.abs(this.shiftRatio() - 1) > 0.002 ? 1024 / this.e.ctx.sampleRate : 0;
+        s.connect(this.kd); if (this.shifter && !this.e.hqActive()) s.connect(this.shifter); s.start(this.e.ctx.currentTime + lat, Math.min(this.anchorPos, this.buffer.duration - 0.001));
+        this.anchorTime = this.e.ctx.currentTime + lat;
         s.onended = () => { if (this.src === s && this.playing) { this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.src = null; this.onEnd?.(); } };
         this.src = s;
     }
@@ -400,13 +441,14 @@ export class Deck {
     cueDown() {
         if (!this.buffer) return;
         if (this.playing) { this.pause(); this.anchorPos = this.cue; return; }
-        if (Math.abs(this.anchorPos - this.cue) > 0.02) this.cue = this.anchorPos; else { this.preview = true; this.play(false); }
+        if (Math.abs(this.anchorPos - this.cue) > 0.02) this.cue = this.snapBeat(this.anchorPos); else { this.preview = true; this.play(false); }
     }
     preview = false;
     cueUp() { if (this.preview) { this.preview = false; this.pause(); this.anchorPos = this.cue; } }
     setRate(r: number) {
-        r = Math.max(0.5, Math.min(1.5, r)); if (this.playing) this.reanchor(); this.rate = r;
-        if (this.src) this.src.playbackRate.setValueAtTime(r, this.e.ctx.currentTime); this.applyShift(); this.updateFx();
+        r = Math.max(0.5, Math.min(1.5, r)); if (Math.abs(r - this.rate) < 1e-9) return; // avoid a pointless stretch reschedule (each one restarts the latency pipeline)
+        if (this.playing) this.reanchor(); this.rate = r;
+        if (this.src) this.src.playbackRate.setTargetAtTime(r, this.e.ctx.currentTime, 0.03); this.applyShift(); this.updateFx();
         if (this.playing && !this.scratching) { if (this.useStretch() !== this.stActive) this.syncMode(); else if (this.stActive) { this.st.schedule({ output: this.e.ctx.currentTime, rate: r, semitones: this.stSemis() }); this.armEnd(); } }
     }
     beatLen(): number { return this.meta && this.meta.bpm ? 60 / this.meta.bpm : 0; }
@@ -419,9 +461,9 @@ export class Deck {
         }
         const x = (p - (ev && ev.length ? ev[0].time_seconds : this.meta.firstBeat)) / b; return x - Math.floor(x);
     }
-    /** seconds of delay the Key Lock shifter adds (about half its 2048-sample window) when it is in the signal path */
-    shiftLatency(): number { return this.shifter && !this.e.hqActive() && this.e.needShift(this.rate) ? 1024 / this.e.ctx.sampleRate : 0; }
     jumpBeats(n: number) { const b = this.beatLen(); if (b) this.seek(this.pos() + n * b); }
+    /** snap a time to the nearest beat when quantize is on */
+    snapBeat(t: number): number { if (!this.e.quantize || !this.meta || !this.beatLen()) return t; const b = this.beatLen(), fb = this.meta.firstBeat; return Math.max(0, Math.min(this.buffer ? this.buffer.duration : t, fb + Math.round((t - fb) / b) * b)); }
     setLoop(beats: number | null) {
         const b = this.beatLen(); if (!this.buffer) return;
         if (beats === null || !b) { if (this.loop.on) { this.reanchor(); this.loop.on = false; if (this.playing) { this.stopSrc(); this.startSrc(); } } return; }
@@ -433,7 +475,7 @@ export class Deck {
         if (!this.buffer) return;
         if (clear) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = null; return; } // a cleared slot stays manual: auto never refills it
         const c = this.cues[i];
-        if (c === null) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = this.pos(); } // a manually set slot is manual
+        if (c === null) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = this.snapBeat(this.pos()); } // a manually set slot is manual
         else this.seek(c); // jumping to an existing cue keeps its auto/manual flag
         if (c !== null && !this.playing) this.play();
     }
@@ -449,7 +491,15 @@ export class Deck {
     phaseError(o: Deck): number { if (!this.meta || !o.meta || !this.beatLen()) return 0; let d = o.phase() - this.phase(); d -= Math.round(d); return d * this.beatLen(); }
     syncPhase(o: Deck): string {
         if (!this.meta || !o.meta || !this.meta.bpm || !o.meta.bpm) return 'Both decks need a detected BPM';
-        const e = this.phaseError(o) + (this.shiftLatency() * this.rate - o.shiftLatency() * o.rate); if (Math.abs(e) < 0.002) return ''; this.seek(this.pos() + e); return '';
+        const e = this.phaseError(o); if (Math.abs(e) < 0.002) return '';
+        // the seek restarts playback through a path whose output starts late; aim that far ahead so the beats land aligned
+        const antic = this.useStretch() ? STRETCH_INPUT_LATENCY : (this.shifter && !this.e.hqActive() && Math.abs(this.shiftRatio() - 1) > 0.002 ? 1024 / this.e.ctx.sampleRate * this.rate : 0);
+        let t = this.pos() + e + antic; const b = this.beatLen(), dur = this.buffer ? this.buffer.duration : 0;
+        if (b && dur) { // near the track edge the exact target can fall outside the track; shift it by whole beats (phase stays aligned)
+            while (t < 0) t += b; while (t > dur - 0.05) t -= b;
+            if (t < 0 || t > dur - 0.05) return 'Too close to the track edge to align the beat';
+        }
+        this.seek(t); return '';
     }
     sync(o: Deck): string { const m = this.syncTempo(o); if (m === 'Both decks need a detected BPM') return m; const p = this.syncPhase(o); return m || p; }
     setEq(band: 'low' | 'mid' | 'high', db: number) {

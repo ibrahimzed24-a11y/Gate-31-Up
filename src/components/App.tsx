@@ -8,6 +8,7 @@ import { gridAsync } from '../engine/gridClient';
 import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } from '../engine/store';
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
 import { autoCuePoints } from '../engine/autocue';
+import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 
 const engine = new Engine();
 if (typeof window !== 'undefined') (window as unknown as { __g31: Engine }).__g31 = engine; // debug/verification handle (read-only use)
@@ -72,7 +73,7 @@ function LoopBar({ slot }: { slot?: LoopSlot }) {
 
 // Rotary knob: drag up/down or use arrow keys. Double tap resets.
 function Knob({ label, min, max, value, onChange, reset, fmtv, mid }: { mid?: string; label: string; min: number; max: number; value: number; onChange: (v: number) => void; reset: number; fmtv?: (v: number) => string }) {
-    const drag = useRef<{ y: number; v: number } | null>(null); const mp = useMap(mid, label, min, max, onChange);
+    const drag = useRef<{ y: number; v: number } | null>(null); const mp = useMap(mid, label, min, max, onChange); // Knob drag
     const norm = (value - min) / (max - min), ang = -135 + norm * 270;
     const set = (v: number) => onChange(Math.max(min, Math.min(max, v)));
     return <div className={'g-knobwrap' + mp.cls} onClickCapture={mp.pick}><div className="g-knob" role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(value * 10) / 10}
@@ -109,6 +110,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
     const [, force] = useState(0); const f = () => force((n) => n + 1);
     const time = useRef<HTMLSpanElement>(null), plat = useRef<HTMLDivElement>(null);
     useEffect(() => { let raf = 0; const u = () => { raf = requestAnimationFrame(u); const x = d(); if (x && time.current) time.current.textContent = x.meta ? fmt(x.pos()) : '0:00'; if (x && plat.current) plat.current.style.setProperty('--rot', x.meta ? `${(x.pos() * 200) % 360}deg` : '0deg'); }; raf = requestAnimationFrame(u); return () => cancelAnimationFrame(raf); });
+    const jogDrag = useRef<{ cx: number; cy: number; ang: number; edge: boolean } | null>(null);
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
     const play = () => { const x = d(); if (!x || !x.meta) return; engine.init(); x.toggle(); bump(); f(); };
@@ -140,9 +142,13 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
     }, [idx]);
     return <section className={'g-deck deck' + 'AB'[idx]}>
         <header className="g-dhead"><b className="g-badge">{'AB'[idx]}</b>
-            <div className="g-title"><div className="g-name">{m ? m.name : 'Load a track from the library'}</div><div className="g-meta">{m ? <><span>{m.camelot} · {m.key}</span>{m.bpmConf < 0.15 && m.bpm > 0 && <span className="g-warn">low BPM confidence</span>}</> : <span>no track</span>}</div></div>
+            <div className="g-title"><div className="g-name">{m ? m.name : 'Load a track from the library'}</div><div className="g-meta">{m ? <><span>{m.camelot} · {m.key}{engine.setKey && (() => { const d = keyDeltaSemis(m.camelot, engine.setKey); return d !== null && d !== 0 ? <span className="g-keyshift" title={`Pitch-shifted ${d > 0 ? '+' : ''}${d} semitones into the set key; tempo unchanged`}> → {engine.setKey} ({d > 0 ? '+' : ''}{d} st)</span> : null; })()}</span>{m.bpmConf < 0.15 && m.bpm > 0 && <span className="g-warn">low BPM confidence</span>}</> : <span>no track</span>}</div></div>
             <div className="g-bpm"><button type="button" className="g-step" disabled={!m} onClick={() => nudge(-0.1)} aria-label="Slower">−</button><span className="g-bpmn">{m && m.bpm ? dk!.bpmNow.toFixed(1) : '--'}</span><button type="button" className="g-step" disabled={!m} onClick={() => nudge(0.1)} aria-label="Faster">+</button><small>BPM</small></div></header>
-        <div className="g-platwrap"><div className="g-plat" ref={plat} data-play={dk?.playing ? '1' : '0'}><div className="g-rings" /><div className="g-hub"><span ref={time} className="g-time">0:00</span><small>{m ? '/ ' + fmt(m.duration) : ''}</small></div></div></div>
+        <div className="g-platwrap"><div className="g-plat" ref={plat} data-play={dk?.playing ? '1' : '0'} role="slider" aria-label="Jog wheel: drag the center to scratch, the edge to nudge" aria-valuemin={0} aria-valuemax={m ? Math.round(m.duration) : 0} aria-valuenow={Math.round(dk?.anchorPos ?? 0)} tabIndex={0}
+            onPointerDown={(e) => { const x = d(); if (!x || !x.meta) return; const r = e.currentTarget.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; const edge = Math.hypot(e.clientX - cx, e.clientY - cy) > r.width * 0.31; try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* synthetic events */ } jogDrag.current = { cx, cy, ang: Math.atan2(e.clientY - cy, e.clientX - cx), edge }; if (!edge) x.setTouch(true); }}
+            onPointerMove={(e) => { const j = jogDrag.current, x = d(); if (!j || !x) return; const a = Math.atan2(e.clientY - j.cy, e.clientX - j.cx); let dd = a - j.ang; if (dd > Math.PI) dd -= 2 * Math.PI; if (dd < -Math.PI) dd += 2 * Math.PI; j.ang = a; if (dd) x.jog((dd / (2 * Math.PI)) * 1000, j.edge); }}
+            onPointerUp={() => { const j = jogDrag.current, x = d(); if (j && !j.edge) x?.setTouch(false); jogDrag.current = null; }}
+            onPointerCancel={() => { const j = jogDrag.current, x = d(); if (j && !j.edge) x?.setTouch(false); jogDrag.current = null; }}><div className="g-rings" /><div className="g-hub"><span ref={time} className="g-time">0:00</span><small>{m ? '/ ' + fmt(m.duration) : ''}</small></div></div></div>
         <div className="g-row g-transport">
             <button type="button" className="g-btn big" disabled={!m} onPointerDown={() => { d()?.cueDown(); f(); }} onPointerUp={() => { d()?.cueUp(); f(); }} onPointerLeave={() => { d()?.cueUp(); }}>CUE</button>
             <button type="button" className={'g-btn big play' + (dk?.playing ? ' on' : '')} onClick={play} disabled={!m}>{dk?.playing ? 'PAUSE' : 'PLAY'}</button>
@@ -279,6 +285,12 @@ export function App() {
     const [guide, setGuide] = useState(-1); // -1 hidden, 0..5 current step, 6 finished
     const xfRef = useRef(0.5); xfRef.current = xf;
     const [soundOk, setSoundOk] = useState(false); const [wiz, setWiz] = useState(-1); // setup wizard step, -1 hidden
+    const [setKeyUi, setSetKeyUi] = useState('');
+    const [quant, setQuant] = useState(true);
+    useEffect(() => { try { setQuant(localStorage.getItem('gate31.quantize') !== '0'); } catch { /* */ } }, []);
+    const applySetKey = (v: string) => { setSetKeyUi(v); try { localStorage.setItem('g31-setkey', v); } catch { /* */ } engine.init(); engine.setSetKey(v || null); setStatus(v ? `Set key ${v}: every track now plays shifted to ${v} (tempo unchanged).` : 'Set key off: tracks play in their own key.'); bump(); };
+    const stepSetKey = (d: number) => { if (!setKeyUi) return; const n = stepCamelot(setKeyUi, d); if (n) applySetKey(n); };
+    useEffect(() => { try { const v = localStorage.getItem('g31-setkey') || ''; if (v && CAMELOT_KEYS.includes(v)) { setSetKeyUi(v); engine.setKey = v; } } catch { /* */ } }, []);
     useEffect(() => { let setupDone = false, guideDone = false; try { setupDone = localStorage.getItem('gate31.setup') === 'done'; guideDone = localStorage.getItem('gate31.guide') === 'done'; } catch { /* blocked */ } if (!setupDone) setWiz(0); else if (!guideDone) setGuide(0); }, []);
     const closeWizard = (startGuide: boolean) => { try { localStorage.setItem('gate31.setup', 'done'); } catch { /* blocked */ } setWiz(-1); let gd = false; try { gd = localStorage.getItem('gate31.guide') === 'done'; } catch { /* blocked */ } if (startGuide && !gd) setGuide(0); };
     useEffect(() => {
@@ -336,10 +348,16 @@ export function App() {
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
                 <div className={'g-bpmlock' + (lockOn ? ' on' : '')}><span className="g-klabel">MASTER BPM</span><div className="g-row"><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM down" onClick={() => applyLock(lockOn, Math.max(60, +(lockVal - 0.5).toFixed(1)))}>-</button><input type="number" className="g-in" disabled={lockOn} readOnly={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); if (v >= 60 && v <= 200) applyLock(lockOn, v); else setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM up" onClick={() => applyLock(lockOn, Math.min(200, +(lockVal + 0.5).toFixed(1)))}>+</button></div>
                     <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button></div></div>
+                <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key">SET KEY</span>
+                    <select aria-label="Set key" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
+                    <button type="button" className="g-btn tiny" disabled={!setKeyUi} title="Shift the set key down one semitone (mode kept)" aria-label="Set key down a semitone" onClick={() => stepSetKey(-1)}>−1</button>
+                    <button type="button" className="g-btn tiny" disabled={!setKeyUi} title="Shift the set key up one semitone (mode kept)" aria-label="Set key up a semitone" onClick={() => stepSetKey(1)}>+1</button></div>
                 <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                     <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
                 <div className="g-sync"><span className="g-klabel" title="Records the master output (after the safety limiter) to a WAV file on this device">REC</span>
                     <button type="button" className={'g-btn tiny g-rec' + (recOn ? ' on' : '')} aria-pressed={recOn} onClick={toggleRec}>{recOn ? 'STOP ' + fmt(recT) : 'REC'}</button></div>
+                <div className="g-sync"><span className="g-klabel" title="Snap cue points you set to the nearest beat">QUANTIZE</span>
+                    <button type="button" role="switch" aria-checked={quant} aria-label="Quantize" className={'g-switch' + (quant ? ' on' : '')} onClick={() => { engine.init(); engine.setQuantize(!quant); setQuant(!quant); }}><i /></button></div>
                 <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
                     <button type="button" role="switch" aria-checked={syncOn} aria-label="Auto-sync" className={'g-switch' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(!syncOn)}><i /></button>
                     <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
