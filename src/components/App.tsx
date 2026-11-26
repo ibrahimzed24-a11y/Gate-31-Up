@@ -102,7 +102,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
     const d = (): Deck | null => engine.ready ? engine.decks[idx] : null;
     const dk = d(); const m = dk && dk.meta;
     const [gridOpen, setGridOpen] = useState(false); const [trim, setTrim] = useState(0); const [eq, setEq] = useState({ low: 0, mid: 0, high: 0 }); const [kill, setKill] = useState({ low: false, mid: false, high: false });
-    const [filt, setFilt] = useState(0); const [vol, setVol] = useState(0.9); const [fx, setFx] = useState<FxType>('echo'); const [amt, setAmt] = useState(0);
+    const [filt, setFilt] = useState(0); const [vol, setVol] = useState(0.9); const [fx, setFx] = useState<FxType>('echo'); const [amt, setAmt] = useState(0); const [fxOpen, setFxOpen] = useState(false);
     const [tempo, setTempo] = useState(0); const [clr, setClr] = useState(false);
     const [, force] = useState(0); const f = () => force((n) => n + 1);
     const time = useRef<HTMLSpanElement>(null), plat = useRef<HTMLDivElement>(null);
@@ -158,7 +158,9 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
                 <div className="g-kcol"><Knob mid={'AB'[idx] + '.filter'} label="FILTER" min={-1} max={1} value={filt} reset={0} onChange={(v) => { setFilt(v); d()?.setFilter(v); }} fmtv={(v) => (Math.abs(v) < 0.03 ? 'off' : v < 0 ? 'low-pass' : 'high-pass')} /></div></div></div>
         <div className="g-faders">
             <div className="g-panel g-pf"><span className="g-ptitle">LEVEL</span><div className="g-fr"><Fader mid={'AB'[idx] + '.vol'} label="VOL" min={0} max={1} step={0.01} value={vol} onChange={(v) => { setVol(v); d()?.setVol(v); }} /><Fader mid={'AB'[idx] + '.tempo'} label="TEMPO" disabled={!!engine.lockBpm} min={-16} max={16} step={0.1} value={tempo} reset={0} onChange={(v) => { if (engine.lockBpm) return; setTempo(v); d()?.setRate(1 + v / 100); f(); }} sub={(tempo >= 0 ? '+' : '') + tempo.toFixed(1) + '%'} /></div></div>
-            <div className="g-panel g-pfx"><span className="g-ptitle">FX</span><div className="g-row">{(['echo', 'reverb', 'flanger'] as FxType[]).map((t) => <button type="button" key={t} className={'g-btn' + (fx === t ? ' on' : '')} onClick={() => { setFx(t); d()?.setFx(t, amt); }}>{t}</button>)}</div>
+            <div className="g-panel g-pfx"><span className="g-ptitle">FX</span>
+                <div className="g-fxsel"><button type="button" className="g-fxcurrent" aria-expanded={fxOpen} aria-haspopup="listbox" onClick={() => setFxOpen(!fxOpen)}><span>{fx}</span><i className="g-arrow" /></button>
+                    {fxOpen && <div className="g-fxlist" role="listbox" aria-label="Choose an effect">{(['echo', 'reverb', 'flanger'] as FxType[]).map((t) => <button type="button" key={t} role="option" aria-selected={fx === t} onClick={() => { setFx(t); d()?.setFx(t, amt); setFxOpen(false); }}>{t}</button>)}</div>}</div>
                 <label className="g-amt"><span className="g-klabel">AMOUNT</span><input type="range" min={0} max={1} step={0.01} value={amt} aria-label="FX amount" onChange={(e) => { const v = parseFloat(e.target.value); setAmt(v); d()?.setFx(fx, v); }} /></label></div>
         </div>
     </section>;
