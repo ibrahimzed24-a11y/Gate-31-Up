@@ -8,7 +8,11 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "export:electron": "cross-env ELECTRON=1 next build",
+    "start:electron": "npm run export:electron && electron .",
+    "desktop": "npm run export:electron && electron-builder",
+    "desktop:dir": "npm run export:electron && electron-builder --dir"
   },
   "dependencies": {
     "@fontsource-variable/montserrat": "^5.3.0",
@@ -20,7 +24,11 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"
-  }
+  },
+  "main": "electron/main.cjs"
 }
