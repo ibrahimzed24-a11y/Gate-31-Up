@@ -88,6 +88,11 @@ function useMap(id: string | undefined, label: string, min: number, max: number,
     return { cls: (learn ? ' learn' : '') + (bound ? ' bound' : '') + (learn && midi.armed === id ? ' armed' : ''), pick: (e: React.SyntheticEvent) => { if (learn) { e.preventDefault(); e.stopPropagation(); midi.armed = id!; midi.emit(); } } };
 }
 
+function MiniSlider({ mid, label, value, onChange }: { mid?: string; label: string; value: number; onChange: (v: number) => void }) {
+    const mp = useMap(mid, label, 0, 1, onChange);
+    return <input type="range" className={'g-lvol' + mp.cls} onClickCapture={mp.pick} min={0} max={1} step={0.01} value={value} aria-label={label} onChange={(e) => onChange(parseFloat(e.target.value))} />;
+}
+
 function Fader({ label, min, max, step, value, onChange, reset, sub, mid, disabled }: { disabled?: boolean; mid?: string; label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; reset?: number; sub?: string }) {
     const mp = useMap(mid, label, min, max, onChange);
     return <label className={'g-fader' + mp.cls} onClickCapture={mp.pick}><input type="range" disabled={disabled} min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(parseFloat(e.target.value))} onDoubleClick={() => reset !== undefined && onChange(reset)} /><span className="g-klabel">{label}</span>{sub && <span className="g-kval">{sub}</span>}</label>;
@@ -136,15 +141,15 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
             <div className="g-title"><div className="g-name">{m ? m.name : 'Load a track from the library'}</div><div className="g-meta">{m ? <><span>{m.camelot} · {m.key}</span>{m.bpmConf < 0.15 && m.bpm > 0 && <span className="g-warn">low BPM confidence</span>}</> : <span>no track</span>}</div></div>
             <div className="g-bpm"><button type="button" className="g-step" disabled={!m} onClick={() => nudge(-0.1)} aria-label="Slower">−</button><span className="g-bpmn">{m && m.bpm ? dk!.bpmNow.toFixed(1) : '--'}</span><button type="button" className="g-step" disabled={!m} onClick={() => nudge(0.1)} aria-label="Faster">+</button><small>BPM</small></div></header>
         <div className="g-platwrap"><div className="g-plat" ref={plat} data-play={dk?.playing ? '1' : '0'}><div className="g-rings" /><div className="g-hub"><span ref={time} className="g-time">0:00</span><small>{m ? '/ ' + fmt(m.duration) : ''}</small></div></div></div>
-        <Wave deck={d} />
         <div className="g-row g-transport">
             <button type="button" className="g-btn big" disabled={!m} onPointerDown={() => { d()?.cueDown(); f(); }} onPointerUp={() => { d()?.cueUp(); f(); }} onPointerLeave={() => { d()?.cueUp(); }}>CUE</button>
             <button type="button" className={'g-btn big play' + (dk?.playing ? ' on' : '')} onClick={play} disabled={!m}>{dk?.playing ? 'PAUSE' : 'PLAY'}</button>
             <button type="button" className="g-btn big" disabled={!m} onClick={doSync} title="Match tempo and beat to the other deck">SYNC</button>
         </div>
-        <div className="g-row">{[1, 2, 4, 8].map((n) => <button type="button" key={n} disabled={!m} className={'g-btn' + (dk && dk.loop.on && m && Math.abs(dk.loop.end - dk.loop.start - n * dk.beatLen()) < 0.001 ? ' on' : '')} onClick={() => loopBtn(n)}>Loop {n}</button>)}
+        <Wave deck={d} />
+        <div className="g-row g-lj">{[1, 2, 4, 8].map((n) => <button type="button" key={n} disabled={!m} className={'g-btn' + (dk && dk.loop.on && m && Math.abs(dk.loop.end - dk.loop.start - n * dk.beatLen()) < 0.001 ? ' on' : '')} onClick={() => loopBtn(n)}>Loop {n}</button>)}
             <span className="g-sp" />{[-4, -1, 1, 4].map((n) => <button type="button" key={n} disabled={!m} className="g-btn ghost" onClick={() => d()?.jumpBeats(n)} aria-label={`Jump ${n} beats`}>{n > 0 ? `+${n}` : n}</button>)}</div>
-        <div className="g-row">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '')} onClick={() => { d()?.hotCue(i, clr); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
+        <div className="g-row g-hots">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '')} onClick={() => { d()?.hotCue(i, clr); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
             <button type="button" className={'g-btn ghost' + (clr ? ' on' : '')} onClick={() => setClr(!clr)}>clear</button>
             <button type="button" disabled={!m} className={'g-btn ghost' + (gridOpen ? ' on' : '')} aria-expanded={gridOpen} onClick={() => setGridOpen(!gridOpen)} title={m?.grid ? `Beatgrid confidence ${(m.grid.overall_confidence * 100).toFixed(0)}%` : 'Beatgrid'}>grid{m?.grid ? ' ' + (m.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</button></div>
         {gridOpen && m && <div className="g-row g-gridrow" aria-label="Beatgrid editor">{([['half', '÷2', 'Halve the BPM (fix a doubled tempo)'], ['double', '×2', 'Double the BPM (fix a halved tempo)'], ['tap', 'Tap', 'Tap 4 or more times on the beat'], ['first', 'Beat 1 here', 'Set the first beat at the playhead'], ['shift-', '−5ms', 'Move the grid earlier'], ['shift+', '+5ms', 'Move the grid later'], ['reset', 'Reset', 'Back to the analyzer values']] as const).map(([op, t, tip]) => <button type="button" key={op} className="g-btn tiny" title={tip} onClick={() => { const r = d()?.editGrid(op); if (r) setStatus('Deck ' + 'AB'[idx] + ': ' + r); if (op !== 'tap' || (r && !r.startsWith('Tap'))) { saveMeta(m); } f(); }}>{t}</button>)}<button type="button" className="g-btn tiny" title="Match tempo only (never jumps)" disabled={!!engine.lockBpm} onClick={() => { const x = d(); if (!x) return; const r = x.syncTempo(other()); setStatus(r || `Deck ${'AB'[idx]} tempo matched (${x.bpmNow.toFixed(1)} BPM), position untouched`); setTempo((x.rate - 1) * 100); f(); }}>Sync tempo</button><button type="button" className="g-btn tiny" title="Align beats only (never changes tempo)" onClick={() => { const x = d(); if (!x) return; const e0 = x.phaseError(other()); const r = x.syncPhase(other()); setStatus(r || `Deck ${'AB'[idx]} beat aligned (was ${(e0 * 1000).toFixed(0)} ms off), tempo untouched`); f(); }}>Sync phase</button>{m.grid && m.grid.low_confidence_reasons.length > 0 && <small className="g-warn">{m.grid.low_confidence_reasons.join(', ')}</small>}</div>}
@@ -372,13 +377,16 @@ export function App() {
         <div className="g-lower">
         <section className="g-panel g-pads"><span className="g-ptitle">LOOP MACHINE (KEYS 1-8)</span>
             <div className="g-loops">{Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; const has = !!L?.buf; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '') + (L?.armed ? ' armed' : '')}>
-                    <div className="g-lh"><small>{i + 1}</small><b title={L?.name}>{has ? L!.name : 'Empty slot'}</b>{has && <span className="g-lb">{engine.masterBpm() && L!.match ? engine.masterBpm()!.toFixed(0) : L!.bpm.toFixed(0)} BPM</span>}<button type="button" className="g-x" disabled={!has} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button></div>
-                    {has ? <button type="button" className="g-lpad" onClick={() => { L!.toggle(); lb(); setTimeout(lb, ((L!.lastDelay || 0) * 1000) + 60); }}>{L!.playing ? (L!.armed ? 'WAITING FOR BAR' : 'PLAYING') : 'PLAY'}</button>
-                        : <label className="g-lpad file">+ LOAD LOOP<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLoop(i, f); e.target.value = ''; }} /></label>}
-                    <LoopBar slot={L} />
-                    <div className="g-lctl"><div className="g-seg" role="group" aria-label="Loop length in bars">{[1, 2, 4, 8, 16].map((n) => <button key={n} type="button" className={L?.bars === n ? 'on' : ''} disabled={!has} onClick={() => { L!.setBars(n); lb(); }}>{n}</button>)}</div>
-                        <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!has} title="Lock to the playing deck's tempo and start on its next bar" onClick={() => { L!.setMatch(!L!.match); lb(); }}>SYNC</button>
-                        <Knob mid={'loop' + (i + 1) + '.vol'} label="VOL" min={0} max={1} value={L?.vol ?? 0.8} reset={0.8} onChange={(v) => { L?.setVol(v); lb(); }} /></div></div>; })}</div></section>
+                    <span className="g-lnum">{i + 1}</span>
+                    <b className="g-lname" title={L?.name}>{has ? L!.name : 'Empty slot'}</b>
+                    {has && <span className="g-lb">{engine.masterBpm() && L!.match ? engine.masterBpm()!.toFixed(0) : L!.bpm.toFixed(0)} BPM</span>}
+                    {has ? <button type="button" className="g-lpad" onClick={() => { L!.toggle(); lb(); setTimeout(lb, ((L!.lastDelay || 0) * 1000) + 60); }}>{L!.playing ? (L!.armed ? 'WAIT' : 'STOP') : 'PLAY'}</button>
+                        : <label className="g-lpad file">+ LOAD<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLoop(i, f); e.target.value = ''; }} /></label>}
+                    <div className="g-seg" role="group" aria-label="Loop length in bars">{[1, 2, 4, 8, 16].map((n) => <button key={n} type="button" className={L?.bars === n ? 'on' : ''} disabled={!has} onClick={() => { L!.setBars(n); lb(); }}>{n}</button>)}</div>
+                    <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!has} title="Lock to the playing deck's tempo and start on its next bar" onClick={() => { L!.setMatch(!L!.match); lb(); }}>SYNC</button>
+                    <MiniSlider mid={'loop' + (i + 1) + '.vol'} label={'Loop ' + (i + 1) + ' volume'} value={L?.vol ?? 0.8} onChange={(v) => { L?.setVol(v); lb(); }} />
+                    <button type="button" className="g-x" disabled={!has} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button>
+                    <LoopBar slot={L} /></div>; })}</div></section>
         <section className="g-panel g-lib"><div className="g-libhead"><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span></div>
             <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
                 <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>
