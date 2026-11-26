@@ -166,7 +166,7 @@ body { background: var(--bg); }
 .g-simple-hide { display: none; }
 /* simple mode: hide advanced controls */
 
-.g-app.simple .g-midi, .g-app.simple .g-tip, .g-app.simple .g-pfx, .g-app.simple .g-kcol .g-btn, .g-app.simple .g-deck > .g-transport + .g-row, .g-app.simple .g-deck > .g-transport + .g-row + .g-row, .g-app.simple .g-seg, .g-app.simple .g-lctl .g-knobwrap { display: none !important; }
+.g-app.simple .g-app.simple .g-tip, .g-app.simple .g-pfx, .g-app.simple .g-kcol .g-btn, .g-app.simple .g-deck > .g-transport + .g-row, .g-app.simple .g-deck > .g-transport + .g-row + .g-row, .g-app.simple .g-seg, .g-app.simple .g-lctl .g-knobwrap { display: none !important; }
 @media (min-width: 1300px) {
   .g-deck .g-klabel, .g-mixer .g-klabel { font-size: 10px !important; letter-spacing: .6px !important; } .g-deck .g-ptitle, .g-mixer .g-ptitle { font-size: 13px !important; letter-spacing: 1px !important; }
   .g-deck .g-name { font-size: 15px; } .g-brand h1 { font-size: 26px; } .g-bpmlock .g-in { width: 56px !important; padding: 2px 2px; font-size: 13px; }
@@ -202,3 +202,10 @@ body { background: var(--bg); }
 .g-srow { display: flex; gap: 10px; justify-content: space-between; font-size: 12px; }
 .g-srow b { font-weight: 600; opacity: .7; }
 .g-snote { font-size: 11px; opacity: .6; margin-top: 4px; }
+.g-set-bg { position: fixed; inset: 0; z-index: 45; background: rgba(20,28,45,.55); display: grid; place-items: center; padding: 14px; }
+.g-set { width: min(580px, 100%); background: var(--bg); color: var(--ink); border-radius: 22px; padding: 16px 18px; box-shadow: 10px 10px 24px rgba(0,0,0,.35), -4px -4px 14px var(--hi); display: flex; flex-direction: column; gap: 12px; max-height: 92vh; overflow: auto; }
+.g-set-top { display: flex; align-items: center; } .g-set-top .g-x { margin-left: auto; text-decoration: underline; font-size: 12px; color: var(--ink); background: none; border: 0; cursor: pointer; }
+.g-set-sec { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 3px 3px 8px var(--sh), inset -3px -3px 8px var(--hi); }
+.g-set-sec > .g-ptitle { margin-bottom: 2px; }
+.g-set-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 12px; }
+.g-set-row select { min-height: 30px; border-radius: 8px; border: 0; background: var(--bg); color: var(--ink); box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); padding: 2px 8px; font: inherit; font-size: 12px; }
