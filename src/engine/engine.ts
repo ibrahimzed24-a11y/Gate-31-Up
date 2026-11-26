@@ -241,6 +241,8 @@ export class Deck {
     rate = 1; playing = false; anchorPos = 0; anchorTime = 0;
     loop: { on: boolean; start: number; end: number } = { on: false, start: 0, end: 0 };
     cues: (number | null)[] = [null, null, null, null];
+    manualCues: boolean[] = [false, false, false, false]; // slots the DJ touched; auto cue points never overwrite these
+    autoCues: boolean[] = [false, false, false, false]; // slots currently holding an auto-placed point
     cue = 0;
     src: AudioBufferSourceNode | null = null;
     low: BiquadFilterNode; mid: BiquadFilterNode; high: BiquadFilterNode; filt: BiquadFilterNode;
@@ -292,7 +294,7 @@ export class Deck {
     private reanchor() { this.anchorPos = this.pos(); this.anchorTime = this.e.ctx.currentTime; }
     load(buf: AudioBuffer, meta: TrackMeta) {
         this.stopSrc(); this.playing = false; this.buffer = buf; this.loadStretch(); this.meta = meta; this.anchorPos = 0; this.cue = meta.firstBeat;
-        this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
+        this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.manualCues = [false, false, false, false]; this.autoCues = [false, false, false, false]; this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
     }
     private stopSrc() { if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
     // ---- Phase 2: grid corrections (saved with the track; the analyzer's own values are kept for Reset)
@@ -429,8 +431,10 @@ export class Deck {
     }
     hotCue(i: number, clear = false) {
         if (!this.buffer) return;
-        if (clear) { this.cues[i] = null; return; }
-        const c = this.cues[i]; if (c === null) this.cues[i] = this.pos(); else this.seek(c);
+        if (clear) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = null; return; } // a cleared slot stays manual: auto never refills it
+        const c = this.cues[i];
+        if (c === null) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = this.pos(); } // a manually set slot is manual
+        else this.seek(c); // jumping to an existing cue keeps its auto/manual flag
         if (c !== null && !this.playing) this.play();
     }
     // SYNC: match tempo and align beat phase to another deck
@@ -584,3 +588,4 @@ export class LoopSlot {
     setVol(v: number) { this.vol = v; if (this.gain) this.gain.gain.value = v; }
     setMatch(m: boolean) { this.match = m; this.refresh(); }
 }
+

@@ -7,8 +7,10 @@ import { PRESETS } from '../engine/presets';
 import { gridAsync } from '../engine/gridClient';
 import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } from '../engine/store';
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
+import { autoCuePoints } from '../engine/autocue';
 
 const engine = new Engine();
+if (typeof window !== 'undefined') (window as unknown as { __g31: Engine }).__g31 = engine; // debug/verification handle (read-only use)
 if (typeof window !== 'undefined') (window as any).__midi = midi;
 if (typeof window !== 'undefined') (window as any).__dj = engine;
 type SyncMode = 'full' | 'tempo' | 'off';
@@ -148,12 +150,12 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
         </div>
         <div className="g-row g-lj">{[1, 2, 4, 8].map((n) => <button type="button" key={n} disabled={!m} className={'g-btn' + (dk && dk.loop.on && m && Math.abs(dk.loop.end - dk.loop.start - n * dk.beatLen()) < 0.001 ? ' on' : '')} onClick={() => loopBtn(n)}>Loop {n}</button>)}
             <span className="g-sp" />{[-4, -1, 1, 4].map((n) => <button type="button" key={n} disabled={!m} className="g-btn ghost" onClick={() => d()?.jumpBeats(n)} aria-label={`Jump ${n} beats`}>{n > 0 ? `+${n}` : n}</button>)}</div>
-        <div className="g-row g-hots">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '')} onClick={() => { d()?.hotCue(i, clr); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
+        <div className="g-row g-hots">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} title={dk && dk.autoCues[i] && dk.cues[i] !== null ? 'Auto cue point (set or clear it yourself and it becomes yours)' : undefined} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '') + (dk && dk.autoCues[i] && dk.cues[i] !== null ? ' auto' : '')} onClick={() => { d()?.hotCue(i, clr); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
             <button type="button" className={'g-btn ghost' + (clr ? ' on' : '')} onClick={() => setClr(!clr)}>clear</button>
             <button type="button" disabled={!m} className={'g-btn ghost' + (gridOpen ? ' on' : '')} aria-expanded={gridOpen} onClick={() => setGridOpen(!gridOpen)} title={m?.grid ? `Beatgrid confidence ${(m.grid.overall_confidence * 100).toFixed(0)}%` : 'Beatgrid'}>grid{m?.grid ? ' ' + (m.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</button></div>
         {gridOpen && m && <div className="g-row g-gridrow" aria-label="Beatgrid editor">{([['half', '÷2', 'Halve the BPM (fix a doubled tempo)'], ['double', '×2', 'Double the BPM (fix a halved tempo)'], ['tap', 'Tap', 'Tap 4 or more times on the beat'], ['first', 'Beat 1 here', 'Set the first beat at the playhead'], ['shift-', '−5ms', 'Move the grid earlier'], ['shift+', '+5ms', 'Move the grid later'], ['reset', 'Reset', 'Back to the analyzer values']] as const).map(([op, t, tip]) => <button type="button" key={op} className="g-btn tiny" title={tip} onClick={() => { const r = d()?.editGrid(op); if (r) setStatus('Deck ' + 'AB'[idx] + ': ' + r); if (op !== 'tap' || (r && !r.startsWith('Tap'))) { saveMeta(m); } f(); }}>{t}</button>)}<button type="button" className="g-btn tiny" title="Match tempo only (never jumps)" disabled={!!engine.lockBpm} onClick={() => { const x = d(); if (!x) return; const r = x.syncTempo(other()); setStatus(r || `Deck ${'AB'[idx]} tempo matched (${x.bpmNow.toFixed(1)} BPM), position untouched`); setTempo((x.rate - 1) * 100); f(); }}>Sync tempo</button><button type="button" className="g-btn tiny" title="Align beats only (never changes tempo)" onClick={() => { const x = d(); if (!x) return; const e0 = x.phaseError(other()); const r = x.syncPhase(other()); setStatus(r || `Deck ${'AB'[idx]} beat aligned (was ${(e0 * 1000).toFixed(0)} ms off), tempo untouched`); f(); }}>Sync phase</button>{m.grid && m.grid.low_confidence_reasons.length > 0 && <small className="g-warn">{m.grid.low_confidence_reasons.join(', ')}</small>}</div>}
         <div className="g-panel"><span className="g-ptitle">EQ</span>
-            <div className="g-knobs">{(['high', 'mid', 'low'] as const).map((b) => <div key={b} className="g-kcol"><Knob mid={'AB'[idx] + '.eq.' + b} label={b.toUpperCase()} min={-24} max={12} value={eq[b]} reset={0} onChange={(v) => setBand(b, v)} fmtv={(v) => db(v) + ' dB'} /><button type="button" className={'g-btn tiny' + (kill[b] ? ' on' : '')} onClick={() => toggleKill(b)}>kill</button></div>)}
+            <div className="g-knobs">{(['high', 'mid', 'low'] as const).map((b) => <div key={b} className="g-kcol"><Knob mid={'AB'[idx] + '.eq.' + b} label={b.toUpperCase()} min={-12} max={12} value={eq[b]} reset={0} onChange={(v) => setBand(b, v)} fmtv={(v) => db(v) + ' dB'} /><button type="button" className={'g-btn tiny' + (kill[b] ? ' on' : '')} onClick={() => toggleKill(b)}>kill</button></div>)}
                 <div className="g-kcol"><Knob mid={'AB'[idx] + '.trim'} label="TRIM" min={-12} max={12} value={trim} reset={0} onChange={(v) => { setTrim(v); d()?.setTrim(v); }} fmtv={(v) => db(v) + ' dB'} /></div>
                 <div className="g-kcol"><Knob mid={'AB'[idx] + '.filter'} label="FILTER" min={-1} max={1} value={filt} reset={0} onChange={(v) => { setFilt(v); d()?.setFilter(v); }} fmtv={(v) => (Math.abs(v) < 0.03 ? 'off' : v < 0 ? 'low-pass' : 'high-pass')} /></div></div></div>
         <div className="g-faders">
@@ -196,9 +198,23 @@ export function App() {
         const g = await gridAsync(engine.mono(buf), buf.sampleRate); if (!g || !g.beat_events.length) return;
         it.meta.grid = g;
         if (g.overall_confidence >= 0.6) { const d = g.beat_events.find((b) => b.beat_in_bar === 1) || g.beat_events[0]; it.meta.bpm = g.tempo.global_bpm; it.meta.firstBeat = d.time_seconds - Math.floor(d.time_seconds / (60 / g.tempo.global_bpm)) * (60 / g.tempo.global_bpm); it.meta.bpmConf = g.overall_confidence; }
+        engine.decks.forEach((dk, di) => { if (dk.meta && dk.meta.id === it.meta.id) applyAutoCues(di); });
         setItems((cur) => [...cur]); void persistNew([it]); bump();
     };
     const saveMeta = (m: TrackMeta) => { const it = items.find((x) => x.meta.id === m.id); if (it) void persistNew([it]); setItems((cur) => [...cur]); };
+    /** place auto cue points on a deck; manual slots are never touched. Re-runs when the grid analysis arrives so constant-grid placeholders get upgraded to real structure. */
+    const applyAutoCues = (di: number, quiet = false) => {
+        const dk = engine.decks[di], m = dk?.meta;
+        if (!dk || !m) return;
+        const r = autoCuePoints(m);
+        if (!r) { if (!quiet) setStatus(`Deck ${'AB'[di]}: auto cues skipped — the beat grid is not confident enough. Set cues manually or fix the grid.`); return; }
+        let n = 0;
+        r.points.slice(0, 4).forEach((t, i) => { if (dk.manualCues[i]) return; dk.cues[i] = t; dk.autoCues[i] = true; n++; });
+        for (let i = r.points.length; i < 4; i++) if (!dk.manualCues[i] && dk.autoCues[i]) { dk.cues[i] = null; dk.autoCues[i] = false; }
+        if (n && !quiet) setStatus(`Deck ${'AB'[di]}: ${n} auto cue${n > 1 ? 's' : ''} set — ${r.how === 'sections' ? 'first beat plus detected section changes (measured energy analysis)' : 'every 16 beats on the beat grid (no clear sections found)'}.`);
+        bump();
+    };
+    if (typeof window !== 'undefined') (window as unknown as { __g31ac: typeof applyAutoCues }).__g31ac = applyAutoCues; // debug/verification handle
     const addItems = (arr: Item[]) => { void persistNew(arr); setItems((cur) => [...cur, ...arr]); setPlaylists((cur) => { const s = new Set(cur); arr.forEach((a) => s.add(a.playlist)); return Array.from(s); }); };
     const demos = async () => {
         engine.init(); setBusy('Generating demo tracks…'); await new Promise((r) => setTimeout(r, 30));
@@ -228,6 +244,7 @@ export function App() {
             const buf = it.demo ? demoBufs[it.demo] : await engine.decode(it.file!);
             if (!it.demo) perf.recordLoad({ name: it.meta.name, decodeMs: Math.round(performance.now() - t0), analysisMs: 0, totalMs: Math.round(performance.now() - t0) });
             dk.pause(); dk.load(buf, it.meta);
+            applyAutoCues(di, true);
             const o = engine.decks[1 - di];
             if (engine.lockBpm && it.meta.bpm) setStatus(`Loaded on ${'AB'[di]}: locked to ${engine.lockBpm} BPM (rate ${(dk.rate * 100).toFixed(1)}%).`); else if (syncMode !== 'off' && o.playing && o.meta && o.meta.bpm && it.meta.bpm) { dk.setRate((o.meta.bpm * o.rate) / it.meta.bpm); setStatus(`Loaded on ${'AB'[di]}: tempo auto-matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM (beat aligns when you press PLAY).`); } else setStatus(`Loaded "${it.meta.name}" on Deck ${'AB'[di]}.`);
         } catch { setStatus('Could not decode that file.'); }
