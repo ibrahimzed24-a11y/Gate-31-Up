@@ -1,6 +1,8 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { midi, targets, actions } from '../engine/midi';
+import { perf } from '../engine/perf';
+import { STATUS_LABEL } from '../engine/profile';
 import { PRESETS } from '../engine/presets';
 import { gridAsync } from '../engine/gridClient';
 import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } from '../engine/store';
@@ -204,14 +206,21 @@ export function App() {
         engine.init(); const name = pl === 'Library' ? 'Imported' : pl; const out: Item[] = []; let fail = 0;
         for (let i = 0; i < list.length; i++) {
             setBusy(`Analysing ${i + 1}/${list.length}: ${list[i].name}`); await new Promise((r) => setTimeout(r, 20));
-            try { const buf = await engine.decode(list[i]); { const it: Item = { meta: await engine.analyseAsync(buf, list[i].name.replace(/\.[^.]+$/, '')), file: list[i], playlist: name }; out.push(it); void gridFor(it, buf); } } catch { fail++; }
+            try {
+                const t0 = performance.now(); const buf = await engine.decode(list[i]); const t1 = performance.now();
+                const meta = await engine.analyseAsync(buf, list[i].name.replace(/\.[^.]+$/, '')); const t2 = performance.now();
+                perf.recordLoad({ name: list[i].name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(t2 - t1), totalMs: Math.round(t2 - t0) });
+                const it: Item = { meta, file: list[i], playlist: name }; out.push(it); void gridFor(it, buf);
+            } catch { fail++; }
         }
         addItems(out); setPl(name); setBusy(''); setStatus(`Imported ${out.length} track(s) into "${name}"${fail ? `, ${fail} could not be decoded` : ''}.`); bump();
     };
     const loadTo = async (it: Item, di: number) => {
         engine.init(); const dk = engine.decks[di]; setBusy('Loading…');
         try {
+            const t0 = performance.now();
             const buf = it.demo ? demoBufs[it.demo] : await engine.decode(it.file!);
+            if (!it.demo) perf.recordLoad({ name: it.meta.name, decodeMs: Math.round(performance.now() - t0), analysisMs: 0, totalMs: Math.round(performance.now() - t0) });
             dk.pause(); dk.load(buf, it.meta);
             const o = engine.decks[1 - di];
             if (engine.lockBpm && it.meta.bpm) setStatus(`Loaded on ${'AB'[di]}: locked to ${engine.lockBpm} BPM (rate ${(dk.rate * 100).toFixed(1)}%).`); else if (syncMode !== 'off' && o.playing && o.meta && o.meta.bpm && it.meta.bpm) { dk.setRate((o.meta.bpm * o.rate) / it.meta.bpm); setStatus(`Loaded on ${'AB'[di]}: tempo auto-matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM (beat aligns when you press PLAY).`); } else setStatus(`Loaded "${it.meta.name}" on Deck ${'AB'[di]}.`);
@@ -261,7 +270,22 @@ export function App() {
     const [lockVal, setLockVal] = useState(120); const [lockOn, setLockOn] = useState(false);
     const applyLock = (on: boolean, v: number) => { if (lockOn && on && v !== lockVal) return; setLockOn(on); setLockVal(v); engine.setLock(on ? v : null); bump(); lb(); };
     const [, loopTick] = useState(0); const lb = () => loopTick((t) => t + 1);
-    const loadLoop = async (i: number, f: File) => { try { engine.init(); const buf = await engine.decode(f); const m = await engine.analyseAsync(buf, f.name); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
+    const [recOn, setRecOn] = useState(false); const [recT, setRecT] = useState(0);
+    useEffect(() => { if (!recOn) return; const iv = setInterval(() => setRecT(engine.recSeconds()), 500); return () => clearInterval(iv); }, [recOn]);
+    const toggleRec = () => {
+        engine.init();
+        if (!engine.recording) {
+            if (engine.startRec()) { setRecOn(true); setRecT(0); setStatus('Recording the master output. Press REC again to stop and save the WAV.'); } else setStatus('Recording is not available in this browser (needs AudioWorklet).');
+        } else {
+            const r = engine.stopRec(); setRecOn(false);
+            if (r) { perf.recordings++; const u = URL.createObjectURL(r.blob); const l = document.createElement('a'); l.href = u; l.download = 'gate31-mix-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); setStatus(`Mix saved (${fmt(r.seconds)}, WAV 16-bit).`); }
+            else setStatus('Nothing was recorded.');
+        }
+    };
+    const [sopen, setSopen] = useState(false); const [, stick] = useState(0);
+    useEffect(() => { perf.watch(); }, []);
+    useEffect(() => { if (!sopen) return; const iv = setInterval(() => stick((x) => x + 1), 1000); return () => clearInterval(iv); }, [sopen]);
+    const loadLoop = async (i: number, f: File) => { try { engine.init(); const t0 = performance.now(); const buf = await engine.decode(f); const t1 = performance.now(); const m = await engine.analyseAsync(buf, f.name); perf.recordLoad({ name: f.name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(performance.now() - t1), totalMs: Math.round(performance.now() - t0) }); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
             <div className="g-topr"><button type="button" className="g-btn tiny" onClick={() => setWiz(0)}>Setup</button><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
@@ -274,6 +298,12 @@ export function App() {
                     <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button></div></div>
                 <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                     <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
+                {!simple && <div className="g-sync"><span className="g-klabel" title="HQ is the Signalsmith Stretch engine; Classic is the basic built-in one, kept so you can hear the difference">KL ENGINE</span>
+                    <select value={engine.forceEngine} aria-label="Key lock engine" onChange={(e) => { engine.init(); engine.setForceEngine(e.target.value as 'hq' | 'classic'); bump(); }}><option value="hq">HQ (Signalsmith)</option><option value="classic">Classic</option></select></div>}
+                {!simple && <div className="g-sync"><span className="g-klabel" title="Stretch listening option: Default is Signalsmith's own preset; Smooth favours tonal material; Punchy favours drums">KL TONE</span>
+                    <select value={engine.stretchTone} aria-label="Key lock tone" onChange={(e) => { engine.init(); engine.setStretchTone(e.target.value as 'default' | 'smooth' | 'punchy'); }}><option value="default">Default</option><option value="smooth">Smooth</option><option value="punchy">Punchy</option></select></div>}
+                <div className="g-sync"><span className="g-klabel" title="Records the master output (after the safety limiter) to a WAV file on this device">REC</span>
+                    <button type="button" className={'g-btn tiny g-rec' + (recOn ? ' on' : '')} aria-pressed={recOn} onClick={toggleRec}>{recOn ? 'STOP ' + fmt(recT) : 'REC'}</button></div>
                 <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
                     <button type="button" role="switch" aria-checked={syncOn} aria-label="Auto-sync" className={'g-switch' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(!syncOn)}><i /></button>
                     <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
@@ -302,7 +332,10 @@ export function App() {
         <section className={'g-panel g-midi' + (mopen ? ' open' : '')}><button type="button" className={'g-btn tiny' + (midi.learning ? ' on' : '')} aria-expanded={mopen} onClick={() => setMopen(!mopen)}>MIDI{midi.learning ? ' LEARN' : ''}</button>
             {mopen && <div className="g-mbody"><span>{!midi.supported ? 'This browser has no Web MIDI (use Chrome or Edge on desktop or Android).' : midi.error ? midi.error : midi.devices.length ? 'Connected: ' + midi.devices.join(', ') : 'No MIDI device found. Plug one in.'}</span>
                 <label className="g-mpreset"><span className="g-klabel">PRESET</span><select value={midi.preset} aria-label="Controller preset" onChange={(e) => { midi.preset = e.target.value; midi.pick(); midi.emit(); }}><option value="auto">Auto-detect</option>{midi.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="none">Off (Learn only)</option></select></label>
-                <b className="g-mstat">{midi.active && midi.preset !== 'none' ? 'Using preset: ' + midi.active.name : 'No preset active'}</b>
+                <b className="g-mstat">{midi.active && midi.preset !== 'none' ? 'Using preset: ' + midi.active.name : 'No preset active'}{midi.active && midi.preset !== 'none' && <span className={'g-mbadge ' + (midi.active.status || 'user')}>{STATUS_LABEL[midi.active.status || 'user']}</span>}</b>
+                {midi.notice && <div className="g-mnotice" role="status">Found <b>{midi.notice.device}</b>: using the "{midi.notice.profile}" profile ({STATUS_LABEL[(midi.notice.status as 'tested' | 'spec' | 'user') || 'spec']}).
+                    <button type="button" className="g-btn tiny on" onClick={() => midi.confirmNotice(true)}>Keep</button>
+                    <button type="button" className="g-btn tiny" onClick={() => midi.confirmNotice(false)}>Turn off</button></div>}
                 <button type="button" className={'g-btn tiny' + (midi.learning ? ' on' : '')} disabled={!midi.supported} onClick={() => { midi.learning = !midi.learning; midi.armed = null; midi.emit(); }}>{midi.learning ? 'Done' : 'Learn'}</button>
                 <button type="button" className="g-btn tiny" title="Copy the last MIDI messages so they can be sent for debugging" onClick={() => { void navigator.clipboard?.writeText(midi.log.join('\n')).then(() => setStatus('MIDI log copied (' + midi.log.length + ' messages).'), () => setStatus('Could not copy the MIDI log.')); }}>Copy MIDI log</button>
                 <button type="button" className={'g-btn tiny' + (midi.wizard ? ' on' : '')} disabled={!midi.supported || !midi.devices.length} title="Walks through every knob and fader: move one control on your controller for each step" onClick={() => (midi.wizard ? (midi.wizard = false, midi.learning = false, midi.emit()) : midi.startWizard())}>{midi.wizard ? 'Stop auto-map' : 'Auto-map controller'}</button>{midi.wizard && <><b>Move on controller: {midi.currentLabel()} ({midi.step + 1}/{midi.order().length})</b><button type="button" className="g-btn tiny" onClick={() => midi.skip()}>Skip</button></>}
@@ -313,6 +346,17 @@ export function App() {
                 <label className="g-mpreset" title="How far the track moves per jog-wheel tick while the platter is touched"><span className="g-klabel">SCRATCH</span><input type="range" min={0.0003} max={0.004} step={0.0001} defaultValue={engine.jogScale} aria-label="Jog scratch sensitivity" onChange={(e) => { engine.jogScale = parseFloat(e.target.value); try { localStorage.setItem('g31-jog', e.target.value); } catch { /* */ } }} /></label>
                 <button type="button" className="g-btn tiny" onClick={() => midi.clearAll()}>Clear all</button>
                 <span>{midi.learned.length} learned{midi.learning ? (midi.armed ? ' | ' + (targets.has(midi.armed) ? 'move the knob on your controller' : 'press the button / turn the encoder on your controller') : ' | click a knob or fader here') : ''}{midi.last ? ' | ' + midi.last : ''}</span></div>}</section>
+        <section className={'g-panel g-stats' + (sopen ? ' open' : '')}><button type="button" className="g-btn tiny" aria-expanded={sopen} onClick={() => setSopen(!sopen)}>STATS</button>
+            {sopen && <div className="g-mbody g-statsbody">{(() => { const s = perf.summary(); const lat = engine.ready && engine.ctx ? Math.round((engine.ctx.baseLatency || 0) * 1000) : null; return <>
+                <span className="g-srow"><b>Key-lock engine</b>{engine.ready ? (engine.hqActive() ? 'Signalsmith Stretch (HQ)' : engine.stretchOk ? 'Classic (forced)' : engine.shifterOk ? 'Classic (HQ unavailable)' : 'none') : 'not started'}</span>
+                <span className="g-srow"><b>Safety limiter</b>{engine.ready ? (engine.limiterOk ? 'custom limiter on' : 'native compressor on') : 'not started'}</span>
+                <span className="g-srow"><b>Audio</b>{engine.ready && engine.ctx ? engine.ctx.sampleRate + ' Hz' + (lat !== null ? ', ~' + lat + ' ms output latency' : '') : 'not started'}</span>
+                <span className="g-srow"><b>Last load</b>{s.last ? `${s.last.decodeMs} ms decode` + (s.last.analysisMs ? ` + ${s.last.analysisMs} ms analysis` : '') : 'nothing loaded yet'}</span>
+                <span className="g-srow"><b>Average load</b>{s.count ? s.avg + ' ms over ' + s.count + ' file(s)' : '-'}</span>
+                <span className="g-srow"><b>UI stalls</b>{s.stalls + (s.stalls === 1 ? ' stall' : ' stalls') + (s.worstStall ? ', worst ' + s.worstStall + ' ms' : '') + ' (main-thread tasks over ~50 ms)'}</span>
+                <span className="g-srow"><b>Recordings</b>{s.recordings + ' saved this session'}</span>
+                <span className="g-snote">Measured on this device, this session. A stall is the browser reporting the page was busy; it is normal while a track is being analysed.</span>
+            </>; })()}</div>}</section>
         <div className="g-lower">
         <section className="g-panel g-pads"><span className="g-ptitle">LOOP MACHINE (KEYS 1-8)</span>
             <div className="g-loops">{Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; const has = !!L?.buf; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '') + (L?.armed ? ' armed' : '')}>
@@ -345,6 +389,6 @@ export function App() {
         </section>
         </div>
         <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
-        <p className="g-foot">Prototype limits: key lock (decks and the 8 loop slots) uses the Signalsmith Stretch engine and can sound soft on cymbals at big tempo changes, BPM assumes a steady tempo unless the grid is variable, no stems or recording yet. The library is saved in this browser only.</p>
+        <p className="g-foot">Prototype limits: key lock (decks and the 8 loop slots) uses the Signalsmith Stretch engine and can sound soft on cymbals at big tempo changes, BPM assumes a steady tempo unless the grid is variable, no stems yet. Mix recording saves a WAV of the master output on this device. The library is saved in this browser only.</p>
     </div>;
 }

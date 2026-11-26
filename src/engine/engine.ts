@@ -1,4 +1,5 @@
 import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
+import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
 
 export interface TrackMeta {
     id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
@@ -86,6 +87,45 @@ export class Engine {
     ready = false;
     keyLock = true; shifterOk = false; stretchOk = false; stretchFn: ((ctx: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<any>) | null = null; limiterOk = false; post!: GainNode; comp!: DynamicsCompressorNode;
     jogScale = 0.001; // seconds of audio per jog tick while scratching (adjustable in the MIDI panel)
+    // 'hq' = Signalsmith Stretch (high quality), 'classic' = the built-in basic shifter (kept for A/B listening)
+    forceEngine: 'hq' | 'classic' = 'hq';
+    hqActive(): boolean { return this.forceEngine === 'hq' && this.stretchOk; }
+    setForceEngine(m: 'hq' | 'classic') {
+        this.forceEngine = m; try { localStorage.setItem('gate31.engine', m); } catch { /* blocked */ }
+        for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) l.applyShift();
+    }
+    // listening options for the stretch engine: 'default' is Signalsmith's own preset; smooth/punchy trade tonal smoothness against transient snap
+    stretchTone: 'default' | 'smooth' | 'punchy' = 'default';
+    setStretchTone(t: 'default' | 'smooth' | 'punchy') {
+        this.stretchTone = t; try { localStorage.setItem('gate31.tone', t); } catch { /* blocked */ }
+        const cfg = t === 'smooth' ? { blockMs: 50, intervalMs: 12.5 } : t === 'punchy' ? { blockMs: 20, intervalMs: 5 } : { preset: 'default' };
+        for (const d of this.decks) { try { d.st?.configure?.(cfg); } catch { /* node not ready */ } }
+        for (const l of this.loops) { try { l.st?.configure?.(cfg); } catch { /* node not ready */ } }
+    }
+    // ---- mix recording (WAV of the master output, saved on this device) ----
+    private recNode: AudioWorkletNode | null = null; private recChunks: { l: Float32Array; r: Float32Array }[] = []; recording = false; private recStart = 0;
+    private setupRecorder() {
+        if (this.recNode || !this.shifterOk) return;
+        try {
+            const n = new AudioWorkletNode(this.ctx, 'gate-recorder', { numberOfInputs: 1, numberOfOutputs: 0 });
+            n.port.onmessage = (e) => { if (this.recording) this.recChunks.push({ l: e.data.l, r: e.data.r }); };
+            this.post.connect(n); this.recNode = n;
+        } catch { this.recNode = null; }
+    }
+    startRec(): boolean {
+        if (!this.ready || !this.recNode || this.recording) return false;
+        this.recChunks = []; this.recStart = this.ctx.currentTime; this.recording = true;
+        this.recNode.port.postMessage({ on: true }); return true;
+    }
+    /** stop and return the recorded WAV blob plus its length in seconds */
+    stopRec(): { blob: Blob; seconds: number } | null {
+        if (!this.recording || !this.recNode) return null;
+        this.recNode.port.postMessage({ on: false }); this.recording = false;
+        const l = joinChunks(this.recChunks.map((c) => c.l)), r = joinChunks(this.recChunks.map((c) => c.r));
+        this.recChunks = []; const seconds = l.length / this.ctx.sampleRate;
+        return seconds > 0.2 ? { blob: encodeWav([l, r], this.ctx.sampleRate), seconds } : null;
+    }
+    recSeconds(): number { return this.recording ? this.ctx.currentTime - this.recStart : 0; }
     makeScratch(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-scratch', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     makeShifter(): AudioWorkletNode | null { if (!this.shifterOk) return null; try { return new AudioWorkletNode(this.ctx, 'gate-shifter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); } catch { return null; } }
     ratioFor(rate: number) { return this.keyLock ? 1 / rate : 1; }
@@ -103,11 +143,15 @@ export class Engine {
         this.sampler = this.ctx.createGain(); this.sampler.gain.value = 0.9; this.sampler.connect(this.master);
         this.decks = [new Deck(this, 0), new Deck(this, 1)];
         this.loops = Array.from({ length: 8 }, () => new LoopSlot(this));
-        const blob = URL.createObjectURL(new Blob([SHIFTER_SRC], { type: 'application/javascript' }));
-        this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
+        const blob = URL.createObjectURL(new Blob([SHIFTER_SRC + RECORDER_SRC], { type: 'application/javascript' }));
+        this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } this.setupRecorder(); for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
         void import(/* webpackIgnore: true */ '/vendor/SignalsmithStretch.mjs' as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
         this.setCrossfader(this.xf);
         this.ready = true;
+        try {
+            const m = localStorage.getItem('gate31.engine'); if (m === 'hq' || m === 'classic') this.forceEngine = m;
+            const t = localStorage.getItem('gate31.tone'); if (t === 'smooth' || t === 'punchy') this.setStretchTone(t);
+        } catch { /* blocked */ }
         void this.ctx.resume();
         this.unlockMobileAudio();
     }
@@ -287,7 +331,7 @@ export class Deck {
     async initStretch() { if (this.st || !this.e.stretchFn) return; this.st = await this.e.stretchFn(this.e.ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.st.connect(this.trimG); this.loadStretch(); }
     loadStretch() { if (!this.st || this.stLoaded === this.buffer) return; void this.st.dropBuffers(); this.stLoaded = this.buffer; const b = this.buffer; if (!b) return; const L = b.getChannelData(0).slice(), R = (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice(); void this.st.addBuffers([L, R], [L.buffer, R.buffer]); }
     /** true when playback goes through the stretch engine (key lock on and tempo is not 100%) */
-    useStretch(): boolean { return !!this.st && this.e.stretchOk && this.e.keyLock && Math.abs(this.rate - 1) > 0.002 && this.stLoaded === this.buffer; }
+    useStretch(): boolean { return !!this.st && this.e.hqActive() && this.e.keyLock && Math.abs(this.rate - 1) > 0.002 && this.stLoaded === this.buffer; }
     /** switch between the plain player and the stretch engine at the same playhead when the situation changes */
     syncMode() { if (this.playing && !this.scratching && this.useStretch() !== this.stActive) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
     private stSemis() { return 0; } // the stretch engine changes tempo only, so pitch (the key) stays put
@@ -321,7 +365,7 @@ export class Deck {
         this.bt = setTimeout(() => { this.bt = null; if (this.src) this.src.playbackRate.setValueAtTime(this.rate, this.e.ctx.currentTime); else if (this.stActive) this.st.schedule({ output: this.e.ctx.currentTime, rate: this.rate }); }, 70);
     }
     initShifter() { if (this.shifter) return; const n = this.e.makeShifter(); if (!n) return; n.connect(this.kw); this.shifter = n; const sn = this.e.makeScratch(); if (sn) { sn.connect(this.trimG); sn.port.onmessage = (m) => { const d = m.data; this.sPos = d.pos / (this.buffer?.sampleRate || 44100); if (this.scratching) { this.anchorPos = this.sPos; if (d.need && this.buffer) this.sendWin(d.pos, 'win'); } }; this.scratchNode = sn; } this.applyShift(); if (this.playing) { this.reanchor(); this.stopSrc(); this.startSrc(); } }
-    applyShift() { const t = this.e.ctx.currentTime, p = this.shifter?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate), t); const w = this.shifter && !this.e.stretchOk && this.e.needShift(this.rate) ? 1 : 0; this.kw.gain.setTargetAtTime(w, t, 0.015); this.kd.gain.setTargetAtTime(1 - w, t, 0.015); }
+    applyShift() { const t = this.e.ctx.currentTime, p = this.shifter?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.rate), t); const w = this.shifter && !this.e.hqActive() && this.e.needShift(this.rate) ? 1 : 0; this.kw.gain.setTargetAtTime(w, t, 0.015); this.kd.gain.setTargetAtTime(1 - w, t, 0.015); }
     private startSrc() {
         if (!this.buffer) return;
         if (this.useStretch()) {
@@ -331,7 +375,7 @@ export class Deck {
         }
         const s = this.e.ctx.createBufferSource(); s.buffer = this.buffer; s.playbackRate.value = this.rate;
         if (this.loop.on) { s.loop = true; s.loopStart = this.loop.start; s.loopEnd = this.loop.end; }
-        s.connect(this.kd); if (this.shifter && !this.e.stretchOk) s.connect(this.shifter); s.start(0, Math.min(this.anchorPos, this.buffer.duration - 0.001));
+        s.connect(this.kd); if (this.shifter && !this.e.hqActive()) s.connect(this.shifter); s.start(0, Math.min(this.anchorPos, this.buffer.duration - 0.001));
         this.anchorTime = this.e.ctx.currentTime;
         s.onended = () => { if (this.src === s && this.playing) { this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.src = null; this.onEnd?.(); } };
         this.src = s;
@@ -374,7 +418,7 @@ export class Deck {
         const x = (p - (ev && ev.length ? ev[0].time_seconds : this.meta.firstBeat)) / b; return x - Math.floor(x);
     }
     /** seconds of delay the Key Lock shifter adds (about half its 2048-sample window) when it is in the signal path */
-    shiftLatency(): number { return this.shifter && !this.e.stretchOk && this.e.needShift(this.rate) ? 1024 / this.e.ctx.sampleRate : 0; }
+    shiftLatency(): number { return this.shifter && !this.e.hqActive() && this.e.needShift(this.rate) ? 1024 / this.e.ctx.sampleRate : 0; }
     jumpBeats(n: number) { const b = this.beatLen(); if (b) this.seek(this.pos() + n * b); }
     setLoop(beats: number | null) {
         const b = this.beatLen(); if (!this.buffer) return;
@@ -488,7 +532,7 @@ export class LoopSlot {
         const L = b.getChannelData(0).slice(), R = (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice(); await this.st.addBuffers([L, R], [L.buffer, R.buffer]);
         if (this.playing) this.applyShift();
     }
-    useStretch(): boolean { return !!this.st && this.e.stretchOk && this.e.keyLock && !!this.buf && this.stLoaded === this.buf && Math.abs(this.curRate - 1) > 0.002; }
+    useStretch(): boolean { return !!this.st && this.e.hqActive() && this.e.keyLock && !!this.buf && this.stLoaded === this.buf && Math.abs(this.curRate - 1) > 0.002; }
     private stopNodes() {
         if (this.stOn) { try { this.st.stop(); } catch { /* */ } try { this.st.disconnect(); } catch { /* */ } this.stOn = false; }
         if (this.src) { try { this.src.stop(); } catch { /* already stopped */ } this.src.disconnect(); this.src = null; }
@@ -502,7 +546,7 @@ export class LoopSlot {
         }
         const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = this.curRate;
         const dg = c.createGain(); s.connect(dg); dg.connect(g); this.dg = dg; this.wg = null;
-        if (!this.e.stretchOk) { const sh = this.e.makeShifter(); this.shift = sh; if (sh) { sh.parameters.get('p')!.value = this.e.ratioFor(this.curRate); const wg = c.createGain(); s.connect(sh); sh.connect(wg); wg.connect(g); this.wg = wg; } }
+        if (!this.e.hqActive()) { const sh = this.e.makeShifter(); this.shift = sh; if (sh) { sh.parameters.get('p')!.value = this.e.ratioFor(this.curRate); const wg = c.createGain(); s.connect(sh); sh.connect(wg); wg.connect(g); this.wg = wg; } }
         s.start(when, pos); this.src = s; this.applyShift();
     }
     private posNow(): number {
@@ -522,7 +566,7 @@ export class LoopSlot {
         if (!this.playing || !this.buf) return; const c = this.e.ctx;
         if (this.useStretch() !== this.stOn) { const armed = c.currentTime < this.startAt, pos = this.posNow(); this.posAtRate = pos; this.rateAt = Math.max(c.currentTime, this.startAt); this.stopNodes(); this.begin(pos, armed ? this.startAt : c.currentTime); return; }
         if (this.stOn) return; const t = c.currentTime, p = this.shift?.parameters.get('p'); if (p) p.setValueAtTime(this.e.ratioFor(this.curRate), t);
-        const w = this.shift && this.e.needShift(this.curRate) ? 1 : 0; this.wg?.gain.setTargetAtTime(w, t, 0.015); this.dg?.gain.setTargetAtTime(1 - w, t, 0.015);
+        const w = this.shift && !this.e.hqActive() && this.e.needShift(this.curRate) ? 1 : 0; this.wg?.gain.setTargetAtTime(w, t, 0.015); this.dg?.gain.setTargetAtTime(1 - w, t, 0.015);
     }
     /** position inside the loop as 0..1 (0 while armed) */
     progress(): number { if (!this.playing || !this.buf) return 0; return this.posNow() / this.buf.duration; }

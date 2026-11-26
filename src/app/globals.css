@@ -189,3 +189,16 @@ body { background: var(--bg); }
 .g-wiz-nav { display: flex; gap: 10px; justify-content: space-between; margin-top: 8px; } .g-wiz-nav .g-btn.big { flex: 0 1 auto; padding: 8px 22px; letter-spacing: .5px; }
 .g-track.sel { outline: 2px solid var(--accent); outline-offset: -2px; } .g-mpreset { display: inline-flex; gap: 6px; align-items: center; } .g-mpreset select { min-height: 28px; border-radius: 8px; border: 0; background: var(--bg); color: var(--ink); box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); padding: 2px 8px; font: inherit; font-size: 12px; } .g-mstat { color: var(--accent); font-size: 12px; } .g-bpmlock .g-in:disabled { opacity: .55; } .g-addcrate { min-height: 30px; max-width: 104px; border-radius: 8px; border: 0; background: var(--bg); color: var(--ink); box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); padding: 2px 6px; font: inherit; font-size: 12px; } .g-track .g-btn { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
 @media (max-width: 480px) { .g-track { grid-template-columns: 1fr 1fr 1.4fr; } .g-track .g-addcrate { max-width: none; width: 100%; } }
+
+/* recording, profile honesty badges, device confirm, stats panel */
+.g-rec.on { color: #fff; background: var(--accent); border-color: transparent; animation: g-recpulse 1.2s ease-in-out infinite; }
+@keyframes g-recpulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.g-mbadge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; }
+.g-mbadge.spec { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.g-mbadge.tested { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; }
+.g-mbadge.user { background: rgba(127,127,127,.18); color: inherit; }
+.g-mnotice { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 12px; }
+.g-statsbody { display: flex; flex-direction: column; gap: 6px; }
+.g-srow { display: flex; gap: 10px; justify-content: space-between; font-size: 12px; }
+.g-srow b { font-weight: 600; opacity: .7; }
+.g-snote { font-size: 11px; opacity: .6; margin-top: 4px; }

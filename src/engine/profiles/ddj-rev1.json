@@ -5,6 +5,7 @@
  "vendor": "Pioneer DJ / AlphaTheta",
  "match": "DDJ-?\\s?REV\\s?1",
  "source": "https://downloads.support.alphatheta.com/software_info/dj-controllers/DDJ-REV1/DDJ-REV1_MIDI_Message_List_E1.pdf",
+ "status": "spec",
  "notes": "Deck n uses MIDI channel n (decks 3/4 not used). Mixer on channel 7. Pads: channel 8/10 (+SHIFT 9/11). Not mapped: headphone cue, tempo range, pad modes other than hot cue, LEDs.",
  "outputs": [],
  "controls": [

@@ -5,7 +5,7 @@ import { PRESETS, Preset } from './presets';
 import { parseMidi, describe, MidiMsg } from './protocol';
 import { compileProfile, validateProfile, Profile, ProfileControl } from './profile';
 export const actions = new Map<string, (v: number) => void>();
-const KEY = 'gate31.midimap.v1', KEY2 = 'gate31.learned.v2', KEYP = 'gate31.profiles.v1';
+const KEY = 'gate31.midimap.v1', KEY2 = 'gate31.learned.v2', KEYP = 'gate31.profiles.v1', KEYS = 'gate31.midiseen.v1';
 export const targets = new Map<string, Target>();
 const REL: Record<string, 'rel-center64' | 'rel-signed'> = { jog: 'rel-center64', jogs: 'rel-center64', jogw: 'rel-center64', browse: 'rel-signed' };
 const relOf = (a: string) => REL[a.split('.').pop() || ''] || (a === 'browse' ? 'rel-signed' : undefined);
@@ -14,6 +14,8 @@ export const midi = {
     devices: [] as string[], map: {} as Record<string, string>, learned: [] as ProfileControl[], lp: null as Preset | null, imported: [] as Profile[], presets: PRESETS as Preset[],
     preset: 'auto' as string, active: null as Preset | null, log: [] as string[], msb: {} as Record<string, number>, lsb: {} as Record<string, number>, learning: false, wizard: false, step: 0, armed: null as string | null, last: '', error: '',
     pending: null as null | { action: string; ch: number; n: number; t: number },
+    notice: null as null | { device: string; profile: string; status: string },
+    seen: [] as string[],
     subs: new Set<() => void>(),
     emit() { this.map = {}; for (const c of this.learned) if (c.input.type === 'cc' && (c.input.encoding || 'abs7').startsWith('abs') && targets.has(c.action)) this.map[`ch${c.input.channel}:cc${c.input.number}`] = c.action; this.subs.forEach((f) => f()); },
     rebuild() {
@@ -21,14 +23,17 @@ export const midi = {
         this.presets = [...PRESETS, ...this.imported.map(compileProfile)];
     },
     load() {
+        try { this.seen = JSON.parse(localStorage.getItem(KEYS) || '[]') || []; } catch { this.seen = []; }
         try { this.learned = JSON.parse(localStorage.getItem(KEY2) || 'null') || []; } catch { this.learned = []; }
         if (!this.learned.length) { try { const old = JSON.parse(localStorage.getItem(KEY) || '{}') as Record<string, string>; this.learned = Object.entries(old).map(([k, a]) => { const m = /^ch(\d+):cc(\d+)$/.exec(k)!; return { action: a, input: { type: 'cc' as const, channel: +m[1], number: +m[2], encoding: 'abs7' as const } }; }); } catch { this.learned = []; } }
         try { const ps = JSON.parse(localStorage.getItem(KEYP) || '[]') as Profile[]; this.imported = ps.filter((p) => !validateProfile(p)); } catch { this.imported = []; }
         this.rebuild();
     },
-    save() { try { localStorage.setItem(KEY2, JSON.stringify(this.learned)); localStorage.setItem(KEYP, JSON.stringify(this.imported)); } catch { /* storage blocked */ } this.rebuild(); },
+    save() { try { localStorage.setItem(KEY2, JSON.stringify(this.learned)); localStorage.setItem(KEYP, JSON.stringify(this.imported)); localStorage.setItem(KEYS, JSON.stringify(this.seen)); } catch { /* storage blocked */ } this.rebuild(); },
+    /** one-tap confirm when a known controller is auto-detected: Keep dismisses, Turn off switches the preset off; both remember the answer */
+    confirmNotice(keep: boolean) { if (!this.notice) return; const d = this.notice.device; if (!this.seen.includes(d)) this.seen.push(d); if (!keep) { this.preset = 'none'; this.pick(); } this.notice = null; this.save(); this.emit(); },
     /** the learned mappings as a profile file (same format as the built-in ones) */
-    exportProfile(name = 'My controller'): Profile { return { schema: 1, id: 'user-' + (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'controller'), name, vendor: '', match: this.devices.length ? this.devices[0].replace(/[^A-Za-z0-9 -]/g, '.').slice(0, 50) : '$^', source: 'Learned in Gate 31', notes: '', outputs: [], controls: this.learned.map((c) => ({ ...c, input: { ...c.input } })) }; },
+    exportProfile(name = 'My controller'): Profile { return { schema: 1, id: 'user-' + (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'controller'), name, vendor: '', match: this.devices.length ? this.devices[0].replace(/[^A-Za-z0-9 -]/g, '.').slice(0, 50) : '$^', source: 'Learned in Gate 31', status: 'user', notes: '', outputs: [], controls: this.learned.map((c) => ({ ...c, input: { ...c.input } })) }; },
     importProfile(text: string): string {
         let p: unknown; try { p = JSON.parse(text); } catch { return 'That file is not valid JSON.'; }
         const err = validateProfile(p); if (err) return 'Profile rejected: ' + err + '.';
@@ -84,7 +89,14 @@ export const midi = {
         if (this.lp && this.dispatch(this.lp, m)) { this.emit(); return; }
         this.emit();
     },
-    pick() { const names = this.devices; this.active = this.preset === 'none' ? null : (this.presets.find((p) => (this.preset === 'auto' ? names.some((n) => p.match.test(n)) : this.preset === p.id)) ?? null); },
+    pick() {
+        const names = this.devices; this.active = this.preset === 'none' ? null : (this.presets.find((p) => (this.preset === 'auto' ? names.some((n) => p.match.test(n)) : this.preset === p.id)) ?? null);
+        // surface a one-tap confirm the first time a known controller is seen on auto-detect
+        if (this.preset === 'auto' && this.active) {
+            const dev = names.find((n) => this.active!.match.test(n));
+            if (dev && !this.seen.includes(dev)) this.notice = { device: dev, profile: this.active.name, status: this.active.status || 'spec' };
+        } else this.notice = null;
+    },
     order() { const rank = (id: string) => { const m = ['A.eq.high', 'A.eq.mid', 'A.eq.low', 'A.filter', 'A.vol', 'A.tempo', 'xfade', 'master', 'B.eq.high', 'B.eq.mid', 'B.eq.low', 'B.filter', 'B.vol', 'B.tempo'].indexOf(id); return m >= 0 ? m : 100 + parseInt(id.replace(/\D/g, '') || '0'); }; return [...targets.keys()].sort((a, b) => rank(a) - rank(b)); },
     current(): string | null { return this.order()[this.step] ?? null; },
     currentLabel(): string { const c = this.current(); const t = c ? targets.get(c) : null; return c && t ? (/^[AB]\./.test(c) ? 'Deck ' + c[0] + ' ' : c.startsWith('loop') ? 'Loop ' + c.replace(/\D/g, '') + ' ' : '') + t.label : ''; },

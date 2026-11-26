@@ -1,0 +1,429 @@
+{
+ "schema": 1,
+ "id": "ddj-200",
+ "name": "Pioneer DDJ-200 (USB)",
+ "vendor": "Pioneer DJ / AlphaTheta",
+ "match": "DDJ-?\\s?200",
+ "source": "https://downloads.support.alphatheta.com/software_info/dj-controllers/DDJ-200/DDJ-200_MIDI_Message_List_E1.pdf",
+ "status": "spec",
+ "notes": "Built from the official MIDI message list; not yet tested on the hardware. USB connection only (Bluetooth pairing with laptops is unreliable per Pioneer's forum). Deck n uses channel n, mixer/pads on 7 and 8/10 (+SHIFT 9/11). The unit has no trim, master or browse controls (library is on the phone); pads map to hot cues 1-4 (+SHIFT clears). Not mapped: Transition FX, fader-start notes, LEDs.",
+ "outputs": [],
+ "controls": [
+  {
+   "action": "A.vol",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 19,
+    "encoding": "abs14",
+    "lsb": 51
+   }
+  },
+  {
+   "action": "A.eq.high",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 7,
+    "encoding": "abs14",
+    "lsb": 39
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "A.eq.mid",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 11,
+    "encoding": "abs14",
+    "lsb": 43
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "A.eq.low",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 15,
+    "encoding": "abs14",
+    "lsb": 47
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "A.tempo",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 0,
+    "encoding": "abs14",
+    "lsb": 32
+   }
+  },
+  {
+   "action": "A.jog",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 34,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.jog",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 35,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.jog",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 41,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.jogw",
+   "input": {
+    "type": "cc",
+    "channel": 1,
+    "number": 33,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "A.touch",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 54
+   }
+  },
+  {
+   "action": "A.touch",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 103
+   }
+  },
+  {
+   "action": "A.play",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 11
+   }
+  },
+  {
+   "action": "A.cue",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 12
+   }
+  },
+  {
+   "action": "A.sync",
+   "input": {
+    "type": "note",
+    "channel": 1,
+    "number": 88
+   }
+  },
+  {
+   "action": "A.hot0",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 0
+   }
+  },
+  {
+   "action": "A.hotclr0",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 0
+   }
+  },
+  {
+   "action": "A.hot1",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 1
+   }
+  },
+  {
+   "action": "A.hotclr1",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 1
+   }
+  },
+  {
+   "action": "A.hot2",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 2
+   }
+  },
+  {
+   "action": "A.hotclr2",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 2
+   }
+  },
+  {
+   "action": "A.hot3",
+   "input": {
+    "type": "note",
+    "channel": 8,
+    "number": 3
+   }
+  },
+  {
+   "action": "A.hotclr3",
+   "input": {
+    "type": "note",
+    "channel": 9,
+    "number": 3
+   }
+  },
+  {
+   "action": "B.vol",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 19,
+    "encoding": "abs14",
+    "lsb": 51
+   }
+  },
+  {
+   "action": "B.eq.high",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 7,
+    "encoding": "abs14",
+    "lsb": 39
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "B.eq.mid",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 11,
+    "encoding": "abs14",
+    "lsb": 43
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "B.eq.low",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 15,
+    "encoding": "abs14",
+    "lsb": 47
+   },
+   "curve": "eq"
+  },
+  {
+   "action": "B.tempo",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 0,
+    "encoding": "abs14",
+    "lsb": 32
+   }
+  },
+  {
+   "action": "B.jog",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 34,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.jog",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 35,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.jog",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 41,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.jogw",
+   "input": {
+    "type": "cc",
+    "channel": 2,
+    "number": 33,
+    "encoding": "rel-center64"
+   }
+  },
+  {
+   "action": "B.touch",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 54
+   }
+  },
+  {
+   "action": "B.touch",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 103
+   }
+  },
+  {
+   "action": "B.play",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 11
+   }
+  },
+  {
+   "action": "B.cue",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 12
+   }
+  },
+  {
+   "action": "B.sync",
+   "input": {
+    "type": "note",
+    "channel": 2,
+    "number": 88
+   }
+  },
+  {
+   "action": "B.hot0",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 0
+   }
+  },
+  {
+   "action": "B.hotclr0",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 0
+   }
+  },
+  {
+   "action": "B.hot1",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 1
+   }
+  },
+  {
+   "action": "B.hotclr1",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 1
+   }
+  },
+  {
+   "action": "B.hot2",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 2
+   }
+  },
+  {
+   "action": "B.hotclr2",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 2
+   }
+  },
+  {
+   "action": "B.hot3",
+   "input": {
+    "type": "note",
+    "channel": 10,
+    "number": 3
+   }
+  },
+  {
+   "action": "B.hotclr3",
+   "input": {
+    "type": "note",
+    "channel": 11,
+    "number": 3
+   }
+  },
+  {
+   "action": "A.filter",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 23,
+    "encoding": "abs14",
+    "lsb": 55
+   }
+  },
+  {
+   "action": "B.filter",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 24,
+    "encoding": "abs14",
+    "lsb": 56
+   }
+  },
+  {
+   "action": "xfade",
+   "input": {
+    "type": "cc",
+    "channel": 7,
+    "number": 31,
+    "encoding": "abs14",
+    "lsb": 63
+   }
+  }
+ ]
+}

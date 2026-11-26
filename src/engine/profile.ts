@@ -4,7 +4,9 @@ import type { Preset, CcBinding } from './presets';
 export type Encoding = 'abs7' | 'abs14' | 'rel-signed' | 'rel-center64';
 export type InputType = 'note' | 'cc' | 'pitchbend';
 export interface ProfileControl { action: string; input: { type: InputType; channel: number; number: number; lsb?: number; encoding?: Encoding }; curve?: 'eq' }
-export interface Profile { schema: 1; id: string; name: string; vendor: string; match: string; source: string; notes: string; outputs: unknown[]; controls: ProfileControl[] }
+export type ProfileStatus = 'tested' | 'spec' | 'user';
+export interface Profile { schema: 1; id: string; name: string; vendor: string; match: string; source: string; status?: ProfileStatus; notes: string; outputs: unknown[]; controls: ProfileControl[] }
+export const STATUS_LABEL: Record<ProfileStatus, string> = { tested: 'Tested on hardware', spec: 'Official spec, untested', user: 'User-made' };
 const CURVES: Record<string, (n: number) => number> = { eq: (n) => { const db = n < 0.5 ? -24 + n * 48 : (n - 0.5) * 24; return (db + 24) / 36; } };
 export function compileProfile(p: Profile): Preset {
     const ccs: Record<string, CcBinding> = {}, notes: Record<string, string> = {};
@@ -18,7 +20,7 @@ export function compileProfile(p: Profile): Preset {
         else if (enc === 'abs7') ccs[`${i.channel}:${i.number}`] = { tgt: c.action, kind: 'abs7', curve };
         else { ccs[`${i.channel}:${i.number}`] = { tgt: c.action, kind: 'msb', curve }; if (enc === 'abs14' && i.lsb !== undefined) ccs[`${i.channel}:${i.lsb}`] = { tgt: c.action, kind: 'lsb', curve }; }
     }
-    return { id: p.id, name: p.name, match: new RegExp(p.match, 'i'), ccs, notes, source: p.source };
+    return { id: p.id, name: p.name, match: new RegExp(p.match, 'i'), ccs, notes, source: p.source, status: p.status || 'user' };
 }
 
 const BAD = /^$/;
@@ -29,6 +31,7 @@ export function validateProfile(x: unknown): string | null {
     if (typeof p.id !== 'string' || !/^[a-z0-9._-]{1,40}$/i.test(p.id)) return 'bad id';
     if (typeof p.name !== 'string' || p.name.length > 80) return 'bad name';
     if (typeof p.match !== 'string' || p.match.length > 60) return 'bad device match';
+    if (p.status !== undefined && !['tested', 'spec', 'user'].includes(p.status)) return 'bad status';
     try { new RegExp(p.match, 'i'); } catch { return 'bad device match'; }
     if (!Array.isArray(p.controls) || p.controls.length > 600) return 'bad controls list';
     for (const c of p.controls) {
