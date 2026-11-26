@@ -9,6 +9,7 @@ import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } f
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
 import { autoCuePoints } from '../engine/autocue';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
+import { AutoDjTrack, pickNext, transitionSeconds } from '../engine/autodj';
 
 const engine = new Engine();
 if (typeof window !== 'undefined') (window as unknown as { __g31: Engine }).__g31 = engine; // debug/verification handle (read-only use)
@@ -256,6 +257,54 @@ export function App() {
         } catch { setStatus('Could not decode that file.'); }
         setBusy(''); bump();
     };
+    // ---- Auto-DJ: mixes through the library list on its own (harmonic next-track choice, beat-matched start, timed crossfade)
+    const [autoDj, setAutoDj] = useState(false);
+    const [autoDjBeats, setAutoDjBeats] = useState(16);
+    const autoDjRef = useRef({ phase: 'idle' as 'idle' | 'loading' | 'fading', t0: 0, dur: 0, from: 0.5, to: 0.5, oldIdx: 0, lastName: '' });
+    const sortedRef = useRef<Item[]>([]);
+    const autoDjTickRef = useRef<() => Promise<void>>(async () => {});
+    const autoDjTick = async () => {
+        const st = autoDjRef.current; if (!engine.ready || st.phase === 'loading') return;
+        const [A, B] = engine.decks;
+        if (st.phase === 'fading') {
+            const k = Math.min(1, (engine.ctx.currentTime - st.t0) / st.dur), v = st.from + (st.to - st.from) * k;
+            engine.setCrossfader(v); setXf(v);
+            if (k >= 1) { engine.decks[st.oldIdx].pause(); st.phase = 'idle'; bump(); }
+            return;
+        }
+        const playing = [A, B].filter((d) => d.playing && d.meta && d.buffer);
+        if (playing.length === 0) {
+            const q = sortedRef.current; if (!q.length) return;
+            st.phase = 'loading'; await loadTo(q[0], 0);
+            const dk = engine.decks[0]; dk.seek(dk.meta?.firstBeat || 0); dk.play(false);
+            engine.setCrossfader(0); setXf(0);
+            st.phase = 'idle'; st.lastName = q[0].meta.name; setStatus(`Auto-DJ: started "${q[0].meta.name}".`); bump(); return;
+        }
+        if (playing.length !== 1) return; // both decks playing outside a fade = the user is mixing; leave them to it
+        const P = playing[0], Qi = P === A ? 1 : 0, pm = P.meta!;
+        if (P.loop.on || P.scratching) return; // guardrails: never start a transition out of a loop or a scratch
+        const b = P.beatLen(); if (!b || !pm.bpm) return;
+        const transWall = transitionSeconds(autoDjBeats, b, P.rate);
+        const remainWall = (P.buffer!.duration - P.pos()) / P.rate;
+        if (remainWall > transWall) return;
+        const tracks: AutoDjTrack[] = sortedRef.current.map((i, idx) => ({ idx, name: i.meta.name, bpm: i.meta.bpm, bpmConf: i.meta.bpmConf ?? 1, camelot: i.meta.camelot }));
+        const curIdx = sortedRef.current.findIndex((i) => i.meta.name === pm.name);
+        const next = pickNext(tracks, curIdx, P.bpmNow);
+        if (!next) { setAutoDj(false); setStatus('Auto-DJ stopped: no next track in the list fits the tempo (needs +/-10% max).'); return; }
+        const item = sortedRef.current[next.idx];
+        st.phase = 'loading'; await loadTo(item, Qi);
+        const Q = engine.decks[Qi];
+        Q.setRate(Math.max(0.5, Math.min(1.5, P.bpmNow / next.bpm)));
+        Q.seek(Q.meta?.firstBeat || 0); Q.play(false); Q.syncPhase(P);
+        st.phase = 'fading'; st.t0 = engine.ctx.currentTime; st.dur = Math.max(1, transWall); st.from = engine.xf; st.to = Qi === 0 ? 0 : 1; st.oldIdx = 1 - Qi; st.lastName = next.name;
+        setStatus(`Auto-DJ: mixing into "${next.name}" over ${autoDjBeats} beats.`); bump();
+    };
+    autoDjTickRef.current = autoDjTick; // always the latest closure; the interval below must not restart on renders
+    useEffect(() => {
+        if (!autoDj) return;
+        const iv = setInterval(() => { void autoDjTickRef.current(); }, 200);
+        return () => clearInterval(iv);
+    }, [autoDj]);
     useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
     const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
     const shown = items.filter((i) => pl === 'Library' || inCrate(i, pl));
@@ -278,6 +327,7 @@ export function App() {
     const onDrop = (e: React.DragEvent) => { e.preventDefault(); void importFiles(e.dataTransfer.files); };
     const padNames = ['Kick', 'Snare', 'Clap', 'Hat', 'Horn', 'Siren', 'Laser', 'Riser'];
     const sorted = [...shown].sort((a, b) => { for (const k of sortKeys) { const d = cmpCrit(k, a, b); if (d) return d; } return a.meta.bpm - b.meta.bpm || a.meta.name.localeCompare(b.meta.name); });
+    sortedRef.current = sorted;
     const xfm = useMap('xfade', 'CROSSFADER', 0, 1, (v) => { setXf(v); engine.init(); engine.setCrossfader(v); });
     const [simple, setSimple] = useState(true);
     useEffect(() => { try { const v = localStorage.getItem('gate31.simple'); if (v !== null) setSimple(v === '1'); } catch { /* blocked */ } }, []);
@@ -361,6 +411,9 @@ export function App() {
                 <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
                     <button type="button" role="switch" aria-checked={syncOn} aria-label="Auto-sync" className={'g-switch' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(!syncOn)}><i /></button>
                     <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
+                <div className="g-sync"><span className="g-klabel" title="Mixes through the list on its own: picks a harmonic next track, beat-matches it, and crossfades over the chosen length">AUTO-DJ</span>
+                    <button type="button" role="switch" aria-checked={autoDj} aria-label="Auto-DJ" className={'g-switch' + (autoDj ? ' on' : '')} onClick={() => { engine.init(); if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); }}><i /></button>
+                    <select value={autoDjBeats} disabled={!autoDj} onChange={(e) => setAutoDjBeats(parseInt(e.target.value, 10))} aria-label="Auto-DJ transition length"><option value={8}>8 beats</option><option value={16}>16 beats</option><option value={32}>32 beats</option></select></div>
                 <div className="g-meterwrap"><div className="g-led" ref={meter} aria-label="Master level" /><Fader mid="master" label="MASTER" min={0} max={1} step={0.01} value={master} onChange={(v) => { setMaster(v); engine.setMaster(v); }} /></div>
                 <div className={'g-xf' + xfm.cls} onClickCapture={xfm.pick}><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
         </div>
