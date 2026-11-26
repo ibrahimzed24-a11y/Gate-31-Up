@@ -146,7 +146,6 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
             <button type="button" className={'g-btn big play' + (dk?.playing ? ' on' : '')} onClick={play} disabled={!m}>{dk?.playing ? 'PAUSE' : 'PLAY'}</button>
             <button type="button" className="g-btn big" disabled={!m} onClick={doSync} title="Match tempo and beat to the other deck">SYNC</button>
         </div>
-        <Wave deck={d} />
         <div className="g-row g-lj">{[1, 2, 4, 8].map((n) => <button type="button" key={n} disabled={!m} className={'g-btn' + (dk && dk.loop.on && m && Math.abs(dk.loop.end - dk.loop.start - n * dk.beatLen()) < 0.001 ? ' on' : '')} onClick={() => loopBtn(n)}>Loop {n}</button>)}
             <span className="g-sp" />{[-4, -1, 1, 4].map((n) => <button type="button" key={n} disabled={!m} className="g-btn ghost" onClick={() => d()?.jumpBeats(n)} aria-label={`Jump ${n} beats`}>{n > 0 ? `+${n}` : n}</button>)}</div>
         <div className="g-row g-hots">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '')} onClick={() => { d()?.hotCue(i, clr); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
@@ -300,6 +299,9 @@ export function App() {
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
         <div className="g-decks" data-dv={dv}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} />
+            <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} />
+            <div className="g-waverow"><span className="g-wtag">A</span><Wave deck={() => (engine.ready ? engine.decks[0] : null)} /></div>
+            <div className="g-waverow"><span className="g-wtag">B</span><Wave deck={() => (engine.ready ? engine.decks[1] : null)} /></div>
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
                 <div className={'g-bpmlock' + (lockOn ? ' on' : '')}><span className="g-klabel">MASTER BPM</span><div className="g-row"><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM down" onClick={() => applyLock(lockOn, Math.max(60, +(lockVal - 0.5).toFixed(1)))}>-</button><input type="number" className="g-in" disabled={lockOn} readOnly={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); if (v >= 60 && v <= 200) applyLock(lockOn, v); else setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM up" onClick={() => applyLock(lockOn, Math.min(200, +(lockVal + 0.5).toFixed(1)))}>+</button></div>
                     <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button></div></div>
@@ -312,7 +314,6 @@ export function App() {
                     <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
                 <div className="g-meterwrap"><div className="g-led" ref={meter} aria-label="Master level" /><Fader mid="master" label="MASTER" min={0} max={1} step={0.01} value={master} onChange={(v) => { setMaster(v); engine.setMaster(v); }} /></div>
                 <div className={'g-xf' + xfm.cls} onClickCapture={xfm.pick}><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
-            <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} />
         </div>
         {wiz >= 0 && <div className="g-wiz-bg" role="dialog" aria-modal="true" aria-label="Setup wizard"><div className="g-wiz">
             <div className="g-wiz-top"><span className="g-wiz-step">SETUP {wiz + 1} / 6</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < wiz ? 'done' : i === wiz ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={() => closeWizard(false)}>Skip setup</button></div>
