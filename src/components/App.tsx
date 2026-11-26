@@ -253,15 +253,25 @@ export function App() {
     useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
     const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
     const shown = items.filter((i) => pl === 'Library' || inCrate(i, pl));
-    const [sortKey, setSortKey] = useState<'tempo' | 'key' | 'tempokey' | 'energy' | 'name'>('tempo');
-    useEffect(() => { try { const v = localStorage.getItem('g31-sort'); if (v === 'key' || v === 'tempo' || v === 'tempokey' || v === 'energy' || v === 'name') setSortKey(v); } catch { /* */ } }, []);
+    type SortCrit = 'tempo' | 'key' | 'energy';
+    const [sortKeys, setSortKeys] = useState<SortCrit[]>(['tempo']); // pick any of Key/BPM/Energy in order: first = primary, rest = tie-breakers
+    useEffect(() => { try { const v = JSON.parse(localStorage.getItem('g31-sort2') || '[]'); if (Array.isArray(v) && v.length && v.every((x) => ['tempo', 'key', 'energy'].includes(x))) setSortKeys(v.slice(0, 3)); } catch { /* */ } }, []);
+    const toggleSort = (k: SortCrit) => {
+        setSortKeys((cur) => {
+            let next: SortCrit[] = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+            if (!next.length) next = ['tempo'];
+            try { localStorage.setItem('g31-sort2', JSON.stringify(next)); } catch { /* */ }
+            return next;
+        });
+    };
     const camelotRank = (c: string) => { const m = /^(\d{1,2})([AB])$/.exec(c || ''); return m ? parseInt(m[1], 10) * 2 + (m[2] === 'B' ? 1 : 0) : 999; };
     /** measured loudness profile average (0..1) from the decoded audio analysis; a real relative energy estimate */
     const energyOf = (m: TrackMeta) => (m.hi && m.hi.length ? m.hi.reduce((a, b) => a + b, 0) / m.hi.length : 0);
+    const cmpCrit = (k: SortCrit, a: Item, b: Item) => k === 'key' ? camelotRank(a.meta.camelot) - camelotRank(b.meta.camelot) : k === 'energy' ? energyOf(a.meta) - energyOf(b.meta) : a.meta.bpm - b.meta.bpm;
     const addToCrate = (it: Item, c: string) => { if (!c || inCrate(it, c)) return; it.meta.crates = [...(it.meta.crates || []), c]; setItems((cur) => [...cur]); void persistNew([it]); setStatus(`Added "${it.meta.name}" to crate ${c}.`); };
     const onDrop = (e: React.DragEvent) => { e.preventDefault(); void importFiles(e.dataTransfer.files); };
     const padNames = ['Kick', 'Snare', 'Clap', 'Hat', 'Horn', 'Siren', 'Laser', 'Riser'];
-    const sorted = [...shown].sort((a, b) => sortKey === 'key' ? camelotRank(a.meta.camelot) - camelotRank(b.meta.camelot) || a.meta.bpm - b.meta.bpm : sortKey === 'tempokey' ? a.meta.bpm - b.meta.bpm || camelotRank(a.meta.camelot) - camelotRank(b.meta.camelot) : sortKey === 'energy' ? energyOf(a.meta) - energyOf(b.meta) || a.meta.bpm - b.meta.bpm : sortKey === 'name' ? a.meta.name.localeCompare(b.meta.name) : a.meta.bpm - b.meta.bpm);
+    const sorted = [...shown].sort((a, b) => { for (const k of sortKeys) { const d = cmpCrit(k, a, b); if (d) return d; } return a.meta.bpm - b.meta.bpm || a.meta.name.localeCompare(b.meta.name); });
     const xfm = useMap('xfade', 'CROSSFADER', 0, 1, (v) => { setXf(v); engine.init(); engine.setCrossfader(v); });
     const [simple, setSimple] = useState(true);
     useEffect(() => { try { const v = localStorage.getItem('gate31.simple'); if (v !== null) setSimple(v === '1'); } catch { /* blocked */ } }, []);
@@ -421,7 +431,7 @@ export function App() {
                 <label className="g-btn file">Import audio files<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
                 <label className="g-btn file">Import folder<input type="file" multiple {...({ webkitdirectory: '' } as any)} onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
                 <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button>
-                <label className="g-mpreset"><span className="g-klabel">SORT BY</span><select aria-label="Sort tracks" value={sortKey} onChange={(e) => { const v = e.target.value as typeof sortKey; setSortKey(v); try { localStorage.setItem('g31-sort', v); } catch { /* */ } }}><option value="tempo">Tempo (BPM)</option><option value="key">Key, then BPM</option><option value="tempokey">BPM, then Key</option><option value="energy">Energy (measured)</option><option value="name">Name</option></select></label></div>
+                <span className="g-mpreset"><span className="g-klabel">SORT BY</span><span className="g-sortchips" role="group" aria-label="Sort tracks: pick any, first picked is primary">{([['tempo', 'BPM'], ['key', 'Key'], ['energy', 'Energy']] as const).map(([k, label]) => { const at = sortKeys.indexOf(k as SortCrit); return <button type="button" key={k} className={'g-chip' + (at >= 0 ? ' on' : '')} aria-pressed={at >= 0} title={k === 'energy' ? 'Measured from each track\'s analysed loudness' : undefined} onClick={() => toggleSort(k as SortCrit)}>{label}{at >= 0 && <i className="g-ord">{at + 1}</i>}</button>; })}</span></span></div>
             <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. Your library is saved on this device (this browser only) and comes back after a reload{store ? ': ' + store : ''}. <button type="button" className="g-btn tiny" onClick={() => { if (confirm('Remove all saved tracks and crates from this device?')) { void clearAll().then(() => { setItems([]); setPlaylists(['Library']); setPl('Library'); setStatus('Saved library cleared.'); }); } }}>Clear saved library</button></p>
             <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
                 {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb" title={it.meta.grid ? `Beatgrid confidence ${(it.meta.grid.overall_confidence * 100).toFixed(0)}%${it.meta.grid.low_confidence_reasons.length ? '. ' + it.meta.grid.low_confidence_reasons.join(', ') : ''}. Other tempo candidates: ${it.meta.grid.tempo.candidates_bpm.join(', ')}` : 'Beatgrid analysis pending'}>{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM{it.meta.grid ? ' · ' + (it.meta.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
