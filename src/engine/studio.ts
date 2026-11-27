@@ -157,12 +157,12 @@ function scheduleLane(p: AudioParam, tl: StudioTimeline, spec: TransitionSpec, p
     p.linearRampToValueAtTime(map(opts.post), t0 + wallStart + L * beatLenMaster + tail);
 }
 
-interface BuiltTrack {
+export interface BuiltTrack {
     gain: GainNode; eqL: BiquadFilterNode; eqM: BiquadFilterNode; eqH: BiquadFilterNode; filt: BiquadFilterNode;
     stop(): void;
 }
 
-async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<BuiltTrack> {
+export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<BuiltTrack> {
     const gain = ctx.createGain();
     const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
     const eqM = ctx.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1200; eqM.Q.value = 0.7;
