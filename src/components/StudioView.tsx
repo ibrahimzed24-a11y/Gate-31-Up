@@ -146,18 +146,29 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
     </div>;
 }
 
-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB }: {
+export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded }: {
     engine: Engine;
     items: StudioItem[];
     demoBufs: Record<string, AudioBuffer>;
     setStatus: (s: string) => void;
     onLoadDecks: (a: StudioItem, b: StudioItem) => void;
     selA?: string; selB?: string; // tracks sent from the library ("Send to Studio")
+    /** controlled mode (Arranger): the parent owns the spec; edits flow back through onSpecChange */
+    specCtl?: TransitionSpec | null;
+    onSpecChange?: (s: TransitionSpec) => void;
+    /** embedded inside another view (Arranger): hide the header and track pickers */
+    embedded?: boolean;
 }) {
     const [aId, setAId] = useState(selA || ''); const [bId, setBId] = useState(selB || '');
     useEffect(() => { if (selA) setAId(selA); }, [selA]);
     useEffect(() => { if (selB) setBId(selB); }, [selB]);
-    const [spec, setSpec] = useState<TransitionSpec | null>(null);
+    const [specInt, setSpecInt] = useState<TransitionSpec | null>(null);
+    const controlled = typeof onSpecChange === 'function';
+    const spec = controlled ? (specCtl ?? null) : specInt;
+    const setSpec = (s: TransitionSpec | null | ((cur: TransitionSpec | null) => TransitionSpec | null)) => {
+        const next = typeof s === 'function' ? s(controlled ? (specCtl ?? null) : specInt) : s;
+        if (controlled) { if (next) onSpecChange(next); } else setSpecInt(next);
+    };
     const [macros, setMacros] = useState<Macros>({ xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 });
     const [presets, setPresets] = useState<TransitionPreset[]>([]);
     const [presetName, setPresetName] = useState('');
@@ -342,7 +353,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     return <div ref={wrapRef} style={{ marginTop: 12 }}>
         <section className="g-panel">
-            <div className="g-studiohead">
+            {!embedded && <div className="g-studiohead">
                 <span className="g-studioh1">GATE 31 <em>STUDIO</em></span>
                 <button type="button" className={'g-gearbtn' + (showAdv ? ' on' : '')} aria-label="Studio settings (lock, presets, open in live)" aria-expanded={showAdv} title="Lock, presets, open in live" onClick={() => setShowAdv((v) => !v)}>
                     <svg width={17} height={17} viewBox="0 0 24 24" aria-hidden>
@@ -350,8 +361,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         {Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return <line key={i} x1={12 + 5.2 * Math.cos(a)} y1={12 + 5.2 * Math.sin(a)} x2={12 + 8.6 * Math.cos(a)} y2={12 + 8.6 * Math.sin(a)} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" />; })}
                     </svg>
                 </button>
-            </div>
-            <div className="g-row" style={{ marginTop: 4 }}>
+            </div>}
+            {!embedded && <div className="g-row" style={{ marginTop: 4 }}>
                 <select className="g-in" aria-label="Studio track A (outgoing)" value={aId} onChange={(e) => setAId(e.target.value)}>
                     <option value="">Track A (outgoing)…</option>
                     {items.map((i) => <option key={i.meta.id} value={i.meta.id}>{i.meta.name} — {i.meta.bpm.toFixed(1)} BPM {i.meta.camelot}</option>)}
@@ -360,7 +371,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <option value="">Track B (incoming)…</option>
                     {items.map((i) => <option key={i.meta.id} value={i.meta.id}>{i.meta.name} — {i.meta.bpm.toFixed(1)} BPM {i.meta.camelot}</option>)}
                 </select>
-            </div>
+            </div>}
             {spec && effSpec && tl && itemA && itemB && <>
                 <div className="g-row" style={{ fontSize: 12, color: 'var(--ink2)' }}>
                     <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{spec.startBeatA}</b> of A</span>
