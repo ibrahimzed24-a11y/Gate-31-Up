@@ -191,8 +191,12 @@ export function App() {
         setStudioSel((cur) => (!cur.a || (cur.a && cur.b) ? { a: it.meta.id } : { ...cur, b: it.meta.id }));
         setStudioTab('transition'); setMode('studio');
     };
+    const decksVisible = mode === 'live' || studioTab === 'decks';
+    const decksVisibleRef = useRef(decksVisible); decksVisibleRef.current = decksVisible;
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
     useEffect(() => { engine.autoSync = syncMode; engine.onAuto = setStatus; return () => { engine.onAuto = null; }; }, [syncMode]);
+    useEffect(() => { try { const on = localStorage.getItem('g31-sync'); if (on !== null) setSyncOn(on === '1'); const kind = localStorage.getItem('g31-synckind'); if (kind === 'full' || kind === 'tempo') setSyncKind(kind); } catch { /* storage blocked */ } }, []);
+    useEffect(() => { try { localStorage.setItem('g31-sync', syncOn ? '1' : '0'); localStorage.setItem('g31-synckind', syncKind); } catch { /* storage blocked */ } }, [syncOn, syncKind]);
     const meter = useRef<HTMLDivElement>(null);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
     const bump = useCallback(() => setTick((t) => t + 1), []);
@@ -316,7 +320,7 @@ export function App() {
         const iv = setInterval(() => { void autoDjTickRef.current(); }, 200);
         return () => clearInterval(iv);
     }, [autoDj]);
-    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
+    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return; if (!decksVisibleRef.current) return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
     const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
     const shown = items.filter((i) => pl === 'Library' || inCrate(i, pl));
     type SortCrit = 'tempo' | 'key' | 'energy';
@@ -456,10 +460,6 @@ export function App() {
         {guide >= 0 && <p className="g-steps" role="status"><b>{Math.min(guide + 1, 6)}</b><span className="g-gtext"><small>{guide < 6 ? `STEP ${guide + 1} OF 6` : 'DONE'}</small>{guideText[guide]}</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < guide ? 'done' : i === guide ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={endGuide} aria-label="Close guide">Skip guide</button></p>}
         {setOpen && <div className="g-set-bg" role="dialog" aria-modal="true" aria-label="Settings"><div className="g-set">
             <div className="g-set-top"><span className="g-ptitle">SETTINGS</span><button type="button" className="g-x" onClick={() => setSetOpen(false)}>Close</button></div>
-            <section className="g-set-sec"><span className="g-ptitle">INTERFACE</span>
-                <div className="g-set-row"><span className="g-klabel">MODE</span><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label></div>
-                <div className="g-set-row"><span className="g-klabel">THEME</span><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div>
-            </section>
             <section className="g-set-sec"><span className="g-ptitle">SOUND</span>
                 <div className="g-set-row"><span className="g-klabel" title="HQ is the Signalsmith Stretch engine; Classic is the basic built-in one, kept so you can hear the difference">KEY-LOCK ENGINE</span>
                     <select value={engine.forceEngine} aria-label="Key lock engine" onChange={(e) => { engine.init(); engine.setForceEngine(e.target.value as 'hq' | 'classic'); bump(); }}><option value="hq">HQ (Signalsmith)</option><option value="classic">Classic</option></select></div>
@@ -533,7 +533,7 @@ export function App() {
         </section>
         </div>
         </>}
-        <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
-        <p className="g-foot">Prototype limits: key lock (decks and the 8 loop slots) uses the Signalsmith Stretch engine and can sound soft on cymbals at big tempo changes, BPM assumes a steady tempo unless the grid is variable, no stems yet. Mix recording saves a WAV of the master output on this device. The library is saved in this browser only.</p>
+        {decksVisible && <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>}
+        <p className="g-foot">Notes: key lock (decks and the 8 loop slots) uses the Signalsmith Stretch engine and can sound soft on cymbals at big tempo changes, BPM assumes a steady tempo unless the grid is variable, no stems yet. Mix recording saves a WAV of the master output on this device. The library is saved in this browser only.</p>
     </div>;
 }
