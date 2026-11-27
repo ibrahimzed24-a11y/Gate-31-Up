@@ -26,6 +26,7 @@ function KnobSm({ label, value, onChange, disabled }: { label: string; value: nu
     return <div className="g-knobunit">
         <div
             className={'g-knobsm' + (disabled ? ' off' : '')}
+            title={label}
             role="slider" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-orientation="vertical"
             tabIndex={disabled ? -1 : 0}
             onKeyDown={(e) => {
@@ -53,7 +54,6 @@ function KnobSm({ label, value, onChange, disabled }: { label: string; value: nu
                 </g>
             </svg>
         </div>
-        <span className="g-klabel3">{label}</span>
     </div>;
 }
 
@@ -88,16 +88,17 @@ function Knob({ label, value, onChange, onNudge, disabled }: { label: string; va
             onPointerCancel={() => { drag.current = null; }}
             onDoubleClick={() => !disabled && onChange(0)}
         >
-            <svg width={70} height={70} viewBox="0 0 70 70" aria-hidden>
+            <svg width={84} height={84} viewBox="0 0 84 84" aria-hidden>
+                <text x={42} y={12} textAnchor="middle" fontSize={10} fontWeight={700} fill="var(--ink2)">0</text>
                 {ticks.map((a, i) => {
-                    const r1 = i === 5 ? 24 : 26, r2 = 30;
+                    const r1 = i === 5 ? 29 : 31, r2 = 36;
                     const rad = (a - 90) * Math.PI / 180;
-                    return <line key={a} x1={35 + r1 * Math.cos(rad)} y1={35 + r1 * Math.sin(rad)} x2={35 + r2 * Math.cos(rad)} y2={35 + r2 * Math.sin(rad)}
+                    return <line key={a} x1={42 + r1 * Math.cos(rad)} y1={42 + r1 * Math.sin(rad)} x2={42 + r2 * Math.cos(rad)} y2={42 + r2 * Math.sin(rad)}
                         stroke={i === 5 ? 'var(--accent)' : 'var(--ink2)'} strokeWidth={i === 5 ? 2.4 : 1.4} opacity={i === 5 ? 0.95 : 0.55} strokeLinecap="round" />;
                 })}
-                <circle cx={35} cy={35} r={21} fill="var(--bg2)" stroke="var(--sh)" strokeWidth={0.8} />
-                <g transform={`rotate(${angle} 35 35)`}>
-                    <line x1={35} y1={35} x2={35} y2={17} stroke="var(--accent)" strokeWidth={3.4} strokeLinecap="round" />
+                <circle cx={42} cy={42} r={25} fill="var(--bg2)" stroke="var(--sh)" strokeWidth={0.8} />
+                <g transform={`rotate(${angle} 42 42)`}>
+                    <line x1={42} y1={42} x2={42} y2={21} stroke="var(--accent)" strokeWidth={3.6} strokeLinecap="round" />
                 </g>
             </svg>
         </div>
@@ -139,6 +140,7 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
             <div className="g-vthumb" style={{ top: thumbY }}><i /><i /></div>
         </div>
         <span className="g-klabel2">{bottom}</span>
+        <span className="g-fval" aria-hidden>{value > 0 ? '+' + value : value}</span>
         <span className="g-flabel">{label}</span>
     </div>;
 }
@@ -158,6 +160,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const [macros, setMacros] = useState<Macros>({ xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 });
     const [presets, setPresets] = useState<TransitionPreset[]>([]);
     const [presetName, setPresetName] = useState('');
+    const [showAdv, setShowAdv] = useState(true);
     const [busy, setBusy] = useState('');
     const [playing, setPlaying] = useState(false);
     const handleRef = useRef<StudioHandle | null>(null);
@@ -269,6 +272,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         | { kind: 'pt'; lane: keyof TransitionCurves; beat: number };
     const dragRef = useRef<{ d: Drag; x0: number; y0: number; orig: TransitionSpec } | null>(null);
     const beatPx = tl ? tl.beatLenMaster / dur * (tlw - PAD * 2) : 10;
+    const barPx = tl ? (tl.beatLenMaster * 4) / dur * (tlw - PAD * 2) : 0;
 
     const beginDrag = (d: Drag) => (e: React.PointerEvent) => {
         if (!spec || spec.locked) return;
@@ -336,7 +340,16 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const frameH = LANE_H * 2 + GAP + 6;
 
     return <div ref={wrapRef} style={{ marginTop: 12 }}>
-        <section className="g-panel"><span className="g-ptitle">STUDIO — TRANSITION EDITOR</span>
+        <section className="g-panel">
+            <div className="g-studiohead">
+                <span className="g-studioh1">GATE 31 <em>STUDIO</em></span>
+                <button type="button" className={'g-gearbtn' + (showAdv ? ' on' : '')} aria-label="Studio settings (lock, presets, open in live)" aria-expanded={showAdv} title="Lock, presets, open in live" onClick={() => setShowAdv((v) => !v)}>
+                    <svg width={17} height={17} viewBox="0 0 24 24" aria-hidden>
+                        <circle cx={12} cy={12} r={3.2} fill="none" stroke="currentColor" strokeWidth={1.8} />
+                        {Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return <line key={i} x1={12 + 5.2 * Math.cos(a)} y1={12 + 5.2 * Math.sin(a)} x2={12 + 8.6 * Math.cos(a)} y2={12 + 8.6 * Math.sin(a)} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" />; })}
+                    </svg>
+                </button>
+            </div>
             <div className="g-row" style={{ marginTop: 4 }}>
                 <select className="g-in" aria-label="Studio track A (outgoing)" value={aId} onChange={(e) => setAId(e.target.value)}>
                     <option value="">Track A (outgoing)…</option>
@@ -354,7 +367,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <span>Tempo: <b>{spec.masterBpm.toFixed(1)}</b> BPM (B at {((tl.rateB) * 100).toFixed(1)}%{Math.abs(tl.rateB - 1) > 0.002 ? (engine.hqActive() ? ', key kept by HQ stretch' : ', pitch follows tempo') : ''})</span>
                     <span>Mix: <b>{fmt(tl.duration)}</b></span>
                 </div>
-                <div className="g-row" style={{ marginTop: 6 }}>
+                {showAdv && <div className="g-row" style={{ marginTop: 6 }}>
                     <label className="g-theme"><span className="g-klabel">LOCK</span><button type="button" role="switch" aria-checked={spec.locked} aria-label="Lock this transition" className={'g-switch' + (spec.locked ? ' on' : '')} onClick={() => setSpec({ ...spec, locked: !spec.locked })}><i /></button></label>
                     <select className="g-in" aria-label="Transition preset" value={presetName} onChange={(e) => {
                         const p = presets.find((x) => x.name === e.target.value); setPresetName(e.target.value);
@@ -371,32 +384,38 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}
                     <span className="g-sp" />
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
-                </div>
+                </div>}
                 <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
                         onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline">
                         {/* bar ruler: ticks on every bar, labels on every 4th bar (mobile fix) */}
                         {bars.map((b) => <g key={b.n}>
                             <line x1={px(b.wall)} y1={14} x2={px(b.wall)} y2={svgH} stroke="var(--sh)" strokeWidth={b.n % 4 === 1 ? 1.6 : 0.7} opacity={b.n % 4 === 1 ? 0.9 : 0.45} />
-                            {(b.n % 4 === 1) && <text x={px(b.wall) + 3} y={11} fontSize={9} fill="var(--ink2)">{b.n}</text>}
+                            {(b.n % 4 === 1 || barPx >= 30) && <text x={px(b.wall) + 3} y={11} fontSize={9} fill="var(--ink2)">{b.n}</text>}
                         </g>)}
                         {/* lane A */}
                         <rect x={px(0)} y={laneAy} width={Math.max(0, px(aLen) - px(0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
                         <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />
+                        <text x={px(0) + 10} y={laneAy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK A</text>
                         {/* lane B (offset by the slide) */}
                         <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
                         <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />
+                        <text x={px(tl.wallB0) + 10} y={laneBy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK B</text>
                         {/* transition frame */}
                         <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
                             fill="var(--accent)" opacity={0.10} />
                         <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
                             fill="none" stroke="var(--accent)" strokeWidth={1.6} opacity={0.8} />
-                        <text x={(px(tl.wallStart) + px(tl.wallEnd)) / 2} y={laneAy - 7} fontSize={8.5} letterSpacing={2} fill="var(--ink2)" textAnchor="middle">TRANSITION ZONE</text>
-                        {/* circular frame handles (mockup style) */}
-                        {[laneAy + 6, laneAy + frameH - 12].map((cy) =>
-                            <circle key={'s' + cy} cx={px(tl.wallStart)} cy={cy} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'start' })} aria-label="Drag: where the blend starts" role="slider" aria-valuenow={spec.startBeatA} />)}
-                        {[laneAy + 6, laneAy + frameH - 12].map((cy) =>
-                            <circle key={'e' + cy} cx={px(tl.wallEnd)} cy={cy} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'end' })} aria-label="Drag: how long the transition lasts" role="slider" aria-valuenow={spec.lengthBeats} />)}
+                        {(px(tl.wallEnd) - px(tl.wallStart)) >= 170 && <text x={(px(tl.wallStart) + px(tl.wallEnd)) / 2} y={laneAy - 3 + frameH / 2 + 3.5} fontSize={9.5} fontWeight={700} letterSpacing={2.5} fill="var(--ink)" textAnchor="middle" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRANSITION FRAME</text>}
+                        {/* capsule side handles (mockup style): left = start, right = length */}
+                        {([{ k: 'start' as const, x: px(tl.wallStart), v: spec.startBeatA, al: 'Drag: where the blend starts' }, { k: 'end' as const, x: px(tl.wallEnd), v: spec.lengthBeats, al: 'Drag: how long the transition lasts' }]).map((h) => {
+                            const cy = laneAy - 3 + frameH / 2;
+                            return <g key={h.k} opacity={spec.locked ? 0.25 : 1} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: h.k })} role="slider" aria-label={h.al} aria-valuenow={h.v}>
+                                <rect x={h.x - 5.5} y={cy - 14} width={11} height={28} rx={5.5} fill="var(--hi)" stroke="var(--sh)" strokeWidth={1} />
+                                <line x1={h.x - 1.8} y1={cy - 6.5} x2={h.x - 1.8} y2={cy + 6.5} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
+                                <line x1={h.x + 1.8} y1={cy - 6.5} x2={h.x + 1.8} y2={cy + 6.5} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
+                            </g>;
+                        })}
                         {/* slide handle on lane B */}
                         <circle cx={px(tl.wallB0)} cy={laneBy + LANE_H / 2} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'slide' })} aria-label="Drag: how far track B slides under track A" role="slider" aria-valuenow={spec.slideBeats} />
                         {/* A stops here */}
@@ -452,7 +471,6 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                                 const def = FX_DEFS[slot.type] || FX_DEFS.filter;
                                 const setSlot = (patch: Partial<FxSlot>) => setSpec({ ...spec, fx: spec.fx.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
                                 return <div key={si} className={'g-fxrow' + (slot.on ? ' on' : '')}>
-                                    <button type="button" role="switch" aria-checked={slot.on} aria-label={`FX slot ${si + 1} ${def.label} on/off`} className={'g-switch sm' + (slot.on ? ' on' : '')} disabled={spec.locked} onClick={() => setSlot({ on: !slot.on })}><i /></button>
                                     <select className="g-in sm" aria-label={`FX slot ${si + 1} type`} value={slot.type} disabled={spec.locked} onChange={(e) => setSlot({ type: e.target.value as FxType })}>
                                         {(Object.keys(FX_DEFS) as FxType[]).map((t) => <option key={t} value={t}>{FX_DEFS[t].label}</option>)}
                                     </select>
@@ -460,6 +478,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                                         <KnobSm label={def.k1} value={slot.k1} onChange={(v) => setSlot({ k1: v })} disabled={spec.locked || !slot.on} />
                                         <KnobSm label={def.k2} value={slot.k2} onChange={(v) => setSlot({ k2: v })} disabled={spec.locked || !slot.on} />
                                     </div>
+                                    <button type="button" role="switch" aria-checked={slot.on} aria-label={`FX slot ${si + 1} ${def.label} on/off`} className={'g-switch sm' + (slot.on ? ' on' : '')} disabled={spec.locked} onClick={() => setSlot({ on: !slot.on })}><i /></button>
                                 </div>;
                             })}
                         </div>

@@ -248,7 +248,7 @@ body { background: var(--bg); }
 .g-knobrow { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
 .g-knobunit { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .g-klabel2 { font-size: 10px; letter-spacing: 2px; color: var(--ink2); font-weight: 600; }
-.g-knobbig { width: 70px; height: 70px; border-radius: 50%; background: var(--bg); box-shadow: 6px 6px 13px var(--sh), -6px -6px 13px var(--hi); display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
+.g-knobbig { width: 84px; height: 84px; border-radius: 50%; background: var(--bg); box-shadow: 6px 6px 13px var(--sh), -6px -6px 13px var(--hi); display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
 .g-knobbig:active { box-shadow: inset 4px 4px 9px var(--sh), inset -4px -4px 9px var(--hi); }
 .g-knobbig.off { opacity: 0.35; cursor: default; }
 .g-knobbig:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -274,9 +274,15 @@ body { background: var(--bg); }
 
 /* ---- FX SLOTS panel ---- */
 .g-fxslots { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-.g-fxrow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--bg); box-shadow: inset 4px 4px 9px var(--sh), inset -4px -4px 9px var(--hi); }
+.g-fxrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--bg); box-shadow: inset 4px 4px 9px var(--sh), inset -4px -4px 9px var(--hi); }
 .g-fxrow.on { box-shadow: 4px 4px 9px var(--sh), -4px -4px 9px var(--hi); }
 .g-fxknobs { display: flex; gap: 12px; margin-left: auto; }
+.g-studiohead { display: flex; align-items: center; justify-content: space-between; margin: -2px 0 12px; }
+.g-studioh1 { font-size: 16px; font-weight: 800; letter-spacing: 2px; color: var(--ink); }
+.g-studioh1 em { font-style: normal; font-weight: 400; letter-spacing: 3px; color: var(--ink2); }
+.g-gearbtn { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: var(--bg); color: var(--ink2); display: grid; place-items: center; box-shadow: 4px 4px 9px var(--sh), -4px -4px 9px var(--hi); }
+.g-gearbtn:active, .g-gearbtn.on { box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); color: var(--accent); }
+.g-fval { font-size: 11px; font-weight: 700; color: var(--ink); min-width: 34px; text-align: center; padding: 1px 6px; border-radius: 8px; background: var(--bg); box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); }
 .g-knobsm { width: 46px; height: 46px; border-radius: 50%; background: var(--bg); box-shadow: 4px 4px 9px var(--sh), -4px -4px 9px var(--hi); display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
 .g-knobsm:active { box-shadow: inset 3px 3px 6px var(--sh), inset -3px -3px 6px var(--hi); }
 .g-knobsm.off { opacity: 0.35; cursor: default; }
