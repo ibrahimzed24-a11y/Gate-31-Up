@@ -18,6 +18,114 @@ function resampleCurves(c: TransitionCurves, newLen: number): TransitionCurves {
     return { xfade: rs(c.xfade), eqLow: rs(c.eqLow), eqMid: rs(c.eqMid), eqHigh: rs(c.eqHigh), filter: rs(c.filter) };
 }
 
+// ---------- macro layer: panel knobs/faders scale each curve's depth around its midpoint ----------
+// 0 = as drawn (12 o'clock), +100 = double the deviation, -100 = nearly flat. Real: applied to the
+// curves before every render (play + export) and shown live on the timeline.
+type Macros = Record<keyof TransitionCurves, number>;
+const MACRO0: Macros = { xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 };
+const macroF = (k: number) => Math.max(0.05, 1 + k / 100);
+const scaleLane = (pts: { beat: number; v: number }[], k: number) => {
+    if (!k) return pts;
+    const f = macroF(k);
+    return pts.map((p) => ({ beat: p.beat, v: Math.round(Math.max(0, Math.min(1, 0.5 + (p.v - 0.5) * f)) * 1000) / 1000 }));
+};
+const applyMacros = (spec: TransitionSpec, m: Macros): TransitionSpec => ({
+    ...spec,
+    curves: {
+        xfade: scaleLane(spec.curves.xfade, m.xfade),
+        filter: scaleLane(spec.curves.filter, m.filter),
+        eqLow: scaleLane(spec.curves.eqLow, m.eqLow),
+        eqMid: scaleLane(spec.curves.eqMid, m.eqMid),
+        eqHigh: scaleLane(spec.curves.eqHigh, m.eqHigh),
+    },
+});
+
+// ---------- tactile controls ----------
+function Knob({ label, value, onChange, onNudge, disabled }: { label: string; value: number; onChange: (v: number) => void; onNudge: (d: number) => void; disabled?: boolean }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const drag = useRef<{ y0: number; v0: number } | null>(null);
+    const angle = value * 1.35; // -135..135 deg, 0 = 12 o'clock
+    const ticks = Array.from({ length: 11 }, (_, i) => -135 + i * 27);
+    return <div className="g-knobunit">
+        <div
+            ref={ref}
+            className={'g-knobbig' + (disabled ? ' off' : '')}
+            role="slider" aria-label={label} aria-valuemin={-100} aria-valuemax={100} aria-valuenow={value} aria-orientation="vertical"
+            tabIndex={disabled ? -1 : 0}
+            onKeyDown={(e) => {
+                if (disabled) return;
+                if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { onNudge(5); e.preventDefault(); }
+                if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { onNudge(-5); e.preventDefault(); }
+                if (e.key === '0' || e.key === 'Home') { onChange(0); e.preventDefault(); }
+            }}
+            onPointerDown={(e) => {
+                if (disabled) return;
+                e.preventDefault(); (e.target as Element).setPointerCapture(e.pointerId);
+                drag.current = { y0: e.clientY, v0: value };
+            }}
+            onPointerMove={(e) => {
+                const d = drag.current; if (!d) return;
+                onChange(Math.max(-100, Math.min(100, Math.round(d.v0 + (d.y0 - e.clientY) / 1.4))));
+            }}
+            onPointerUp={() => { drag.current = null; }}
+            onPointerCancel={() => { drag.current = null; }}
+            onDoubleClick={() => !disabled && onChange(0)}
+        >
+            <svg width={70} height={70} viewBox="0 0 70 70" aria-hidden>
+                {ticks.map((a, i) => {
+                    const r1 = i === 5 ? 24 : 26, r2 = 30;
+                    const rad = (a - 90) * Math.PI / 180;
+                    return <line key={a} x1={35 + r1 * Math.cos(rad)} y1={35 + r1 * Math.sin(rad)} x2={35 + r2 * Math.cos(rad)} y2={35 + r2 * Math.sin(rad)}
+                        stroke={i === 5 ? 'var(--accent)' : 'var(--ink2)'} strokeWidth={i === 5 ? 2.4 : 1.4} opacity={i === 5 ? 0.95 : 0.55} strokeLinecap="round" />;
+                })}
+                <circle cx={35} cy={35} r={21} fill="var(--bg2)" stroke="var(--sh)" strokeWidth={0.8} />
+                <g transform={`rotate(${angle} 35 35)`}>
+                    <line x1={35} y1={35} x2={35} y2={17} stroke="var(--accent)" strokeWidth={3.4} strokeLinecap="round" />
+                </g>
+            </svg>
+        </div>
+        <span className="g-klabel2">{label}</span>
+    </div>;
+}
+
+function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { label: string; top: string; bottom: string; value: number; onChange: (v: number) => void; onNudge: (d: number) => void; disabled?: boolean }) {
+    const H = 132;
+    const frac = (value + 100) / 200; // 0 bottom .. 1 top
+    const thumbY = (1 - frac) * (H - 24);
+    const set = (clientY: number, el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        const f = Math.max(0, Math.min(1, 1 - (clientY - r.top - 12) / (r.height - 24)));
+        let v = Math.round(f * 200 - 100);
+        if (Math.abs(v) < 6) v = 0; // center detent
+        onChange(v);
+    };
+    return <div className="g-vfaderunit">
+        <span className="g-klabel2">{top}</span>
+        <div
+            className={'g-vfader' + (disabled ? ' off' : '')} style={{ height: H }}
+            role="slider" aria-label={label} aria-valuemin={-100} aria-valuemax={100} aria-valuenow={value} aria-orientation="vertical"
+            tabIndex={disabled ? -1 : 0}
+            onKeyDown={(e) => {
+                if (disabled) return;
+                if (e.key === 'ArrowUp') { onNudge(5); e.preventDefault(); }
+                if (e.key === 'ArrowDown') { onNudge(-5); e.preventDefault(); }
+                if (e.key === '0' || e.key === 'Home') { onChange(0); e.preventDefault(); }
+            }}
+            onPointerDown={(e) => { if (disabled) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); set(e.clientY, e.currentTarget); }}
+            onPointerMove={(e) => { if (e.buttons && !disabled) set(e.clientY, e.currentTarget); }}
+        >
+            <div className="g-vtrack" />
+            <div className="g-vzero" />
+            <div className="g-vfill" style={value >= 0
+                ? { bottom: '50%', height: `${frac * 100 - 50}%` }
+                : { top: '50%', height: `${50 - frac * 100}%` }} />
+            <div className="g-vthumb" style={{ top: thumbY }}><i /><i /></div>
+        </div>
+        <span className="g-klabel2">{bottom}</span>
+        <span className="g-flabel">{label}</span>
+    </div>;
+}
+
 export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB }: {
     engine: Engine;
     items: StudioItem[];
@@ -30,6 +138,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     useEffect(() => { if (selA) setAId(selA); }, [selA]);
     useEffect(() => { if (selB) setBId(selB); }, [selB]);
     const [spec, setSpec] = useState<TransitionSpec | null>(null);
+    const [macros, setMacros] = useState<Macros>(MACRO0);
     const [presets, setPresets] = useState<TransitionPreset[]>([]);
     const [presetName, setPresetName] = useState('');
     const [busy, setBusy] = useState('');
@@ -65,6 +174,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     }, [aId, bId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const tl = useMemo(() => (spec && itemA && itemB) ? timeline(spec, itemA.meta, itemB.meta) : null, [spec, itemA, itemB]);
+    const effSpec = useMemo(() => (spec ? applyMacros(spec, macros) : null), [spec, macros]);
 
     // stop preview (also called when the user switches away)
     const stopPreview = () => { handleRef.current?.stop(); handleRef.current = null; setPlaying(false); setPlayX(-1); };
@@ -85,26 +195,26 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const play = async () => {
-        if (!spec || !itemA || !itemB) return;
+        if (!effSpec || !itemA || !itemB) return;
         engine.init(); setBusy('Preparing the mix…');
         try {
             stopPreview();
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
-            const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, spec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1);
+            const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1);
             handleRef.current = h; setPlaying(true);
-            setStatus(`Studio: playing "${spec.name}" (${fmt(h.duration)} mix).`);
+            setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
         } catch { setStatus('Could not start the studio preview.'); }
         setBusy('');
     };
 
     const exportWav = async () => {
-        if (!spec || !itemA || !itemB) return;
+        if (!effSpec || !itemA || !itemB) return;
         engine.init(); setBusy('Rendering the mix offline…');
         try {
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
-            const r = await renderMixWav(44100, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, spec, engine.stretchFn);
+            const r = await renderMixWav(44100, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.stretchFn);
             const u = URL.createObjectURL(r.blob); const l = document.createElement('a');
-            l.href = u; l.download = 'gate31-studio-' + spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click();
+            l.href = u; l.download = 'gate31-studio-' + effSpec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click();
             setTimeout(() => URL.revokeObjectURL(u), 5000);
             setStatus(`Mix exported (${fmt(r.seconds)}, WAV 16-bit, rendered offline with the same engine as the preview).`);
         } catch { setStatus('Export failed in this browser.'); }
@@ -114,9 +224,10 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     // ---------- timeline geometry ----------
     const RULER_H = 22, LANE_H = 64, GAP = 8, CURVE_H = 62;
     const PAD = 6;
+    const tlw = Math.max(width - 56, 720); // fit the padded card on desktop; on mobile keep a usable width and scroll horizontally
     const dur = tl ? tl.duration : 1;
-    const px = (wall: number) => PAD + (wall / dur) * (width - PAD * 2);
-    const wallAt = (x: number) => ((x - PAD) / (width - PAD * 2)) * dur;
+    const px = (wall: number) => PAD + (wall / dur) * (tlw - PAD * 2);
+    const wallAt = (x: number) => ((x - PAD) / (tlw - PAD * 2)) * dur;
     const svgH = RULER_H + LANE_H * 2 + GAP * 2 + (spec ? CURVE_H * 3 + 30 : 0);
     const aLen = itemA ? itemA.meta.duration / (tl?.rateA || 1) : 0;
     const bLen = itemB ? itemB.meta.duration / (tl?.rateB || 1) : 0;
@@ -126,7 +237,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         const hi = meta.hi; if (!hi || !hi.length || x1 <= x0) return '';
         const mid = y + h / 2; let d = '';
         const n = Math.min(hi.length, Math.floor(meta.duration * 100));
-        for (let x = Math.max(x0, PAD); x < Math.min(x1, width - PAD); x += 1.5) {
+        for (let x = Math.max(x0, PAD); x < Math.min(x1, tlw - PAD); x += 1.5) {
             const t = (wallAt(x) - wallOff) * rate; const i = Math.floor(t * 100);
             if (i < 0 || i >= n) continue;
             const a = Math.max(0.6, hi[i] * h * 0.46);
@@ -140,7 +251,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         | { kind: 'start' } | { kind: 'end' } | { kind: 'slide' }
         | { kind: 'pt'; lane: keyof TransitionCurves; beat: number };
     const dragRef = useRef<{ d: Drag; x0: number; y0: number; orig: TransitionSpec } | null>(null);
-    const beatPx = tl ? tl.beatLenMaster / dur * (width - PAD * 2) : 10;
+    const beatPx = tl ? tl.beatLenMaster / dur * (tlw - PAD * 2) : 10;
 
     const beginDrag = (d: Drag) => (e: React.PointerEvent) => {
         if (!spec || spec.locked) return;
@@ -163,7 +274,10 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             ns = { ...o, slideBeats: Math.max(-16, Math.min(16, Math.round(o.slideBeats + dBeats))) };
         } else {
             const lane = dr.d.lane; const laneTop = laneTopOf(lane);
-            const v = Math.max(0, Math.min(1, 1 - (e.clientY - laneTop) / CURVE_H));
+            const vEff = Math.max(0, Math.min(1, 1 - (e.clientY - laneTop) / CURVE_H));
+            // write through the macro layer so the point lands where the user sees it
+            const f = macroF(macros[lane]);
+            const v = Math.max(0, Math.min(1, 0.5 + (vEff - 0.5) / f));
             const targetBeat = dr.d.beat;
             const curves = { ...o.curves } as TransitionCurves;
             curves[lane] = curves[lane].map((p) => (p.beat === targetBeat ? { beat: p.beat, v: Math.round(v * 1000) / 1000 } : p));
@@ -182,9 +296,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     ];
 
     const curvePts = (lane: keyof TransitionCurves, top: number): string => {
-        if (!spec || !tl) return '';
+        if (!effSpec || !tl) return '';
         const x0 = px(tl.wallStart);
-        return spec.curves[lane].map((p) => {
+        return effSpec.curves[lane].map((p) => {
             const x = x0 + p.beat * beatPx, y = top + (1 - p.v) * CURVE_H;
             return `${x.toFixed(1)},${y.toFixed(1)}`;
         }).join(' ');
@@ -200,6 +314,10 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     if (!items.length) return <div className="g-panel" style={{ marginTop: 12 }}><span className="g-ptitle">STUDIO</span><p className="g-empty">Import tracks in the library first, then build transitions here.</p></div>;
 
+    const setMacro = (k: keyof TransitionCurves) => (v: number) => setMacros((m) => ({ ...m, [k]: v }));
+    const nudgeMacro = (k: keyof TransitionCurves) => (d: number) => setMacros((m) => ({ ...m, [k]: Math.max(-100, Math.min(100, m[k] + d)) }));
+    const frameH = LANE_H * 2 + GAP + 6;
+
     return <div ref={wrapRef} style={{ marginTop: 12 }}>
         <section className="g-panel"><span className="g-ptitle">STUDIO — TRANSITION EDITOR</span>
             <div className="g-row" style={{ marginTop: 4 }}>
@@ -212,78 +330,108 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     {items.map((i) => <option key={i.meta.id} value={i.meta.id}>{i.meta.name} — {i.meta.bpm.toFixed(1)} BPM {i.meta.camelot}</option>)}
                 </select>
             </div>
-            {spec && tl && itemA && itemB && <>
-                <div className="g-row">
-                    <button type="button" className={'g-btn big play' + (playing ? ' on' : '')} onClick={() => (playing ? stopPreview() : void play())}>{playing ? 'STOP' : 'PLAY MIX'}</button>
-                    <button type="button" className="g-btn" disabled={!!busy} onClick={() => void exportWav()}>{busy || 'EXPORT WAV'}</button>
-                    <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
-                </div>
+            {spec && effSpec && tl && itemA && itemB && <>
                 <div className="g-row" style={{ fontSize: 12, color: 'var(--ink2)' }}>
                     <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{spec.startBeatA}</b> of A</span>
                     <span>B slide: <b>{spec.slideBeats > 0 ? '+' : ''}{spec.slideBeats}</b> beats</span>
                     <span>Tempo: <b>{spec.masterBpm.toFixed(1)}</b> BPM (B at {((tl.rateB) * 100).toFixed(1)}%{Math.abs(tl.rateB - 1) > 0.002 ? (engine.hqActive() ? ', key kept by HQ stretch' : ', pitch follows tempo') : ''})</span>
                     <span>Mix: <b>{fmt(tl.duration)}</b></span>
-                    <span className="g-sp" />
-                    <label className="g-theme"><span className="g-klabel">LOCK</span><button type="button" role="switch" aria-checked={spec.locked} aria-label="Lock this transition" className={'g-switch' + (spec.locked ? ' on' : '')} onClick={() => setSpec({ ...spec, locked: !spec.locked })}><i /></button></label>
                 </div>
-                <svg width={width} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
-                    onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline">
-                    {/* bar ruler */}
-                    {bars.map((b) => <g key={b.n}>
-                        <line x1={px(b.wall)} y1={14} x2={px(b.wall)} y2={svgH} stroke="var(--sh)" strokeWidth={b.n % 4 === 1 ? 1.6 : 0.7} opacity={b.n % 4 === 1 ? 0.9 : 0.45} />
-                        <text x={px(b.wall) + 3} y={11} fontSize={9} fill="var(--ink2)">{b.n}</text>
-                    </g>)}
-                    {/* lane A */}
-                    <rect x={px(0)} y={laneAy} width={Math.max(0, px(aLen) - px(0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
-                    <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />
-                    {/* lane B (offset by the slide) */}
-                    <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
-                    <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />
-                    {/* transition frame */}
-                    <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={LANE_H * 2 + GAP + 6} rx={12}
-                        fill="var(--accent)" opacity={0.10} />
-                    <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={LANE_H * 2 + GAP + 6} rx={12}
-                        fill="none" stroke="var(--accent)" strokeWidth={1.6} opacity={0.8} />
-                    {/* frame handles */}
-                    <rect x={px(tl.wallStart) - 5} y={laneAy - 3} width={10} height={LANE_H * 2 + GAP + 6} rx={5} fill="var(--accent)" opacity={spec.locked ? 0.25 : 0.85} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'start' })} aria-label="Drag: where the blend starts" role="slider" aria-valuenow={spec.startBeatA} />
-                    <rect x={px(tl.wallEnd) - 5} y={laneAy - 3} width={10} height={LANE_H * 2 + GAP + 6} rx={5} fill="var(--accent)" opacity={spec.locked ? 0.25 : 0.85} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'end' })} aria-label="Drag: how long the transition lasts" role="slider" aria-valuenow={spec.lengthBeats} />
-                    {/* slide handle on lane B */}
-                    <rect x={px(tl.wallB0) - 5} y={laneBy + LANE_H / 2 - 16} width={10} height={32} rx={5} fill="var(--hi)" stroke="var(--accent)" strokeWidth={1.4} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'slide' })} aria-label="Drag: how far track B slides under track A" role="slider" aria-valuenow={spec.slideBeats} />
-                    {/* A stops here */}
-                    <line x1={px(tl.wallAStop)} y1={laneAy} x2={px(tl.wallAStop)} y2={laneAy + LANE_H} stroke="var(--ink2)" strokeDasharray="3 3" opacity={0.7} />
-                    {/* curve lanes */}
-                    {laneInfo.map((L, li) => {
-                        const top = li === 0 ? curvesY : li === 1 ? curvesY + CURVE_H + 6 : curvesY + CURVE_H * 2 + 12;
-                        return <g key={L.key}>
-                            <text x={PAD} y={top - 4} fontSize={9} fill="var(--ink2)" letterSpacing={1.5}>{L.label}</text>
-                            <rect x={px(tl.wallStart)} y={top} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={CURVE_H} rx={10} fill="var(--bg)" stroke="var(--sh)" strokeWidth={1} opacity={0.9} />
-                            {L.lines.map((ln) => <g key={ln.lane}>
-                                <polyline points={curvePts(ln.lane, top)} fill="none" stroke={ln.color} strokeWidth={1.8} opacity={0.95} />
-                                {spec.curves[ln.lane].map((p) => {
-                                    const x = px(tl.wallStart) + p.beat * beatPx;
-                                    const y = top + (1 - p.v) * CURVE_H;
-                                    return <circle key={p.beat} cx={x} cy={y} r={5.5} fill="var(--bg)" stroke={ln.color} strokeWidth={2} style={{ cursor: spec.locked ? 'default' : 'ns-resize' }} onPointerDown={beginDrag({ kind: 'pt', lane: ln.lane, beat: p.beat })} aria-label={`${ln.name} at beat ${p.beat}`} />;
-                                })}
-                            </g>)}
-                        </g>;
-                    })}
-                    {/* playhead */}
-                    {playX >= 0 && <line x1={px(playX)} y1={0} x2={px(playX)} y2={svgH} stroke="var(--accent)" strokeWidth={2} />}
-                </svg>
-                <div className="g-row" style={{ marginTop: 6 }}>
-                    <select className="g-in" aria-label="Transition preset" value={presetName} onChange={(e) => {
-                        const p = presets.find((x) => x.name === e.target.value); setPresetName(e.target.value);
-                        if (p && !spec.locked) setSpec(applyPreset(spec, p));
-                    }}>
-                        <option value="">Preset…</option>
-                        {presets.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.lengthBeats}b)</option>)}
-                    </select>
-                    <button type="button" className="g-btn tiny" onClick={() => {
-                        const name = prompt('Preset name:', spec.name); if (!name) return;
-                        setPresets(savePreset({ name, lengthBeats: spec.lengthBeats, slideBeats: spec.slideBeats, curves: JSON.parse(JSON.stringify(spec.curves)) }));
-                        setPresetName(name); setStatus(`Transition preset "${name}" saved on this device.`);
-                    }}>SAVE PRESET</button>
-                    {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}
+                <div className="g-tlwrap">
+                    <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
+                        onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline">
+                        {/* bar ruler: ticks on every bar, labels on every 4th bar (mobile fix) */}
+                        {bars.map((b) => <g key={b.n}>
+                            <line x1={px(b.wall)} y1={14} x2={px(b.wall)} y2={svgH} stroke="var(--sh)" strokeWidth={b.n % 4 === 1 ? 1.6 : 0.7} opacity={b.n % 4 === 1 ? 0.9 : 0.45} />
+                            {(b.n % 4 === 1) && <text x={px(b.wall) + 3} y={11} fontSize={9} fill="var(--ink2)">{b.n}</text>}
+                        </g>)}
+                        {/* lane A */}
+                        <rect x={px(0)} y={laneAy} width={Math.max(0, px(aLen) - px(0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
+                        <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />
+                        {/* lane B (offset by the slide) */}
+                        <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
+                        <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />
+                        {/* transition frame */}
+                        <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
+                            fill="var(--accent)" opacity={0.10} />
+                        <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
+                            fill="none" stroke="var(--accent)" strokeWidth={1.6} opacity={0.8} />
+                        <text x={(px(tl.wallStart) + px(tl.wallEnd)) / 2} y={laneAy - 7} fontSize={8.5} letterSpacing={2} fill="var(--ink2)" textAnchor="middle">TRANSITION ZONE</text>
+                        {/* circular frame handles (mockup style) */}
+                        {[laneAy + 6, laneAy + frameH - 12].map((cy) =>
+                            <circle key={'s' + cy} cx={px(tl.wallStart)} cy={cy} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'start' })} aria-label="Drag: where the blend starts" role="slider" aria-valuenow={spec.startBeatA} />)}
+                        {[laneAy + 6, laneAy + frameH - 12].map((cy) =>
+                            <circle key={'e' + cy} cx={px(tl.wallEnd)} cy={cy} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'end' })} aria-label="Drag: how long the transition lasts" role="slider" aria-valuenow={spec.lengthBeats} />)}
+                        {/* slide handle on lane B */}
+                        <circle cx={px(tl.wallB0)} cy={laneBy + LANE_H / 2} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'slide' })} aria-label="Drag: how far track B slides under track A" role="slider" aria-valuenow={spec.slideBeats} />
+                        {/* A stops here */}
+                        <line x1={px(tl.wallAStop)} y1={laneAy} x2={px(tl.wallAStop)} y2={laneAy + LANE_H} stroke="var(--ink2)" strokeDasharray="3 3" opacity={0.7} />
+                        {/* curve lanes (effective curves: what you see is what renders) */}
+                        {laneInfo.map((L, li) => {
+                            const top = li === 0 ? curvesY : li === 1 ? curvesY + CURVE_H + 6 : curvesY + CURVE_H * 2 + 12;
+                            return <g key={L.key}>
+                                <text x={PAD} y={top - 4} fontSize={9} fill="var(--ink2)" letterSpacing={1.5}>{L.label}</text>
+                                <rect x={px(tl.wallStart)} y={top} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={CURVE_H} rx={10} fill="var(--bg)" stroke="var(--sh)" strokeWidth={1} opacity={0.9} />
+                                {L.lines.map((ln) => <g key={ln.lane}>
+                                    <polyline points={curvePts(ln.lane, top)} fill="none" stroke={ln.color} strokeWidth={1.8} opacity={0.95} />
+                                    {effSpec.curves[ln.lane].map((p) => {
+                                        const x = px(tl.wallStart) + p.beat * beatPx;
+                                        const y = top + (1 - p.v) * CURVE_H;
+                                        return <circle key={p.beat} cx={x} cy={y} r={5.5} fill="var(--bg)" stroke={ln.color} strokeWidth={2} style={{ cursor: spec.locked ? 'default' : 'ns-resize' }} onPointerDown={beginDrag({ kind: 'pt', lane: ln.lane, beat: p.beat })} aria-label={`${ln.name} at beat ${p.beat}`} />;
+                                    })}
+                                </g>)}
+                            </g>;
+                        })}
+                        {/* playhead with top marker */}
+                        {playX >= 0 && <>
+                            <line x1={px(playX)} y1={0} x2={px(playX)} y2={svgH} stroke="var(--accent)" strokeWidth={2} />
+                            <polygon points={`${px(playX) - 4},2 ${px(playX) + 4},2 ${px(playX)},9`} fill="var(--accent)" />
+                        </>}
+                    </svg>
+                </div>
+                <div className="g-panels3">
+                    <div className="g-cpanel">
+                        <span className="g-cptitle">EQ SWAP</span>
+                        <div className="g-knobrow">
+                            <Knob label="LOW" value={macros.eqLow} onChange={setMacro('eqLow')} onNudge={nudgeMacro('eqLow')} disabled={spec.locked} />
+                            <Knob label="MID" value={macros.eqMid} onChange={setMacro('eqMid')} onNudge={nudgeMacro('eqMid')} disabled={spec.locked} />
+                            <Knob label="HIGH" value={macros.eqHigh} onChange={setMacro('eqHigh')} onNudge={nudgeMacro('eqHigh')} disabled={spec.locked} />
+                        </div>
+                        <span className="g-cphint">Scale each band's swap depth; 12 o'clock keeps the drawn curve</span>
+                    </div>
+                    <div className="g-cpanel">
+                        <span className="g-cptitle">BLEND</span>
+                        <div className="g-faderrow">
+                            <VFader label="CROSSFADE" top="B" bottom="A" value={macros.xfade} onChange={setMacro('xfade')} onNudge={nudgeMacro('xfade')} disabled={spec.locked} />
+                            <VFader label="FILTER" top="HPF" bottom="LPF" value={macros.filter} onChange={setMacro('filter')} onNudge={nudgeMacro('filter')} disabled={spec.locked} />
+                        </div>
+                        <div className="g-btnrow">
+                            <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play())}>{playing ? 'STOP' : 'PLAY MIX'}</button>
+                            <button type="button" className="g-btn dark" disabled={!!busy} onClick={() => void exportWav()}>{busy || 'EXPORT WAV'}</button>
+                        </div>
+                    </div>
+                    <div className="g-cpanel">
+                        <span className="g-cptitle">PERFORM</span>
+                        <label className="g-theme"><span className="g-klabel">LOCK</span><button type="button" role="switch" aria-checked={spec.locked} aria-label="Lock this transition" className={'g-switch' + (spec.locked ? ' on' : '')} onClick={() => setSpec({ ...spec, locked: !spec.locked })}><i /></button></label>
+                        <select className="g-in" aria-label="Transition preset" value={presetName} onChange={(e) => {
+                            const p = presets.find((x) => x.name === e.target.value); setPresetName(e.target.value);
+                            if (p && !spec.locked) setSpec(applyPreset(spec, p));
+                        }}>
+                            <option value="">Preset…</option>
+                            {presets.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.lengthBeats}b)</option>)}
+                        </select>
+                        <div className="g-btnrow">
+                            <button type="button" className="g-btn tiny" onClick={() => {
+                                const name = prompt('Preset name:', spec.name); if (!name) return;
+                                setPresets(savePreset({ name, lengthBeats: spec.lengthBeats, slideBeats: spec.slideBeats, curves: JSON.parse(JSON.stringify(spec.curves)) }));
+                                setPresetName(name); setStatus(`Transition preset "${name}" saved on this device.`);
+                            }}>SAVE PRESET</button>
+                            {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}
+                        </div>
+                        <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
+                    </div>
+                </div>
+                <div className="g-row" style={{ marginTop: 8 }}>
                     <span className="g-sp" />
                     <span className="g-klabel" title="The transition never changes the audio files: the blend is data, rendered on play and export">NON-DESTRUCTIVE</span>
                 </div>

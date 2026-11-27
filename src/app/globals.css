@@ -237,3 +237,37 @@ body { background: var(--bg); }
 .g-chip .g-ord { font-style: normal; font-size: 10px; font-weight: 700; min-width: 15px; height: 15px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent); color: var(--onacc); }
 .g-keyshift { color: var(--accent); font-weight: 700; }
 .g-plat { cursor: grab; touch-action: none; } .g-plat:active { cursor: grabbing; }
+
+/* ---- Studio redesign (Gate 31, 2026-11-27) ---- */
+.g-tlwrap { overflow-x: auto; border-radius: 18px; box-shadow: inset 4px 4px 9px var(--sh), inset -4px -4px 9px var(--hi); padding: 10px; margin-top: 8px; -webkit-overflow-scrolling: touch; }
+.g-panels3 { display: grid; gap: 16px; grid-template-columns: 1fr; margin-top: 16px; }
+@media (min-width: 900px) { .g-panels3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.g-cpanel { border-radius: 20px; padding: 18px 14px; background: var(--bg); box-shadow: 8px 8px 18px var(--sh), -8px -8px 18px var(--hi); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.g-cptitle { font-size: 12px; letter-spacing: 3px; color: var(--ink2); font-weight: 600; }
+.g-cphint { font-size: 11px; color: var(--ink2); text-align: center; max-width: 240px; }
+.g-knobrow { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+.g-knobunit { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.g-klabel2 { font-size: 10px; letter-spacing: 2px; color: var(--ink2); font-weight: 600; }
+.g-knobbig { width: 70px; height: 70px; border-radius: 50%; background: var(--bg); box-shadow: 6px 6px 13px var(--sh), -6px -6px 13px var(--hi); display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
+.g-knobbig:active { box-shadow: inset 4px 4px 9px var(--sh), inset -4px -4px 9px var(--hi); }
+.g-knobbig.off { opacity: 0.35; cursor: default; }
+.g-knobbig:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.g-faderrow { display: flex; justify-content: center; gap: 34px; }
+.g-vfaderunit { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.g-vfader { width: 46px; position: relative; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+.g-vfader.off { opacity: 0.35; cursor: default; }
+.g-vfader:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.g-vtrack { position: absolute; left: 50%; top: 6px; bottom: 6px; width: 8px; margin-left: -4px; border-radius: 4px; background: var(--inset); box-shadow: inset 2px 2px 4px var(--sh), inset -2px -2px 4px var(--hi); }
+.g-vzero { position: absolute; left: 50%; top: 50%; width: 16px; height: 2px; margin-left: -8px; margin-top: -1px; border-radius: 1px; background: var(--accent); opacity: 0.8; }
+.g-vfill { position: absolute; left: 50%; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--accent); opacity: 0.65; pointer-events: none; }
+.g-vthumb { position: absolute; left: 50%; width: 34px; height: 24px; margin-left: -17px; border-radius: 8px; background: var(--bg); box-shadow: 3px 4px 8px var(--sh), -2px -2px 6px var(--hi), inset 0 -3px 0 var(--sh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; pointer-events: none; }
+.g-vthumb i { width: 18px; height: 2px; border-radius: 1px; background: var(--ink2); opacity: 0.7; }
+.g-flabel { font-size: 11px; letter-spacing: 2px; color: var(--ink); font-weight: 700; margin-top: 2px; }
+.g-btnrow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+:root { --dctl: #2D3748; --on-dctl: #F7FAFC; }
+:root[data-theme="dark"] { --dctl: #232B3E; }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] { --dctl: #232B3E; } }
+.g-btn.dark { background: var(--dctl); color: var(--on-dctl); border-radius: 999px; letter-spacing: 2px; font-weight: 600; padding: 10px 18px; box-shadow: 5px 5px 12px var(--sh), -4px -4px 10px var(--hi), inset 0 1px 0 rgba(255,255,255,0.18); }
+.g-btn.dark:active { box-shadow: inset 3px 3px 8px rgba(0,0,0,0.45); }
+.g-btn.dark.live { background: var(--accent); color: var(--onacc); }
+.g-btn.dark.accent { background: var(--accent); color: var(--onacc); }
