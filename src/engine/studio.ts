@@ -1,0 +1,241 @@
+// Gate 31 Studio: non-destructive transition editor on a timeline.
+// Own implementation. A transition is pure data (TransitionSpec); audio files are never changed.
+// The same builder drives the realtime preview (AudioContext) and the offline export/measurement
+// render (OfflineAudioContext), so what the user hears is exactly what gets exported.
+
+import type { TrackMeta } from './engine';
+import { encodeWav } from './recorder';
+
+export interface CurvePoint { beat: number; v: number }
+export interface TransitionCurves {
+    /** B's share of the blend, 0..1 (A gets the equal-power complement) */
+    xfade: CurvePoint[];
+    /** band-swap amount 0..1: 0 = band fully on A, 1 = band fully on B (A -24 dB, B opens to 0 dB) */
+    eqLow: CurvePoint[]; eqMid: CurvePoint[]; eqHigh: CurvePoint[];
+    /** filter action 0..1: 0 = transparent; A sweeps low-pass down, B opens from high-pass up */
+    filter: CurvePoint[];
+}
+export interface TransitionSpec {
+    id: string; name: string;
+    aTrackId: string; bTrackId: string;
+    /** transition tempo; both tracks are beat-matched to it */
+    masterBpm: number;
+    /** beat index on A's grid where the blend starts */
+    startBeatA: number;
+    /** blend length in beats of the master tempo */
+    lengthBeats: number;
+    /** where B enters relative to the blend start, in master beats (0 = exactly at the start) */
+    slideBeats: number;
+    /** beat index on B's grid that lands on (start + slide) */
+    bInBeat: number;
+    curves: TransitionCurves;
+    locked: boolean;
+}
+
+export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta }
+
+let tuid = 0;
+export const newTransId = () => 'tr' + Date.now().toString(36) + (++tuid).toString(36) + Math.random().toString(36).slice(2, 6);
+
+/** piecewise-linear curve evaluation; values clamp to the first/last point outside the range */
+export function evalCurve(pts: CurvePoint[], beat: number): number {
+    if (!pts.length) return 0;
+    const s = [...pts].sort((a, b) => a.beat - b.beat);
+    if (beat <= s[0].beat) return s[0].v;
+    if (beat >= s[s.length - 1].beat) return s[s.length - 1].v;
+    for (let i = 0; i < s.length - 1; i++) {
+        const a = s[i], b = s[i + 1];
+        if (beat >= a.beat && beat <= b.beat) { const k = b.beat > a.beat ? (beat - a.beat) / (b.beat - a.beat) : 0; return a.v + (b.v - a.v) * k; }
+    }
+    return s[s.length - 1].v;
+}
+
+/** one breakpoint per integer beat 0..len, linear from `from` to `to` */
+export function linearBeats(len: number, from: number, to: number): CurvePoint[] {
+    const n = Math.max(1, Math.round(len));
+    return Array.from({ length: n + 1 }, (_, i) => ({ beat: i, v: from + (to - from) * (i / n) }));
+}
+export const flatBeats = (len: number, v: number): CurvePoint[] => [{ beat: 0, v }, { beat: Math.max(1, Math.round(len)), v }];
+
+/** default transition shape: equal-power crossfade, EQ bands follow the crossfade, no filter action */
+export function defaultCurves(lengthBeats: number): TransitionCurves {
+    const x = linearBeats(lengthBeats, 0, 1);
+    return { xfade: x, eqLow: x.map((p) => ({ ...p })), eqMid: x.map((p) => ({ ...p })), eqHigh: x.map((p) => ({ ...p })), filter: flatBeats(lengthBeats, 0) };
+}
+
+export function defaultSpec(a: TrackMeta, b: TrackMeta): TransitionSpec {
+    const bl = 60 / (a.bpm || 120);
+    // default blend: 16 beats, starting 32 beats before A's last beat (or at the last safe spot)
+    const totalBeats = a.bpm ? Math.floor((a.duration - a.firstBeat) / bl) : 64;
+    const startBeatA = Math.max(0, totalBeats - 16 - 32);
+    return {
+        id: newTransId(), name: 'Transition 1',
+        aTrackId: a.id, bTrackId: b.id,
+        masterBpm: a.bpm || 120,
+        startBeatA, lengthBeats: 16, slideBeats: 0, bInBeat: 0,
+        curves: defaultCurves(16), locked: false,
+    };
+}
+
+export interface StudioTimeline {
+    rateA: number; rateB: number; beatLenMaster: number;
+    /** A source seconds where the blend starts */
+    tAstart: number;
+    /** wall seconds (mix timeline) of blend start / end */
+    wallStart: number; wallEnd: number;
+    /** wall seconds where B starts sounding, and B source seconds it starts from */
+    wallB0: number; tBin: number;
+    /** wall seconds where A is stopped */
+    wallAStop: number;
+    /** total mix duration in wall seconds */
+    duration: number;
+}
+
+/** map a transition spec onto wall-clock seconds. Beats of both tracks land on the master grid by construction. */
+export function timeline(spec: TransitionSpec, a: TrackMeta, b: TrackMeta): StudioTimeline {
+    const beatLenMaster = 60 / spec.masterBpm;
+    const rateA = a.bpm > 0 ? spec.masterBpm / a.bpm : 1;
+    const rateB = b.bpm > 0 ? spec.masterBpm / b.bpm : 1;
+    const beatLenA = a.bpm > 0 ? 60 / a.bpm : beatLenMaster;
+    const beatLenB = b.bpm > 0 ? 60 / b.bpm : beatLenMaster;
+    const tAstart = Math.max(0, Math.min(a.firstBeat + spec.startBeatA * beatLenA, a.duration - 0.05));
+    const wallStart = tAstart / rateA;
+    const wallLen = spec.lengthBeats * beatLenMaster;
+    const wallEnd = wallStart + wallLen;
+    let wallB0 = wallStart + spec.slideBeats * beatLenMaster;
+    let tBin = Math.max(0, Math.min(b.firstBeat + spec.bInBeat * beatLenB, b.duration - 0.05));
+    if (wallB0 < 0) { tBin = Math.min(b.duration - 0.05, tBin + (-wallB0) * rateB); wallB0 = 0; } // B cannot start before the mix does
+    const wallAStop = Math.min(wallEnd, a.duration / rateA); // A is stopped at the end of the blend (or its own end)
+    const bEnd = wallB0 + (b.duration - tBin) / rateB;
+    return { rateA, rateB, beatLenMaster, tAstart, wallStart, wallEnd, wallB0, tBin, wallAStop, duration: Math.max(wallEnd, bEnd) };
+}
+
+// ---- curve -> audio parameter mapping (measured in tests/studio-render) ----
+const EQ_MAX_CUT_DB = 24;
+const FILTER_LP_TOP = 20000, FILTER_LP_BOTTOM = 400; // A sweeps 20k -> 400 Hz
+const FILTER_HP_BOTTOM = 20, FILTER_HP_TOP = 630;    // B opens 630 -> 20 Hz as action rises
+
+export const xfadeGains = (x: number) => ({ gA: Math.cos(Math.min(1, Math.max(0, x)) * Math.PI / 2), gB: Math.sin(Math.min(1, Math.max(0, x)) * Math.PI / 2) });
+export const eqDb = (swap: number) => ({ dBA: -EQ_MAX_CUT_DB * Math.min(1, Math.max(0, swap)), dBB: -EQ_MAX_CUT_DB * (1 - Math.min(1, Math.max(0, swap))) });
+export const filterHzA = (f: number) => FILTER_LP_TOP * Math.pow(FILTER_LP_BOTTOM / FILTER_LP_TOP, Math.min(1, Math.max(0, f)));
+export const filterHzB = (f: number) => FILTER_HP_BOTTOM * Math.pow(FILTER_HP_TOP / FILTER_HP_BOTTOM, Math.min(1, Math.max(0, f)));
+
+/** schedule a beat-shaped automation lane: value before the blend, per-beat breakpoints, value after */
+function scheduleLane(p: AudioParam, tl: StudioTimeline, spec: TransitionSpec, pts: CurvePoint[], map: (v: number) => number, opts: { pre: number; post: number; postRampBeats?: number; t0: number }) {
+    const { wallStart, beatLenMaster } = tl, L = Math.max(1, Math.round(spec.lengthBeats)), t0 = opts.t0;
+    p.setValueAtTime(map(opts.pre), 0);
+    p.setValueAtTime(map(opts.pre), t0 + wallStart);
+    for (let i = 0; i <= L; i++) p.linearRampToValueAtTime(map(evalCurve(pts, i)), t0 + wallStart + i * beatLenMaster);
+    const tail = (opts.postRampBeats ?? 0.5) * beatLenMaster;
+    p.linearRampToValueAtTime(map(opts.post), t0 + wallStart + L * beatLenMaster + tail);
+}
+
+interface BuiltTrack {
+    gain: GainNode; eqL: BiquadFilterNode; eqM: BiquadFilterNode; eqH: BiquadFilterNode; filt: BiquadFilterNode;
+    stop(): void;
+}
+
+async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<BuiltTrack> {
+    const gain = ctx.createGain();
+    const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
+    const eqM = ctx.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1200; eqM.Q.value = 0.7;
+    const eqH = ctx.createBiquadFilter(); eqH.type = 'highshelf'; eqH.frequency.value = 4000;
+    const filt = ctx.createBiquadFilter(); filt.Q.value = 1;
+    eqL.connect(eqM); eqM.connect(eqH); eqH.connect(filt); filt.connect(gain); gain.connect(dest);
+    let stop: () => void = () => undefined;
+    const useStretch = !!stretchFn && Math.abs(rate - 1) > 0.002;
+    if (useStretch) {
+        // HQ key-locked tempo match (Signalsmith Stretch, MIT), fully preloaded through addBuffers.
+        const st = await stretchFn!(ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }) as {
+            addBuffers(b: Float32Array[], t?: ArrayBuffer[]): Promise<void> | void; dropBuffers(): Promise<void> | void;
+            schedule(o: Record<string, unknown>): void; stop(): void; connect(n: AudioNode): void; disconnect(): void;
+        };
+        const L = tr.buf.getChannelData(0).slice(), R = (tr.buf.numberOfChannels > 1 ? tr.buf.getChannelData(1) : tr.buf.getChannelData(0)).slice();
+        await st.addBuffers([L, R], [L.buffer, R.buffer]);
+        st.connect(eqL);
+        // Measured (offline render, 126->120 BPM click grid): with addBuffers preloaded, the worklet
+        // anchors source position `input` AT `output` time - any pre-delay shows up as audio that far EARLY.
+        // So schedule the anchor exactly at the intended wall time.
+        st.schedule({ output: Math.max(0, startWall), active: true, input: Math.max(0, startSrc), rate, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
+        const left = (tr.buf.duration - startSrc) / rate;
+        const timer = setTimeout(() => { try { st.stop(); } catch { /* */ } }, Math.max(0, Math.min(stopWall - startWall, left)) * 1000 + 100);
+        stop = () => { clearTimeout(timer); try { st.stop(); } catch { /* */ } try { st.disconnect(); } catch { /* */ } };
+    } else {
+        const s = ctx.createBufferSource(); s.buffer = tr.buf; s.playbackRate.value = rate;
+        s.connect(eqL); s.start(startWall, Math.min(startSrc, tr.buf.duration - 0.001)); s.stop(Math.max(startWall + 0.01, stopWall));
+        stop = () => { try { s.stop(); } catch { /* */ } try { s.disconnect(); } catch { /* */ } };
+    }
+    return { gain, eqL, eqM, eqH, filt, stop };
+}
+
+export interface StudioHandle {
+    duration: number; timeline: StudioTimeline; startedAt: number;
+    stop(): void;
+    /** wall seconds elapsed since the mix started (0 before start) */
+    elapsed(now: number): number;
+}
+
+/**
+ * Build and start the mix on any BaseAudioContext (realtime preview or offline export).
+ * t0: context-time the mix timeline starts at. One code path = preview and export sound identical.
+ */
+export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0 = 0.05): Promise<StudioHandle> {
+    const tl = timeline(spec, A.meta, B.meta);
+    const a = await buildTrack(ctx, A, tl.rateA, t0, 0, t0 + tl.wallAStop, dest, stretchFn);
+    const b = await buildTrack(ctx, B, tl.rateB, t0 + tl.wallB0, tl.tBin, t0 + tl.duration + 0.1, dest, stretchFn);
+    automate(a, b, spec, tl, t0);
+    return {
+        duration: tl.duration, timeline: tl, startedAt: t0,
+        stop: () => { a.stop(); b.stop(); },
+        elapsed: (now: number) => Math.max(0, Math.min(tl.duration, now - t0)),
+    };
+}
+
+function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: StudioTimeline, t0: number) {
+    // A: outgoing. Filter lane drives a low-pass sweep down. B: incoming, high-pass opens up.
+    a.filt.type = 'lowpass'; b.filt.type = 'highpass';
+    scheduleLane(a.gain.gain, tl, spec, spec.curves.xfade, (x) => xfadeGains(x).gA, { pre: 0, post: 1, postRampBeats: 0, t0 });
+    scheduleLane(b.gain.gain, tl, spec, spec.curves.xfade, (x) => xfadeGains(x).gB, { pre: 0, post: 1, postRampBeats: 0, t0 });
+    // pre-state: A full, B silent (map()s above already do this with x=0 / x=1 complements)
+    for (const [lane, key] of [['eqLow', 'eqL'], ['eqMid', 'eqM'], ['eqHigh', 'eqH']] as const) {
+        scheduleLane(a[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBA, { pre: 0, post: 1, t0 });
+        scheduleLane(b[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBB, { pre: 0, post: 1, t0 });
+    }
+    scheduleLane(a.filt.frequency, tl, spec, spec.curves.filter, filterHzA, { pre: 0, post: 1, t0 });
+    scheduleLane(b.filt.frequency, tl, spec, spec.curves.filter, filterHzB, { pre: 0, post: 0, t0 });
+}
+
+/** render the whole mix offline and return it as a 16-bit WAV blob (this is the export path) */
+export async function renderMixWav(sampleRate: number, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer }> {
+    const tl = timeline(spec, A.meta, B.meta);
+    const padStart = 0.05, padEnd = 0.25;
+    const seconds = padStart + tl.duration + padEnd;
+    const OC: typeof OfflineAudioContext | undefined = typeof OfflineAudioContext !== 'undefined' ? OfflineAudioContext : undefined;
+    if (!OC) throw new Error('OfflineAudioContext is not available in this browser');
+    const ctx = new OC(2, Math.ceil(seconds * sampleRate), sampleRate);
+    const dest = ctx.createGain(); dest.connect(ctx.destination);
+    await buildMix(ctx, A, B, spec, dest, stretchFn, padStart);
+    const buffer = await ctx.startRendering();
+    const chs = [buffer.getChannelData(0), buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)];
+    return { blob: encodeWav(chs, sampleRate), seconds: buffer.duration, buffer };
+}
+
+// ---- transition presets (the shape, not the tracks): saved on this device ----
+export interface TransitionPreset { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves }
+const PRESET_KEY = 'gate31.studio.presets.v1';
+export function loadPresets(): TransitionPreset[] {
+    try { const v = JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); return Array.isArray(v) ? v.filter((p) => p && typeof p.name === 'string' && p.curves) : []; } catch { return []; }
+}
+export function savePreset(p: TransitionPreset): TransitionPreset[] {
+    const all = loadPresets().filter((x) => x.name !== p.name); all.push(p);
+    try { localStorage.setItem(PRESET_KEY, JSON.stringify(all)); } catch { /* blocked */ }
+    return all;
+}
+export function deletePreset(name: string): TransitionPreset[] {
+    const all = loadPresets().filter((x) => x.name !== name);
+    try { localStorage.setItem(PRESET_KEY, JSON.stringify(all)); } catch { /* blocked */ }
+    return all;
+}
+export function applyPreset(spec: TransitionSpec, p: TransitionPreset): TransitionSpec {
+    return { ...spec, lengthBeats: p.lengthBeats, slideBeats: p.slideBeats, curves: JSON.parse(JSON.stringify(p.curves)) as TransitionCurves };
+}

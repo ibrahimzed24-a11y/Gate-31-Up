@@ -10,11 +10,13 @@ import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/e
 import { autoCuePoints } from '../engine/autocue';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 import { AutoDjTrack, pickNext, transitionSeconds } from '../engine/autodj';
+import { StudioView, exposeStudioDebug } from './StudioView';
 
 const engine = new Engine();
 if (typeof window !== 'undefined') (window as unknown as { __g31: Engine }).__g31 = engine; // debug/verification handle (read-only use)
 if (typeof window !== 'undefined') (window as any).__midi = midi;
 if (typeof window !== 'undefined') (window as any).__dj = engine;
+if (typeof window !== 'undefined') exposeStudioDebug(engine);
 type SyncMode = 'full' | 'tempo' | 'off';
 type Theme = 'light' | 'dark';
 interface Item { meta: TrackMeta; file?: File; demo?: 'house' | 'techno'; playlist: string; }
@@ -180,6 +182,13 @@ export function App() {
     const [newCrate, setNewCrate] = useState(''); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
     const [theme, setTheme] = useState<Theme>('light'); const [dv, setDv] = useState(0);
+    const [mode, setMode] = useState<'live' | 'studio'>('live');
+    const [studioSel, setStudioSel] = useState<{ a?: string; b?: string }>({});
+    /** library row -> Studio: first pick becomes track A, the next becomes track B; then switch to the Studio view */
+    const sendToStudio = (it: Item) => {
+        setStudioSel((cur) => (!cur.a || (cur.a && cur.b) ? { a: it.meta.id } : { ...cur, b: it.meta.id }));
+        setMode('studio');
+    };
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
     useEffect(() => { engine.autoSync = syncMode; engine.onAuto = setStatus; return () => { engine.onAuto = null; }; }, [syncMode]);
     const meter = useRef<HTMLDivElement>(null);
@@ -387,8 +396,10 @@ export function App() {
     const loadLoop = async (i: number, f: File) => { try { engine.init(); const t0 = performance.now(); const buf = await engine.decode(f); const t1 = performance.now(); const m = await engine.analyseAsync(buf, f.name); perf.recordLoad({ name: f.name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(performance.now() - t1), totalMs: Math.round(performance.now() - t0) }); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
-            <div className="g-topr"><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
+            <div className="g-topr"><div className="g-decktabs" role="tablist" aria-label="App mode" style={{ margin: 0 }}><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
+        {mode === 'studio' && <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} selA={studioSel.a} selB={studioSel.b} onLoadDecks={(a, b) => { const ia = items.find((x) => x.meta.id === a.meta.id), ib = items.find((x) => x.meta.id === b.meta.id); setMode('live'); if (ia) void loadTo(ia, 0); if (ib) void loadTo(ib, 1); setStatus('Studio pair loaded on the decks.'); }} />}
+        {mode === 'live' && <>
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
         <div className="g-decks" data-dv={dv}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} />
@@ -508,10 +519,12 @@ export function App() {
             <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
                 {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb" title={it.meta.grid ? `Beatgrid confidence ${(it.meta.grid.overall_confidence * 100).toFixed(0)}%${it.meta.grid.low_confidence_reasons.length ? '. ' + it.meta.grid.low_confidence_reasons.join(', ') : ''}. Other tempo candidates: ${it.meta.grid.tempo.candidates_bpm.join(', ')}` : 'Beatgrid analysis pending'}>{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM{it.meta.grid ? ' · ' + (it.meta.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
                     <select className="g-addcrate" aria-label={'Add ' + it.meta.name + ' to crate'} value="" onClick={(e) => e.stopPropagation()} onChange={(e) => addToCrate(it, e.target.value)}><option value="">+ Crate</option>{playlists.filter((c) => c !== 'Library' && !inCrate(it, c)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                    <button type="button" className="g-btn tiny" title="Send to the Studio transition editor (first pick = track A, second = track B)" onClick={(e) => { e.stopPropagation(); sendToStudio(it); }}>STUDIO</button>
                     <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
         </div></div>
         </section>
         </div>
+        </>}
         <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>
         <p className="g-foot">Prototype limits: key lock (decks and the 8 loop slots) uses the Signalsmith Stretch engine and can sound soft on cymbals at big tempo changes, BPM assumes a steady tempo unless the grid is variable, no stems yet. Mix recording saves a WAV of the master output on this device. The library is saved in this browser only.</p>
     </div>;
