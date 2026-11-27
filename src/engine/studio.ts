@@ -5,6 +5,9 @@
 
 import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
+import { buildFxBus, defaultFx, type FxSlot } from './fx';
+export type { FxSlot, FxType } from './fx';
+export { FX_DEFS, MAX_FX_SLOTS, defaultFx } from './fx';
 
 export interface CurvePoint { beat: number; v: number }
 export interface TransitionCurves {
@@ -29,6 +32,8 @@ export interface TransitionSpec {
     /** beat index on B's grid that lands on (start + slide) */
     bInBeat: number;
     curves: TransitionCurves;
+    /** mix-bus FX slots (max 3 active), rendered by the same engine path for preview and export */
+    fx: FxSlot[];
     locked: boolean;
 }
 
@@ -73,9 +78,31 @@ export function defaultSpec(a: TrackMeta, b: TrackMeta): TransitionSpec {
         aTrackId: a.id, bTrackId: b.id,
         masterBpm: a.bpm || 120,
         startBeatA, lengthBeats: 16, slideBeats: 0, bInBeat: 0,
-        curves: defaultCurves(16), locked: false,
+        curves: defaultCurves(16), fx: defaultFx(), locked: false,
     };
 }
+
+
+// ---------- macro layer: panel knobs/faders scale each curve's depth around its midpoint ----------
+// 0 = as drawn (12 o'clock), +100 = double the deviation, -100 = nearly flat. Real: applied to the
+// curves before every render (play + export) and shown live on the timeline.
+export type Macros = Record<keyof TransitionCurves, number>;
+export const macroF = (k: number) => Math.max(0.05, 1 + k / 100);
+export const scaleLane = (pts: CurvePoint[], k: number): CurvePoint[] => {
+    if (!k) return pts;
+    const f = macroF(k);
+    return pts.map((p) => ({ beat: p.beat, v: Math.round(Math.max(0, Math.min(1, 0.5 + (p.v - 0.5) * f)) * 1000) / 1000 }));
+};
+export const applyMacros = (spec: TransitionSpec, m: Macros): TransitionSpec => ({
+    ...spec,
+    curves: {
+        xfade: scaleLane(spec.curves.xfade, m.xfade),
+        filter: scaleLane(spec.curves.filter, m.filter),
+        eqLow: scaleLane(spec.curves.eqLow, m.eqLow),
+        eqMid: scaleLane(spec.curves.eqMid, m.eqMid),
+        eqHigh: scaleLane(spec.curves.eqHigh, m.eqHigh),
+    },
+});
 
 export interface StudioTimeline {
     rateA: number; rateB: number; beatLenMaster: number;
@@ -181,12 +208,13 @@ export interface StudioHandle {
  */
 export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0 = 0.05): Promise<StudioHandle> {
     const tl = timeline(spec, A.meta, B.meta);
-    const a = await buildTrack(ctx, A, tl.rateA, t0, 0, t0 + tl.wallAStop, dest, stretchFn);
-    const b = await buildTrack(ctx, B, tl.rateB, t0 + tl.wallB0, tl.tBin, t0 + tl.duration + 0.1, dest, stretchFn);
+    const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
+    const a = await buildTrack(ctx, A, tl.rateA, t0, 0, t0 + tl.wallAStop, fxBus.input, stretchFn);
+    const b = await buildTrack(ctx, B, tl.rateB, t0 + tl.wallB0, tl.tBin, t0 + tl.duration + 0.1, fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0);
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
-        stop: () => { a.stop(); b.stop(); },
+        stop: () => { a.stop(); b.stop(); fxBus.stop(); },
         elapsed: (now: number) => Math.max(0, Math.min(tl.duration, now - t0)),
     };
 }
@@ -221,7 +249,7 @@ export async function renderMixWav(sampleRate: number, A: StudioTrack, B: Studio
 }
 
 // ---- transition presets (the shape, not the tracks): saved on this device ----
-export interface TransitionPreset { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves }
+export interface TransitionPreset { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; fx?: FxSlot[] }
 const PRESET_KEY = 'gate31.studio.presets.v1';
 export function loadPresets(): TransitionPreset[] {
     try { const v = JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); return Array.isArray(v) ? v.filter((p) => p && typeof p.name === 'string' && p.curves) : []; } catch { return []; }
@@ -237,5 +265,5 @@ export function deletePreset(name: string): TransitionPreset[] {
     return all;
 }
 export function applyPreset(spec: TransitionSpec, p: TransitionPreset): TransitionSpec {
-    return { ...spec, lengthBeats: p.lengthBeats, slideBeats: p.slideBeats, curves: JSON.parse(JSON.stringify(p.curves)) as TransitionCurves };
+    return { ...spec, lengthBeats: p.lengthBeats, slideBeats: p.slideBeats, curves: JSON.parse(JSON.stringify(p.curves)) as TransitionCurves, fx: p.fx ? JSON.parse(JSON.stringify(p.fx)) as FxSlot[] : spec.fx };
 }

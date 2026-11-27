@@ -5,6 +5,7 @@ import {
     TransitionSpec, TransitionCurves, StudioTrack, StudioHandle,
     defaultSpec, timeline, evalCurve, buildMix, renderMixWav, linearBeats, flatBeats,
     loadPresets, savePreset, deletePreset, applyPreset, TransitionPreset, newTransId, defaultCurves,
+    FX_DEFS, FxSlot, FxType, applyMacros, macroF, Macros,
 } from '../engine/studio';
 
 export interface StudioItem { meta: TrackMeta; file?: File; demo?: 'house' | 'techno' }
@@ -18,27 +19,43 @@ function resampleCurves(c: TransitionCurves, newLen: number): TransitionCurves {
     return { xfade: rs(c.xfade), eqLow: rs(c.eqLow), eqMid: rs(c.eqMid), eqHigh: rs(c.eqHigh), filter: rs(c.filter) };
 }
 
-// ---------- macro layer: panel knobs/faders scale each curve's depth around its midpoint ----------
-// 0 = as drawn (12 o'clock), +100 = double the deviation, -100 = nearly flat. Real: applied to the
-// curves before every render (play + export) and shown live on the timeline.
-type Macros = Record<keyof TransitionCurves, number>;
-const MACRO0: Macros = { xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 };
-const macroF = (k: number) => Math.max(0.05, 1 + k / 100);
-const scaleLane = (pts: { beat: number; v: number }[], k: number) => {
-    if (!k) return pts;
-    const f = macroF(k);
-    return pts.map((p) => ({ beat: p.beat, v: Math.round(Math.max(0, Math.min(1, 0.5 + (p.v - 0.5) * f)) * 1000) / 1000 }));
-};
-const applyMacros = (spec: TransitionSpec, m: Macros): TransitionSpec => ({
-    ...spec,
-    curves: {
-        xfade: scaleLane(spec.curves.xfade, m.xfade),
-        filter: scaleLane(spec.curves.filter, m.filter),
-        eqLow: scaleLane(spec.curves.eqLow, m.eqLow),
-        eqMid: scaleLane(spec.curves.eqMid, m.eqMid),
-        eqHigh: scaleLane(spec.curves.eqHigh, m.eqHigh),
-    },
-});
+// small unipolar knob (0..100) for FX modules; mid (50) sits at 12 o'clock, matching the approved mockup
+function KnobSm({ label, value, onChange, disabled }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean }) {
+    const drag = useRef<{ y0: number; v0: number } | null>(null);
+    const angle = -135 + (value / 100) * 270;
+    return <div className="g-knobunit">
+        <div
+            className={'g-knobsm' + (disabled ? ' off' : '')}
+            role="slider" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-orientation="vertical"
+            tabIndex={disabled ? -1 : 0}
+            onKeyDown={(e) => {
+                if (disabled) return;
+                if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { onChange(Math.min(100, value + 5)); e.preventDefault(); }
+                if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { onChange(Math.max(0, value - 5)); e.preventDefault(); }
+            }}
+            onPointerDown={(e) => {
+                if (disabled) return;
+                e.preventDefault(); (e.target as Element).setPointerCapture(e.pointerId);
+                drag.current = { y0: e.clientY, v0: value };
+            }}
+            onPointerMove={(e) => {
+                const d = drag.current; if (!d) return;
+                onChange(Math.max(0, Math.min(100, Math.round(d.v0 + (d.y0 - e.clientY) / 1.6))));
+            }}
+            onPointerUp={() => { drag.current = null; }}
+            onPointerCancel={() => { drag.current = null; }}
+            onDoubleClick={() => !disabled && onChange(50)}
+        >
+            <svg width={46} height={46} viewBox="0 0 46 46" aria-hidden>
+                <circle cx={23} cy={23} r={14} fill="var(--bg2)" stroke="var(--sh)" strokeWidth={0.8} />
+                <g transform={`rotate(${angle} 23 23)`}>
+                    <line x1={23} y1={23} x2={23} y2={12} stroke="var(--accent)" strokeWidth={2.6} strokeLinecap="round" />
+                </g>
+            </svg>
+        </div>
+        <span className="g-klabel3">{label}</span>
+    </div>;
+}
 
 // ---------- tactile controls ----------
 function Knob({ label, value, onChange, onNudge, disabled }: { label: string; value: number; onChange: (v: number) => void; onNudge: (d: number) => void; disabled?: boolean }) {
@@ -138,7 +155,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     useEffect(() => { if (selA) setAId(selA); }, [selA]);
     useEffect(() => { if (selB) setBId(selB); }, [selB]);
     const [spec, setSpec] = useState<TransitionSpec | null>(null);
-    const [macros, setMacros] = useState<Macros>(MACRO0);
+    const [macros, setMacros] = useState<Macros>({ xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 });
     const [presets, setPresets] = useState<TransitionPreset[]>([]);
     const [presetName, setPresetName] = useState('');
     const [busy, setBusy] = useState('');
@@ -337,6 +354,24 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <span>Tempo: <b>{spec.masterBpm.toFixed(1)}</b> BPM (B at {((tl.rateB) * 100).toFixed(1)}%{Math.abs(tl.rateB - 1) > 0.002 ? (engine.hqActive() ? ', key kept by HQ stretch' : ', pitch follows tempo') : ''})</span>
                     <span>Mix: <b>{fmt(tl.duration)}</b></span>
                 </div>
+                <div className="g-row" style={{ marginTop: 6 }}>
+                    <label className="g-theme"><span className="g-klabel">LOCK</span><button type="button" role="switch" aria-checked={spec.locked} aria-label="Lock this transition" className={'g-switch' + (spec.locked ? ' on' : '')} onClick={() => setSpec({ ...spec, locked: !spec.locked })}><i /></button></label>
+                    <select className="g-in" aria-label="Transition preset" value={presetName} onChange={(e) => {
+                        const p = presets.find((x) => x.name === e.target.value); setPresetName(e.target.value);
+                        if (p && !spec.locked) setSpec(applyPreset(spec, p));
+                    }}>
+                        <option value="">Preset…</option>
+                        {presets.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.lengthBeats}b)</option>)}
+                    </select>
+                    <button type="button" className="g-btn tiny" onClick={() => {
+                        const name = prompt('Preset name:', spec.name); if (!name) return;
+                        setPresets(savePreset({ name, lengthBeats: spec.lengthBeats, slideBeats: spec.slideBeats, curves: JSON.parse(JSON.stringify(spec.curves)), fx: JSON.parse(JSON.stringify(spec.fx)) }));
+                        setPresetName(name); setStatus(`Transition preset "${name}" saved on this device.`);
+                    }}>SAVE PRESET</button>
+                    {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}
+                    <span className="g-sp" />
+                    <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
+                </div>
                 <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
                         onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline">
@@ -411,24 +446,24 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         </div>
                     </div>
                     <div className="g-cpanel">
-                        <span className="g-cptitle">PERFORM</span>
-                        <label className="g-theme"><span className="g-klabel">LOCK</span><button type="button" role="switch" aria-checked={spec.locked} aria-label="Lock this transition" className={'g-switch' + (spec.locked ? ' on' : '')} onClick={() => setSpec({ ...spec, locked: !spec.locked })}><i /></button></label>
-                        <select className="g-in" aria-label="Transition preset" value={presetName} onChange={(e) => {
-                            const p = presets.find((x) => x.name === e.target.value); setPresetName(e.target.value);
-                            if (p && !spec.locked) setSpec(applyPreset(spec, p));
-                        }}>
-                            <option value="">Preset…</option>
-                            {presets.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.lengthBeats}b)</option>)}
-                        </select>
-                        <div className="g-btnrow">
-                            <button type="button" className="g-btn tiny" onClick={() => {
-                                const name = prompt('Preset name:', spec.name); if (!name) return;
-                                setPresets(savePreset({ name, lengthBeats: spec.lengthBeats, slideBeats: spec.slideBeats, curves: JSON.parse(JSON.stringify(spec.curves)) }));
-                                setPresetName(name); setStatus(`Transition preset "${name}" saved on this device.`);
-                            }}>SAVE PRESET</button>
-                            {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}
+                        <span className="g-cptitle">FX SLOTS</span>
+                        <div className="g-fxslots">
+                            {(spec.fx || []).slice(0, 3).map((slot, si) => {
+                                const def = FX_DEFS[slot.type] || FX_DEFS.filter;
+                                const setSlot = (patch: Partial<FxSlot>) => setSpec({ ...spec, fx: spec.fx.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
+                                return <div key={si} className={'g-fxrow' + (slot.on ? ' on' : '')}>
+                                    <button type="button" role="switch" aria-checked={slot.on} aria-label={`FX slot ${si + 1} ${def.label} on/off`} className={'g-switch sm' + (slot.on ? ' on' : '')} disabled={spec.locked} onClick={() => setSlot({ on: !slot.on })}><i /></button>
+                                    <select className="g-in sm" aria-label={`FX slot ${si + 1} type`} value={slot.type} disabled={spec.locked} onChange={(e) => setSlot({ type: e.target.value as FxType })}>
+                                        {(Object.keys(FX_DEFS) as FxType[]).map((t) => <option key={t} value={t}>{FX_DEFS[t].label}</option>)}
+                                    </select>
+                                    <div className="g-fxknobs">
+                                        <KnobSm label={def.k1} value={slot.k1} onChange={(v) => setSlot({ k1: v })} disabled={spec.locked || !slot.on} />
+                                        <KnobSm label={def.k2} value={slot.k2} onChange={(v) => setSlot({ k2: v })} disabled={spec.locked || !slot.on} />
+                                    </div>
+                                </div>;
+                            })}
                         </div>
-                        <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
+                        <span className="g-cphint">Real effects on the transition window; up to 3 active, beat-synced</span>
                     </div>
                 </div>
                 <div className="g-row" style={{ marginTop: 8 }}>
@@ -444,5 +479,5 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 // ---- measurement hooks (used by the offline verification harness; not part of the UI) ----
 export function exposeStudioDebug(engine: Engine) {
     if (typeof window === 'undefined') return;
-    (window as unknown as { __g31studio: unknown }).__g31studio = { buildMix, renderMixWav, timeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve };
+    (window as unknown as { __g31studio: unknown }).__g31studio = { buildMix, renderMixWav, timeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros };
 }
