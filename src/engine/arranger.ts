@@ -272,6 +272,7 @@ export async function buildSet(
 export async function renderSetWav(
     sampleRate: number, tracks: StudioTrack[], joins: TransitionSpec[],
     stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null,
+    onProgress?: (frac: number) => void,
 ): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer }> {
     const plan = planSet(joins, tracks.map((t) => t.meta));
     const padStart = 0.05, padEnd = 0.75; // tail covers delay/reverb rings
@@ -281,7 +282,16 @@ export async function renderSetWav(
     const ctx = new OC(2, Math.ceil(seconds * sampleRate), sampleRate);
     const dest = ctx.createGain(); dest.connect(ctx.destination);
     await buildSet(ctx, tracks, joins, dest, stretchFn, padStart);
+    // progress: park the render at checkpoints, report, resume. Suspend/resume does not alter the output.
+    if (onProgress && ctx.suspend) {
+        const step = 2; // seconds of rendered audio per checkpoint
+        for (let t = step; t < seconds; t += step) {
+            const at = t;
+            void ctx.suspend(at).then(() => { onProgress(Math.min(1, at / seconds)); void ctx.resume(); });
+        }
+    }
     const buffer = await ctx.startRendering();
+    onProgress?.(1);
     const chs = [buffer.getChannelData(0), buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)];
     return { blob: encodeWav(chs, sampleRate), seconds: buffer.duration, buffer };
 }
