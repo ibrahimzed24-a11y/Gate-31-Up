@@ -16,24 +16,30 @@ class Rec extends AudioWorkletProcessor {
 }
 registerProcessor('gate-recorder', Rec);`;
 
-/** Encode interleaved channel data as a 16-bit PCM WAV blob (pure; unit-tested). */
-export function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
+/** Encode interleaved channel data as a PCM WAV blob (16-bit default, 24-bit for exports; pure; unit-tested). */
+export function encodeWav(channels: Float32Array[], sampleRate: number, bitDepth: 16 | 24 = 16): Blob {
     const chs = Math.max(1, Math.min(2, channels.length));
     const frames = channels[0] ? channels[0].length : 0;
-    const bytesPerSample = 2, blockAlign = chs * bytesPerSample;
+    const bytesPerSample = bitDepth / 8, blockAlign = chs * bytesPerSample;
     const dataSize = frames * blockAlign;
     const buf = new ArrayBuffer(44 + dataSize);
     const v = new DataView(buf);
     const ws = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
     ws(0, 'RIFF'); v.setUint32(4, 36 + dataSize, true); ws(8, 'WAVE');
     ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, chs, true);
-    v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * blockAlign, true); v.setUint16(32, blockAlign, true); v.setUint16(34, 16, true);
+    v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * blockAlign, true); v.setUint16(32, blockAlign, true); v.setUint16(34, bitDepth, true);
     ws(36, 'data'); v.setUint32(40, dataSize, true);
     let o = 44;
     const l = channels[0], r = channels[chs - 1];
     for (let i = 0; i < frames; i++) {
-        const x = Math.max(-1, Math.min(1, l[i])); v.setInt16(o, Math.round(x * 32767), true); o += 2;
-        if (chs === 2) { const y = Math.max(-1, Math.min(1, r[i])); v.setInt16(o, Math.round(y * 32767), true); o += 2; }
+        if (bitDepth === 24) {
+            const x = Math.round(Math.max(-1, Math.min(1, l[i])) * 8388607);
+            v.setUint8(o, x & 0xff); v.setUint8(o + 1, (x >> 8) & 0xff); v.setUint8(o + 2, (x >> 16) & 0xff); o += 3;
+            if (chs === 2) { const y = Math.round(Math.max(-1, Math.min(1, r[i])) * 8388607); v.setUint8(o, y & 0xff); v.setUint8(o + 1, (y >> 8) & 0xff); v.setUint8(o + 2, (y >> 16) & 0xff); o += 3; }
+        } else {
+            const x = Math.max(-1, Math.min(1, l[i])); v.setInt16(o, Math.round(x * 32767), true); o += 2;
+            if (chs === 2) { const y = Math.max(-1, Math.min(1, r[i])); v.setInt16(o, Math.round(y * 32767), true); o += 2; }
+        }
     }
     return new Blob([buf], { type: 'audio/wav' });
 }

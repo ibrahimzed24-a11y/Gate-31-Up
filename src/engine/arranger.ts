@@ -293,7 +293,7 @@ export async function renderSetWav(
     const buffer = await ctx.startRendering();
     onProgress?.(1);
     const chs = [buffer.getChannelData(0), buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)];
-    return { blob: encodeWav(chs, sampleRate), seconds: buffer.duration, buffer };
+    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer };
 }
 
 // ---- set persistence (this device) -------------------------------------------

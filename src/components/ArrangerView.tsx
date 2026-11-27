@@ -139,11 +139,11 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
                 const it = items.find((i) => i.meta.id === id)!;
                 tracks.push({ buf: await bufFor(it), meta: it.meta });
             }
-            const r = await renderSetWav(44100, tracks, joins, engine.stretchFn, (f) => setExportPct(f));
+            const r = await renderSetWav(48000, tracks, joins, engine.stretchFn, (f) => setExportPct(f));
             const u = URL.createObjectURL(r.blob); const l = document.createElement('a');
             l.href = u; l.download = 'gate31-set-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click();
             setTimeout(() => URL.revokeObjectURL(u), 5000);
-            setStatus(`Set exported (${fmt(r.seconds)}, ${tracks.length} tracks, WAV 16-bit, rendered offline with the same engine as the Studio).`);
+            setStatus(`Set exported (${fmt(r.seconds)}, ${tracks.length} tracks, WAV 24-bit 48 kHz, rendered offline with the same engine as the Studio).`);
         } catch { setStatus('Set export failed in this browser.'); }
         setExportPct(null);
     };

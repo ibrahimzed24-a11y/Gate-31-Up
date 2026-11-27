@@ -244,11 +244,11 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         engine.init(); setBusy('Rendering the mix offline…');
         try {
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
-            const r = await renderMixWav(44100, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.stretchFn);
+            const r = await renderMixWav(48000, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.stretchFn);
             const u = URL.createObjectURL(r.blob); const l = document.createElement('a');
             l.href = u; l.download = 'gate31-studio-' + effSpec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click();
             setTimeout(() => URL.revokeObjectURL(u), 5000);
-            setStatus(`Mix exported (${fmt(r.seconds)}, WAV 16-bit, rendered offline with the same engine as the preview).`);
+            setStatus(`Mix exported (${fmt(r.seconds)}, WAV 24-bit 48 kHz, rendered offline with the same engine as the preview).`);
         } catch { setStatus('Export failed in this browser.'); }
         setBusy('');
     };

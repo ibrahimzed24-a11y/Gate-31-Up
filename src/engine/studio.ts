@@ -245,7 +245,7 @@ export async function renderMixWav(sampleRate: number, A: StudioTrack, B: Studio
     await buildMix(ctx, A, B, spec, dest, stretchFn, padStart);
     const buffer = await ctx.startRendering();
     const chs = [buffer.getChannelData(0), buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)];
-    return { blob: encodeWav(chs, sampleRate), seconds: buffer.duration, buffer };
+    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer };
 }
 
 // ---- transition presets (the shape, not the tracks): saved on this device ----
