@@ -33,3 +33,19 @@ export function autoCuePoints(m: TrackMeta): AutoCues | null {
     }
     return null;
 }
+
+/** Phrase cues: the first downbeat, then every 8 bars after it (+8, +16, +24 ...), up to the last full 8-bar phrase start. Real downbeats of the measured grid when it is confident;
+ *  the constant grid when only the BPM is trusted; null (nothing placed) when neither is. bar = the 1-based bar number the cue lands on (1, 9, 17 ...). */
+export interface PhraseCue { bar: number; t: number }
+export function phrasePoints(m: TrackMeta): PhraseCue[] | null {
+    const g = m.grid; let starts: number[] = [];
+    if (g && g.overall_confidence >= 0.6 && g.beat_events.length >= 32) for (const b of g.beat_events) if (b.beat_in_bar === 1) starts.push(b.time_seconds);
+    const bl = m.bpm > 0 ? 60 / m.bpm : 0;
+    if (starts.length < 8) {
+        if (!(bl > 0 && m.bpmConf >= 0.5)) return null;
+        starts = []; for (let t = m.firstBeat; t < m.duration; t += 4 * bl) starts.push(t);
+    }
+    const phraseLen = 32 * bl, out: PhraseCue[] = [];
+    for (let k = 0; 8 * k < starts.length; k++) { const t = starts[8 * k]; if (k > 0 && t + phraseLen > m.duration + 1e-6) break; out.push({ bar: 8 * k + 1, t }); }
+    return out.length ? out : null;
+}

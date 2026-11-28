@@ -23,7 +23,16 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, tick }: { 
     // MIDI (learnable in Settings > Controller): live.arm arms with the settings shown here, or cancels when armed/running; live.cancel always cancels. Buttons act on press (value > 0).
     const go = useRef<() => void>(() => undefined); go.current = () => { if (runner.state.phase !== 'idle') { runner.cancel(); return; } arm(); };
     useEffect(() => { actions.set('live.arm', (v) => { if (v > 0) go.current(); }); actions.set('live.cancel', (v) => { if (v > 0) runner.cancel(); }); return () => { actions.delete('live.arm'); actions.delete('live.cancel'); }; }, [runner]);
-    const choice = (): StartChoice => { const [k, v] = start.split(':'); return k === 'cue' ? { kind: 'cue', slot: parseInt(v, 10) } : { kind: 'bars', bars: parseInt(v, 10) }; };
+    const outDeck = engine.ready ? engine.decks[from] : null;
+    const phr = outDeck ? outDeck.phraseCues() : [], posNow = outDeck && outDeck.meta ? outDeck.pos() : 0, bl8 = outDeck?.meta?.bpm ? (60 / outDeck.meta.bpm) * 8 : 4;
+    const upcoming = phr.filter((c) => c.t > posNow + bl8 * 0.5), tm = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const choice = (): StartChoice => {
+        const [k, v] = start.split(':');
+        if (k === 'cue') return { kind: 'cue', slot: parseInt(v, 10) };
+        if (k === 'phrase') { const bar = parseInt(v, 10); const c = phr.find((q) => q.bar === bar); return c ? { kind: 'time', src: c.t } : { kind: 'bars', bars: 0 }; }
+        if (k === 'nextphrase') { const c = upcoming[0]; return c ? { kind: 'time', src: c.t } : { kind: 'bars', bars: 0 }; }
+        return { kind: 'bars', bars: parseInt(v, 10) };
+    };
     const arm = () => {
         if (autoDjOn) { setStatus('Turn Auto-DJ off first: it is already mixing the decks.'); return; }
         engine.init(); const err = runner.arm(cur, choice(), from); if (err) setStatus(err); force((n) => n + 1);
@@ -37,7 +46,9 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, tick }: { 
             <select aria-label="Where the transition starts" value={start} disabled={phase !== 'idle'} onChange={(e) => setStart(e.target.value)}>
                 <option value="bars:0">on the next beat</option>
                 {[1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={'bars:' + n}>in {n} bar{n > 1 ? 's' : ''}</option>)}
-                {[0, 1, 2, 3].map((i) => <option key={i} value={'cue:' + i}>at hot cue {i + 1}</option>)}
+                {upcoming.length > 0 && <option value="nextphrase:0">at the next phrase</option>}
+                {outDeck && [0, 1, 2, 3].some((i) => outDeck.cues[i] !== null) && <optgroup label="Hot cues">{[0, 1, 2, 3].filter((i) => outDeck.cues[i] !== null).map((i) => <option key={i} value={'cue:' + i}>at hot cue {i + 1} ({tm(outDeck.cues[i] as number)})</option>)}</optgroup>}
+                {upcoming.length > 0 && <optgroup label="Phrase cues">{upcoming.map((c) => <option key={c.bar} value={'phrase:' + c.bar}>at bar {c.bar} ({tm(c.t)})</option>)}</optgroup>}
             </select>
             <select aria-label="Direction" value={dir} disabled={phase !== 'idle'} onChange={(e) => setDir(e.target.value as 'auto' | '0' | '1')}>
                 <option value="auto">auto (from the playing deck)</option><option value="0">A to B</option><option value="1">B to A</option>

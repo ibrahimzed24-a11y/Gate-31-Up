@@ -1,4 +1,5 @@
 import { keyDeltaSemis } from './setkey';
+import { phrasePoints } from './autocue';
 import { computeBands } from './bands';
 import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
@@ -13,6 +14,7 @@ export interface TrackMeta {
     bpmConf: number; hi: Float32Array; // 100 peaks per second
     auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset
     bands?: import('./bands').Bands; // 3-band (low/mid/high) waveform columns, 100 per second, computed at import (not persisted: recomputed when missing)
+    phraseOff?: number[]; // phrase cues the DJ hid, by bar number (the cues themselves are recomputed from the beat grid)
     hotcues?: Record<string, number | null>; // hot cues the DJ set (seconds) or cleared (null), by slot 0-3. Saved with the track; slots not listed here get auto cues
     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
 }
@@ -323,6 +325,11 @@ export class Deck {
     }
     /** hot cues saved on the track (only slots the DJ touched; auto cues are recomputed) */
     private restoreCues() { const h = this.meta?.hotcues; if (!h) return; for (let i = 0; i < 4; i++) { const v = h[String(i)]; if (v === undefined) continue; this.manualCues[i] = true; this.cues[i] = typeof v === 'number' && isFinite(v) && this.buffer && v >= 0 && v <= this.buffer.duration ? v : null; } }
+    /** automatic phrase cues (first downbeat, then every 8 bars) minus the ones the DJ hid; empty when the grid is not trusted */
+    phraseCues(): { bar: number; t: number }[] { const m = this.meta; if (!m) return []; const all = phrasePoints(m) || [], off = m.phraseOff || []; return all.filter((c) => !off.includes(c.bar)); }
+    phraseHiddenCount(): number { return (this.meta?.phraseOff || []).length; }
+    phraseHide(bar: number) { const m = this.meta; if (!m) return; m.phraseOff = [...new Set([...(m.phraseOff || []), bar])]; this.e.onMeta?.(m); }
+    phraseRestore() { const m = this.meta; if (!m || !m.phraseOff?.length) return; m.phraseOff = []; this.e.onMeta?.(m); }
     private saveCue(i: number) { const m = this.meta; if (!m) return; m.hotcues = { ...(m.hotcues || {}), [String(i)]: this.cues[i] }; this.e.onMeta?.(m); }
     private stopSrc() { if (this.braking) { this.braking = null; if (this.brakeT) { clearTimeout(this.brakeT); this.brakeT = null; } } if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
     // ---- Phase 2: grid corrections (saved with the track; the analyzer's own values are kept for Reset)

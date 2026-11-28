@@ -674,3 +674,9 @@ body { background: var(--bg); }
 .g-studiobody.fit { height: auto; min-height: 220px; }
 .g-studiobody.fit > .g-lib, .g-studiobody.fit > .g-tl { max-height: clamp(300px, 40vh, 430px); }
 .g-studiobody.fit > .g-lib { min-height: 220px; }
+.g-keyhelp { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); cursor: help; font-weight: 700; }
+
+.g-hots { flex-wrap: wrap; }
+.g-phr { flex: 1 1 100%; display: flex; gap: 4px; overflow-x: auto; padding: 2px 0; scrollbar-width: thin; }
+.g-phr .g-btn { flex: 0 0 auto; min-width: 30px; }
+.g-phr .g-btn.del { border-color: #ff5470; }

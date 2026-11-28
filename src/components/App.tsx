@@ -84,6 +84,7 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
                 const OWd = o.width, OHd = o.height; oc.fillStyle = ink; oc.globalAlpha = 0.28; for (const b of ev) if (b.beat_in_bar === 1 && b.bar_index % 4 === 0) oc.fillRect((b.time_seconds / m.duration) * OWd, 0, 1, OHd * 0.22); oc.globalAlpha = 1;
             } else if (bl) { const k0 = Math.ceil((p - span / 2 - m.firstBeat) / bl), k1 = Math.floor((p + span / 2 - m.firstBeat) / bl); for (let k = k0; k <= k1; k++) { const t = m.firstBeat + k * bl, x = ((t - p) / span + 0.5) * W; zc.globalAlpha = k % 4 === 0 ? 0.8 : 0.45; zc.fillStyle = k % 4 === 0 ? accent : ink; zc.fillRect(x, 0, k % 4 === 0 ? 2 : 1, H); } zc.globalAlpha = 1; }
             if (d.loop.on) { const x1 = ((d.loop.start - p) / span + 0.5) * W, x2 = ((d.loop.end - p) / span + 0.5) * W; zc.fillStyle = 'rgba(255,176,32,.22)'; zc.fillRect(x1, 0, x2 - x1, H); }
+            for (const c of d.phraseCues()) { const x = ((c.t - p) / span + 0.5) * W; if (x < -2 || x > W + 2) continue; zc.fillStyle = 'rgba(255,255,255,.55)'; zc.fillRect(x, 0, 1, H * 0.35); }
             d.cues.forEach((c, i) => { if (c === null) return; const x = ((c - p) / span + 0.5) * W; zc.fillStyle = ['#ff5470', '#ffb020', '#34d399', accent][i]; zc.fillRect(x, 0, 3, H); });
             zc.fillStyle = accent; zc.fillRect(W / 2 - 1, 0, 2, H);
             const OW = o.width, OH = o.height, per = hi.length / OW; oc.fillStyle = wave; oc.globalAlpha = .7;
@@ -202,6 +203,9 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
                 <select aria-label="Beat jump size" value={jumpSize} onChange={(e) => setJumpSize(parseFloat(e.target.value))}>{[0.25, 0.5, 1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={n}>{n < 1 ? (n === 0.5 ? '1/2' : '1/4') : n} beat{n > 1 ? 's' : ''}</option>)}</select>
                 <button type="button" disabled={!m} className="g-btn ghost" onClick={() => doJump(1)} aria-label={`Jump forward ${jumpSize} beats`} title="Jump forward, keeps the beat phase">▶</button></span></div>
         <div className="g-row g-hots">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} title={dk && dk.autoCues[i] && dk.cues[i] !== null ? 'Auto cue point (set or clear it yourself and it becomes yours)' : undefined} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '') + (dk && dk.autoCues[i] && dk.cues[i] !== null ? ' auto' : '')} onClick={() => { d()?.hotCue(i, clr); if (clr) setClr(false); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
+            {dk && m && (() => { const ph = dk.phraseCues(), hid = dk.phraseHiddenCount(); if (!ph.length && !hid) return null; return <div className="g-phr" role="group" aria-label="Phrase cues" title="Phrase cues: the first beat, then every 8 bars. Tap to jump. Use the x button next to the pads (delete mode) to hide one.">
+                {ph.map((c) => <button type="button" key={c.bar} className={'g-btn tiny phr' + (clr ? ' del' : '')} title={`Bar ${c.bar}, ${Math.floor(c.t / 60)}:${String(Math.floor(c.t % 60)).padStart(2, '0')}`} onClick={() => { if (clr) dk.phraseHide(c.bar); else dk.seek(c.t); f(); }}>{clr ? '×' : ''}{c.bar}</button>)}
+                {hid > 0 && <button type="button" className="g-btn tiny ghost" onClick={() => { dk.phraseRestore(); f(); }}>show {hid} hidden</button>}</div>; })()}
             <button type="button" className={'g-btn ghost' + (clr ? ' on' : '')} onClick={() => setClr(!clr)}>clear</button>
             <button type="button" disabled={!m} className={'g-btn ghost' + (gridOpen ? ' on' : '')} aria-expanded={gridOpen} onClick={() => setGridOpen(!gridOpen)} title={m?.grid ? `Beatgrid confidence ${(m.grid.overall_confidence * 100).toFixed(0)}%` : 'Beatgrid'}>grid{m?.grid ? ' ' + (m.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</button></div>
         {gridOpen && m && <div className="g-row g-gridrow" aria-label="Beatgrid editor">{([['half', '÷2', 'Halve the BPM (fix a doubled tempo)'], ['double', '×2', 'Double the BPM (fix a halved tempo)'], ['tap', 'Tap', 'Tap 4 or more times on the beat'], ['first', 'Beat 1 here', 'Set the first beat at the playhead'], ['shift-', '−5ms', 'Move the grid earlier'], ['shift+', '+5ms', 'Move the grid later'], ['reset', 'Reset', 'Back to the analyzer values']] as const).map(([op, t, tip]) => <button type="button" key={op} className="g-btn tiny" title={tip} onClick={() => { const r = d()?.editGrid(op); if (r) setStatus('Deck ' + 'AB'[idx] + ': ' + r); if (op !== 'tap' || (r && !r.startsWith('Tap'))) { saveMeta(m); } f(); }}>{t}</button>)}<button type="button" className="g-btn tiny" title="Match tempo only (never jumps)" disabled={!!engine.lockBpm} onClick={() => { const x = d(); if (!x) return; const r = x.syncTempo(other()); setStatus(r || `Deck ${'AB'[idx]} tempo matched (${x.bpmNow.toFixed(1)} BPM), position untouched`); setTempo((x.rate - 1) * 100); f(); }}>Sync tempo</button><button type="button" className="g-btn tiny" title="Align beats only (never changes tempo)" onClick={() => { const x = d(); if (!x) return; const e0 = x.phaseError(other()); const r = x.syncPhase(other()); setStatus(r || `Deck ${'AB'[idx]} beat aligned (was ${(e0 * 1000).toFixed(0)} ms off), tempo untouched`); f(); }}>Sync phase</button>{m.grid && m.grid.low_confidence_reasons.length > 0 && <small className="g-warn">{m.grid.low_confidence_reasons.join(', ')}</small>}</div>}
@@ -278,7 +282,7 @@ export function App() {
         engine.decks.forEach((dk, di) => { if (dk.meta && dk.meta.id === it.meta.id) applyAutoCues(di); });
         setItems((cur) => [...cur]); void persistNew([it]); bump();
     };
-    const saveMeta = (m: TrackMeta) => { const it = items.find((x) => x.meta.id === m.id); if (it) { if (it.meta !== m && m.hotcues) it.meta.hotcues = m.hotcues; void persistNew([it]); } setItems((cur) => [...cur]); };
+    const saveMeta = (m: TrackMeta) => { const it = items.find((x) => x.meta.id === m.id); if (it) { if (it.meta !== m && m.hotcues) it.meta.hotcues = m.hotcues; if (it.meta !== m && m.phraseOff) it.meta.phraseOff = m.phraseOff; void persistNew([it]); } setItems((cur) => [...cur]); };
     useEffect(() => { engine.onMeta = saveMeta; return () => { engine.onMeta = null; }; });
     /** place auto cue points on a deck; manual slots are never touched. Re-runs when the grid analysis arrives so constant-grid placeholders get upgraded to real structure. */
     const applyAutoCues = (di: number, quiet = false) => {
@@ -369,7 +373,10 @@ export function App() {
         const b = P.beatLen(); if (!b || !pm.bpm) return;
         const transWall = transitionSeconds(autoDjBeats, b, P.rate);
         const remainWall = (P.buffer!.duration - P.pos()) / P.rate;
-        if (remainWall > transWall) return;
+        // start on a phrase boundary: the last phrase cue that still leaves room for the whole mix. Missed it (track started later), or no trusted grid: start when the mix just fits before the end.
+        const fit = P.phraseCues().filter((c) => (P.buffer!.duration - c.t) / P.rate >= transWall), tgt = fit.length ? fit[fit.length - 1].t : null, pnow = P.pos();
+        if (tgt !== null && pnow < tgt - 0.05 * P.rate) return;
+        if (tgt === null || pnow > tgt + 16 * b) { if (remainWall > transWall) return; }
         const tracks: AutoDjTrack[] = sortedRef.current.map((i, idx) => ({ idx, name: i.meta.name, bpm: i.meta.bpm, bpmConf: i.meta.bpmConf ?? 1, camelot: i.meta.camelot }));
         const curIdx = sortedRef.current.findIndex((i) => i.meta.name === pm.name);
         const next = pickNext(tracks, curIdx, P.bpmNow);
