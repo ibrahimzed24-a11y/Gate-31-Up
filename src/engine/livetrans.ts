@@ -77,6 +77,15 @@ export function applyEvents(p: ParamLike, ev: Ev[], t0: number, offset = 0, mapV
     for (let i = 1; i < ev.length; i++) p.linearRampToValueAtTime(mapV(ev[i].v) + offset, t0 + ev[i].t);
 }
 
+// ---------- state for the waveform drawing ----------
+export interface DeckMix { gain: number; eqDb: Record<'low' | 'mid' | 'high', number>; filterHz: number | null }
+export interface TransitionSnapshot { phase: 'armed' | 'running'; from: 0 | 1; secondsToStart: number; progress: number; decks: [DeckMix, DeckMix] }
+/** What the audio graph is doing to a deck right now, read from the real nodes (works for ANY mixing source: hand, controller, Auto-DJ, Live transition).
+ *  gain = crossfader x channel level x trim-free path; eqDb includes kill switches (-40). filterHz is null when the filter is out of the path. */
+export function deckMix(d: Deck): DeckMix {
+    return { gain: d.xfade.gain.value * d.vol.gain.value, eqDb: { low: d.low.gain.value, mid: d.mid.gain.value, high: d.high.gain.value }, filterHz: d.filt.type === 'allpass' ? null : d.filt.frequency.value };
+}
+
 // ---------- runner ----------
 export type RunState = { phase: 'idle' } | { phase: 'armed' | 'running'; from: 0 | 1; startAt: number; endAt: number; name: string };
 type Band = 'low' | 'mid' | 'high';
@@ -91,6 +100,18 @@ export class LiveTransitionRunner {
     /** called ~20x/s with the crossfader position the blend is at (0 = A, 1 = B), so the on-screen slider moves with it; also used once when arming moves the crossfader */
     onProgress: (xf: number) => void = () => undefined;
     constructor(private e: Engine) {}
+    private plan: { lanes: LaneSet; startAt: number; from: 0 | 1 } | null = null;
+    /** For the waveform drawing: what the running transition is doing to each deck RIGHT NOW (planned values at the current audio time).
+     *  null when nothing is armed. Index = deck (0 = A, 1 = B). Cheap: safe to call every animation frame. */
+    snapshot(): TransitionSnapshot | null {
+        const pl = this.plan; if (!pl || this.state.phase === 'idle') return null;
+        const t = this.e.ctx.currentTime - pl.startAt, l = pl.lanes, out = pl.from === 0 ? [0, 1] : [1, 0]; // out[0] = outgoing deck
+        const mk = (g: Ev[], eq: Record<Band, Ev[]>, f: Ev[], hz: boolean) => ({ gain: evalEvents(g, t), eqDb: { low: evalEvents(eq.low, t), mid: evalEvents(eq.mid, t), high: evalEvents(eq.high, t) }, filterHz: hz ? evalEvents(f, t) : null });
+        const useF = l.filtA.some((p) => Math.abs(p.v - l.filtA[0].v) > 1);
+        const d: [DeckMix, DeckMix] = [null as unknown as DeckMix, null as unknown as DeckMix];
+        d[out[0]] = mk(l.xfadeA, l.eqA, l.filtA, useF); d[out[1]] = mk(l.xfadeB, l.eqB, l.filtB, useF);
+        return { phase: this.state.phase, from: pl.from, secondsToStart: -t, progress: Math.min(1, Math.max(0, t / l.blendSec)), decks: d };
+    }
 
     /** validate everything first; returns an error string (nothing armed) or '' when armed */
     arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1): string {
@@ -112,6 +133,7 @@ export class LiveTransitionRunner {
         const aEndAt = now + (A.buffer.duration - A.pos()) / A.rate;
         if (endAt + 0.5 > aEndAt) return 'The transition would not finish before the outgoing track ends. Choose an earlier start or a shorter transition.';
         const lanes = buildLanes(shape, beatSec);
+        this.plan = { lanes, startAt, from };
         // incoming deck: where its first transition beat sits in B's source
         const bInSrc = B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
         if (bStartAt < now + 0.3) return 'The incoming deck needs at least 0.3 s to get ready. Choose a later start.';
@@ -152,7 +174,7 @@ export class LiveTransitionRunner {
         e.setCrossfader(from === 0 ? 1 : 0); // hand the visible crossfader to where the automation ended (gains already there)
         const t = e.ctx.currentTime;
         for (const d of [A, B]) for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); }
-        this.state = { phase: 'idle' }; this.clear(); this.onFinish(e.xf); this.onUpdate('Transition done. Deck ' + 'AB'[1 - from] + ' is playing.');
+        this.state = { phase: 'idle' }; this.plan = null; this.clear(); this.onFinish(e.xf); this.onUpdate('Transition done. Deck ' + 'AB'[1 - from] + ' is playing.');
     }
     private clear() { for (const t of this.timers) clearTimeout(t); this.timers = []; if (this.iv) clearInterval(this.iv); this.iv = null; }
     /** abort: cancels automation and puts the crossfader gains back to the fader position */
@@ -160,6 +182,6 @@ export class LiveTransitionRunner {
         if (this.state.phase === 'idle') return; const e = this.e, t = e.ctx.currentTime;
         this.clear();
         for (const d of e.decks) { d.xfade.gain.cancelScheduledValues(t); for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); } d.setFilter(0); }
-        e.setCrossfader(e.xf); this.state = { phase: 'idle' }; this.onFinish(e.xf); this.onUpdate('Transition cancelled.');
+        e.setCrossfader(e.xf); this.state = { phase: 'idle' }; this.plan = null; this.onFinish(e.xf); this.onUpdate('Transition cancelled.');
     }
 }

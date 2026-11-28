@@ -64,3 +64,12 @@ describe('start point', () => {
         expect(resolveStart({ kind: 'time', src: 10.75 }, x).error).toBeUndefined(); expect(resolveStart({ kind: 'time', src: 10.75 }, { ...x, rate: 2.5 }).error).toMatch(/passed/); // 0.75 s of source at 2.5x is only 0.3 s of real time
     });
 });
+
+describe('waveform state', () => {
+    it('lane values at mid-blend are what snapshot() reports (same evalEvents the AudioParams follow)', () => {
+        const sh = builtinShapes().find((x) => x.name.startsWith('Bass swap'))!, L = buildLanes(sh, BL);
+        const t = 8 * BL; // halfway
+        expect(evalEvents(L.xfadeA, t) ** 2 + evalEvents(L.xfadeB, t) ** 2).toBeCloseTo(1, 2);
+        expect(evalEvents(L.eqB.low, 7 * BL)).toBeCloseTo(-24, 0); expect(evalEvents(L.eqA.low, t + BL)).toBeCloseTo(-24, 0);
+    });
+});
