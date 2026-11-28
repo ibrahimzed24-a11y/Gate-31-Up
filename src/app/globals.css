@@ -609,3 +609,12 @@ body { background: var(--bg); }
   .g-lib .g-import { flex-wrap: wrap; } .g-lib .g-crates { padding-right: 8px; }
   .g-loops { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
+/* Live compact: one-line library rows so 4+ tracks show */
+@media (min-width: 1100px) {
+  .g-lib .g-track { display: flex !important; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 3px 8px !important; min-height: 0; }
+  .g-lib .g-track .g-tn { flex: 1 1 auto; min-width: 0; grid-column: auto; } .g-lib .g-track .g-tn b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; } .g-lib .g-track .g-tn span { font-size: 10px; }
+  .g-lib .g-track .g-tb, .g-lib .g-track .g-tk { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; font-size: 12px; } .g-lib .g-track small { font-size: 9px; }
+  .g-lib .g-track .g-addcrate { flex: 0 0 74px; max-width: 74px; min-height: 26px; font-size: 10px; padding: 2px 4px; }
+  .g-lib .g-track .g-btn { flex: 0 0 auto; padding: 3px 9px; min-height: 26px; font-size: 11px; white-space: nowrap; }
+  .g-lib .g-track canvas, .g-lib .g-track img { max-height: 28px; }
+}
