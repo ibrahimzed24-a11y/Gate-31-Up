@@ -155,6 +155,8 @@ export class Engine {
         this.sampler = this.ctx.createGain(); this.sampler.gain.value = 0.9; this.sampler.connect(this.master);
         this.decks = [new Deck(this, 0), new Deck(this, 1)];
         this.loops = Array.from({ length: 8 }, () => new LoopSlot(this));
+        // loops with SYNC on keep following the master tempo (not only when SYNC is pressed): re-checked a few times a second
+        setInterval(() => { for (const l of this.loops) if (l.match && l.playing) { try { l.refresh(); } catch { /* node not ready */ } } }, 250);
         const blob = URL.createObjectURL(new Blob([SHIFTER_SRC + RECORDER_SRC], { type: 'application/javascript' }));
         this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } this.setupRecorder(); for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
         void import(/* webpackIgnore: true */ '/vendor/SignalsmithStretch.mjs' as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
