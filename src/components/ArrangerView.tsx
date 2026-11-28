@@ -4,7 +4,7 @@ import { clampParamTimes } from '@/engine/safeparam';
 import { Tip } from './Tip';
 import { keyStyle } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
-import { trackLabel } from '../engine/tags';
+import { trackLabel, plainName } from '../engine/tags';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
@@ -563,7 +563,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                         disabled={inSet} onClick={() => { addTrack(i.meta.id); setLibOpen(false); }}
                         aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
                         <RowWave hi={i.meta.hi} bands={bandMap[i.meta.id] ?? i.meta.bands} color={laneColor(Math.max(0, items.findIndex((x) => x.meta.id === i.meta.id)))} />
-                        {i.meta.art && <img className="g-art" src={i.meta.art} alt="" />}<span className="g-arrname"><b>{trackLabel(i.meta)}{(engine.ready ? [0, 1] : []).filter((di) => engine.decks[di].meta?.id === i.meta.id && engine.decks[di].playing).map((di) => <em key={di} className="g-now">{di ? 'B' : 'A'} NOW PLAYING</em>)}</b><span className="g-arrmeta">{i.meta.grid?.tempo.variable ? <span className="g-drift"><Tip label="Tempo not steady" text="The beat of this track is not steady (it drifts from one fixed tempo). SYNC, loops and transitions use one tempo, so they may slip off the beat later in the track.">~</Tip></span> : null}{i.meta.bpm.toFixed(0)} BPM · {(() => { return <span className="g-kchip" style={keyStyle(i.meta.camelot) as React.CSSProperties}>{i.meta.camelot}</span>; })()} · {fmt(i.meta.duration)}</span></span>
+                        {i.meta.art && <img className="g-art" src={i.meta.art} alt="" />}<span className="g-arrname"><b title={i.meta.name}>{trackLabel(i.meta)}{(engine.ready ? [0, 1] : []).filter((di) => engine.decks[di].meta?.id === i.meta.id && engine.decks[di].playing).map((di) => <em key={di} className="g-now">{di ? 'B' : 'A'} NOW PLAYING</em>)}</b><span className="g-arrmeta">{i.meta.grid?.tempo.variable ? <span className="g-drift"><Tip label="Tempo not steady" text="The beat of this track is not steady (it drifts from one fixed tempo). SYNC, loops and transitions use one tempo, so they may slip off the beat later in the track.">~</Tip></span> : null}{i.meta.bpm.toFixed(0)} BPM · {(() => { return <span className="g-kchip" style={keyStyle(i.meta.camelot) as React.CSSProperties}>{i.meta.camelot}</span>; })()} · {fmt(i.meta.duration)}</span></span>
                         <span className="g-libadd" title={inSet ? 'In the set' : 'Add to the set'}>{inSet ? '✓' : '+'}</span>
                     </button>; })}
                     {!shown.length && <p className="g-empty">No track matches "{query}".</p>}
@@ -606,7 +606,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                     if (ix > 0) { const gj = transitionBandGains(joins[ix - 1], 'B', (setT - plan.joinStart[ix - 1]) / plan.tls[ix - 1].beatLenMaster); g = [g[0] * gj[0], g[1] * gj[1], g[2] * gj[2]]; }
                                     return g;
                                 } : undefined} />
-                            <span className="g-clipname">{it.meta.name}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
+                            <span className="g-clipname" title={it.meta.name}>{plainName(it.meta.name)}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
                         </div>)}
                         {plan && joins.map((j, k) => {
                             const x0 = plan.joinStart[k] * pps, w = Math.max(14, (plan.joinEnd[k] - plan.joinStart[k]) * pps);
@@ -676,7 +676,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     {([['xfade', 'VOLUME'], ['filter', 'FILTER'], ['eqLow', 'LOW'], ['eqMid', 'MID'], ['eqHigh', 'HIGH']] as const).map(([k, l]) => <button key={k} type="button" className={'g-btn tiny' + (curveLane === k ? ' on' : '')} aria-pressed={curveLane === k} onClick={() => setCurveLane(k)}>{l}</button>)}
                     <button type="button" className="g-btn tiny" title="Zoom the timeline to this transition" onClick={() => zoomToJoin(openJ)}>FOCUS</button>
                     <button type="button" className="g-btn tiny" title="Show the whole set" onClick={() => setZoom(1)}>FIT SET</button></span>}
-                {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span>}
+                {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {plainName(metas[openJ]?.name ?? "")} → {plainName(metas[openJ + 1]?.name ?? "")}</span>}
             </div>
             {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>
                 <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}

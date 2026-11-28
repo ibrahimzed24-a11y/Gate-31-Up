@@ -140,4 +140,6 @@ export async function readTags(file: Blob, thumb = 96): Promise<TagInfo> {
 }
 
 /** "Artist - Title" when both exist, else whatever tag exists, else the file name. */
-export const trackLabel = (m: { name: string; title?: string; artist?: string }) => (m.title ? (m.artist ? m.artist + ' - ' + m.title : m.title) : m.name);
+/** a file name like "uploader - Track name" shows only the track name (the full name stays in the hover text) */
+export const plainName = (n: string) => { const i = n.lastIndexOf(' - '); const t = i >= 0 ? n.slice(i + 3).trim() : n; return t || n; };
+export const trackLabel = (m: { name: string; title?: string; artist?: string }) => (m.title ? (m.artist ? m.artist + ' - ' + m.title : m.title) : plainName(m.name));
