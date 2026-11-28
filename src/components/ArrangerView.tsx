@@ -37,7 +37,7 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
 
 
 /** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
-function Waveform({ hi, from, to, width, height, color }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string }) {
+function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
     const ref = useRef<HTMLCanvasElement | null>(null);
     useEffect(() => {
         const c = ref.current; if (!c) return;
@@ -63,7 +63,28 @@ function Waveform({ hi, from, to, width, height, color }: { hi: Float32Array; fr
             g.fillRect(x, mid - h, bw, h * 2);
             x += bw - Math.max(1, Math.round(dpr));
         }
-    }, [hi, from, to, width, height, color, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
+        // beat grid: what the analyser (and auto-quantize) decided. Downbeats are full-height bars with the bar number, other beats are short ticks.
+        const span = Math.max(0.001, to - from), ppb = c.width / (span / (60 / Math.max(60, meta.bpm)));
+        const ev = meta.grid?.beat_events;
+        const beats: { t: number; down: boolean; bar: number }[] = [];
+        if (ev && ev.length) { for (const b of ev) if (b.time_seconds >= from && b.time_seconds <= to) beats.push({ t: b.time_seconds, down: b.beat_in_bar === 1, bar: b.bar_index + 1 }); }
+        else if (meta.bpm > 0) { const bl = 60 / meta.bpm; for (let k = Math.ceil((from - meta.firstBeat) / bl); meta.firstBeat + k * bl <= to; k++) beats.push({ t: meta.firstBeat + k * bl, down: ((k % 4) + 4) % 4 === 0, bar: Math.floor(k / 4) + 1 }); }
+        const showBeats = ppb >= 5 * dpr, barEvery = ppb * 4 >= 7 * dpr ? 1 : 4;
+        g.globalAlpha = 1; g.font = `700 ${Math.round(9 * dpr)}px Montserrat, sans-serif`; g.textBaseline = 'top';
+        let lastLabel = -1e9;
+        for (const b of beats) {
+            const x = Math.round(((b.t - from) / span) * c.width);
+            if (b.down) {
+                if (b.bar % barEvery !== 1 && barEvery > 1) continue;
+                g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x - Math.round(dpr), 0, Math.round(dpr * 2.4), c.height);
+                g.fillStyle = color; g.fillRect(x - Math.round(dpr * 0.5), 0, Math.max(1, Math.round(dpr * 1.2)), c.height);
+                if (x - lastLabel > 26 * dpr) { const tw = g.measureText(String(b.bar)).width; g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(x + 2 * dpr, c.height - 15 * dpr, tw + 6 * dpr, 12 * dpr); g.fillStyle = '#1d2738'; g.fillText(String(b.bar), x + 5 * dpr, c.height - 14 * dpr); lastLabel = x; }
+            } else if (showBeats) {
+                g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(x, 0, Math.max(1, Math.round(dpr)), c.height * 0.22); g.fillRect(x, c.height * 0.78, Math.max(1, Math.round(dpr)), c.height * 0.22);
+                g.fillStyle = 'rgba(30,40,60,.35)'; g.fillRect(x, c.height * 0.22, Math.max(1, Math.round(dpr * 0.6)), c.height * 0.56);
+            }
+        }
+    }, [hi, from, to, width, height, color, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
     return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
 }
 
@@ -400,7 +421,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
                             style={{ ['--c' as string]: laneColor(ix), left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
-                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} />
+                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} meta={it.meta} />
                             <span className="g-clipname">{it.meta.name}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
                         </div>)}
                         {plan && joins.map((j, k) => {
