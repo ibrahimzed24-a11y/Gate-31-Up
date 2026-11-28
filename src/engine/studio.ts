@@ -3,7 +3,7 @@
 // The same builder drives the realtime preview (AudioContext) and the offline export/measurement
 // render (OfflineAudioContext), so what the user hears is exactly what gets exported.
 
-import { LOW_KILL_DB } from './seamless';
+import { LOW_KILL_DB, downbeats } from './seamless';
 import { measurePhase, NO_CORR, type PhaseCorr } from './phaseoffline';
 
 /** the grid timeline plus the measured phase correction for this pair (Studio preview and export both call this) */
@@ -16,6 +16,7 @@ import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
 import { withVocalOut, gradualBassOn } from './vocalout';
 import { applyEqRecipe } from './recipe';
+import { soundBounds } from './sections';
 import { loudnessDb, matchTrimDb } from './loudness';
 import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
@@ -64,6 +65,15 @@ export interface TransitionSpec {
     loudnessMatch?: boolean;
     /** Echo Out checks: echo high-passed (bass stays out of the tail) and engaged one beat early. Off by default. */
     echoChecks?: boolean;
+    /** short outro rescue: when A's last sound ends before the blend does, repeat A's last 4 bars (loop extension) instead of leaving silence. Off by default. */
+    loopExtend?: boolean;
+}
+/** loop region (A source seconds) for a loop extension, or null when A's sound lasts through the blend. The region is the last 4 bars up to the last full bar before A's last sound. */
+export function loopFor(spec: TransitionSpec, a: TrackMeta, tl: StudioTimeline): { srcStart: number; srcEnd: number } | null {
+    const sb = soundBounds(a); if (!sb || !(a.bpm > 0)) return null;
+    const bars = downbeats(a).times, bl = 4 * 60 / a.bpm; let e = -1; for (let i = 0; i < bars.length; i++) if (bars[i] <= sb.last + 0.05) e = i; if (e < 4) return null; // e = bar line at or just before the last sound
+    const srcEnd = bars[e], srcStart = bars[e - 4] ?? srcEnd - 4 * bl, blendEndSrc = tl.tAstart + spec.lengthBeats * tl.beatLenMaster * tl.rateA;
+    return blendEndSrc > srcEnd + 0.05 ? { srcStart, srcEnd } : null;
 }
 const chansOf = (b: AudioBuffer) => Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
 
@@ -231,7 +241,7 @@ function registerStretch(buf: AudioBuffer, node: unknown): PoolEntry {
 }
 export const stretchPoolSize = () => stretchPool.length;
 
-export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<BuiltTrack> {
+export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, loop?: { srcStart: number; srcEnd: number }): Promise<BuiltTrack> {
     const gain = ctx.createGain(); const out = ctx.createGain();
     const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
     const eqM = ctx.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1200; eqM.Q.value = 0.7;
@@ -260,13 +270,21 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
         // anchors source position `input` AT `output` time - any pre-delay shows up as audio that far EARLY.
         // So schedule the anchor exactly at the intended wall time.
         st.schedule({ output: Math.max(0, startWall), active: true, input: Math.max(0, startSrc), rate, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
-        const left = (tr.buf.duration - startSrc) / rate;
+        if (loop && loop.srcEnd > startSrc) { // loop extension: when the source reaches srcEnd, jump back to srcStart and repeat until stopWall
+            const seg = (loop.srcEnd - loop.srcStart) / rate; for (let k = 0, t = startWall + (loop.srcEnd - startSrc) / rate; t < stopWall && k < 64; k++, t += seg) st.schedule({ output: t, active: true, input: loop.srcStart, rate, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
+        }
+        const left = loop ? Infinity : (tr.buf.duration - startSrc) / rate;
         const timer = setTimeout(() => { try { st.stop(); } catch { /* */ } }, Math.max(0, Math.min(stopWall - startWall, left)) * 1000 + 100);
         stop = () => { clearTimeout(timer); try { st.stop(); } catch { /* */ } try { st.disconnect(); } catch { /* */ } if (entry) entry.busy = false; };
     } else {
         const s = ctx.createBufferSource(); s.buffer = tr.buf; s.playbackRate.value = rate;
-        s.connect(eqL); s.start(startWall, Math.min(startSrc, tr.buf.duration - 0.001)); s.stop(Math.max(startWall + 0.01, stopWall));
-        stop = () => { try { s.stop(); } catch { /* */ } try { s.disconnect(); } catch { /* */ } };
+        s.connect(eqL); s.start(startWall, Math.min(startSrc, tr.buf.duration - 0.001));
+        const extra: AudioBufferSourceNode[] = [];
+        if (loop && loop.srcEnd > startSrc) { // loop extension: repeat [srcStart, srcEnd] back to back until stopWall (sample-accurate starts, no gap)
+            const seg = (loop.srcEnd - loop.srcStart) / rate; let t = startWall + (loop.srcEnd - startSrc) / rate; s.stop(t);
+            for (let k = 0; t < stopWall && k < 64; k++, t += seg) { const r = ctx.createBufferSource(); r.buffer = tr.buf; r.playbackRate.value = rate; r.connect(eqL); r.start(t, loop.srcStart); r.stop(Math.min(t + seg, Math.max(t + 0.01, stopWall))); extra.push(r); }
+        } else s.stop(Math.max(startWall + 0.01, stopWall));
+        stop = () => { for (const n of [s, ...extra]) { try { n.stop(); } catch { /* */ } try { n.disconnect(); } catch { /* */ } } };
     }
     return { out, gain, eqL, eqM, eqH, filt, stop };
 }
@@ -289,7 +307,8 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const tl = correctedTimeline(spec, A, B);
     const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
     const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;
-    const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + tl.wallAStop), fxBus.input, stretchFn);
+    const lp = spec.loopExtend ? loopFor(spec, A.meta, tl) : null; // short outro: repeat A's last bars so the blend is not left with silence
+    const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + (lp ? tl.wallEnd : tl.wallAStop)), fxBus.input, stretchFn, lp || undefined);
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0, A.meta);
