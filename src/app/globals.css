@@ -684,3 +684,7 @@ body { background: var(--bg); }
 .g-poswrap { display: inline-flex; align-items: center; gap: 4px; }
 .g-pos b { color: var(--accent); margin-right: 2px; } .g-pos i { font-style: normal; opacity: .6; margin-left: 4px; } .g-pos.on { box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); color: var(--accent); }
 .g-poswrap .g-tipb { width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; box-shadow: 2px 2px 4px var(--sh), -2px -2px 4px var(--hi); }
+/* Live transition row never runs past the window: it wraps, selects shrink, long saved names get an ellipsis */
+.g-livestrip .g-lt { flex-wrap: wrap !important; white-space: normal !important; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.g-livestrip .g-lt select { min-width: 0; max-width: min(100%, 240px); text-overflow: ellipsis; }
+.g-livestrip .g-lt .g-warn { white-space: normal; }

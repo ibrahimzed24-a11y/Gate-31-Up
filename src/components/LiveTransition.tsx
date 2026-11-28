@@ -54,7 +54,6 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, stopAutoDj
                 <option value="auto">auto (from the playing deck)</option><option value="0">A to B</option><option value="1">B to A</option>
             </select>
             {phase === 'idle' ? <button type="button" className="g-btn tiny" onClick={arm}>ARM</button> : <button type="button" className="g-btn tiny on" onClick={() => runner.cancel()}>{phase === 'armed' ? 'ARMED - CANCEL' : 'RUNNING - STOP'}</button>}
-            {cur?.fxIgnored && <small className="g-warn" role="note">This Studio preset has effects. Live applies its volume, EQ and filter lanes only; the effects are not played in Live yet.</small>}
         </div>
     );
 }
