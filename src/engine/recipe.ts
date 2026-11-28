@@ -9,7 +9,7 @@ export function recipeCurves(L: number, swapBeat: number): { eqLow: CurvePoint[]
     const S = Math.max(1, Math.min(L, swapBeat));
     const sm = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
     return {
-        eqLow: pts(L, (b) => (b < S - 1 ? 0 : b >= S ? 1 : b - (S - 1))), // one step on the swap beat (the Studio uses bassSwapBeat, the Arranger follows this lane)
+        eqLow: pts(L, (b) => sm((b - (S - 4)) / 8)), // two bars wide, centred on the swap beat (the Studio uses bassSwapBeat, the Arranger follows this lane): no sudden bass removal
         eqMid: pts(L, (b) => sm((b - 0.1 * L) / (0.5 * L))), // the outgoing mids start easing back at 10% and are gone by 60% of the blend; the incoming mids arrive over the same span
         eqHigh: pts(L, (b) => (b <= S ? 0.75 * sm(b / S) : 0.75 + 0.25 * sm((b - S) / Math.max(1, L - S)))), // B highs open by the swap beat; A highs leave after it
     };

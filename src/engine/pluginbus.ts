@@ -166,7 +166,7 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         // Vocal Out: take the centre-panned mid-range out of the deck. out = in - depth * (M - M_outside_band), M = (L + R) / 2, where M_outside_band = lowpass(M) + highpass(M) (Linkwitz-Riley 4th order,
         // so the two add up to an allpass: the kick/bass below the band and the hats above it keep their level). Inside the band only the side signal is left. A wide stereo part (pads) stays,
         // a mono track loses its whole mid-range (see vocalout.ts). No model, no latency beyond the filters.
-        const lo = 320 - 140 * main, hi = 3400 + 2800 * main, fade = Math.min(r.beat, len * 0.25);
+        const lo = 320 - 140 * main, hi = 3400 + 2800 * main, fade = Math.min(8 * r.beat, len * 0.4);
         const inp = keep(ctx.createGain()), out = keep(ctx.createGain()); inp.connect(out);
         const mono = keep(ctx.createGain()); mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'speakers'; inp.connect(mono);
         const lane = (sign: number) => { const g = keep(ctx.createGain()); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0, T0); g.gain.linearRampToValueAtTime(sign * amt, T0 + fade); g.gain.setValueAtTime(sign * amt, T1); g.gain.linearRampToValueAtTime(0, T1 + fade); g.connect(out); return g; };
@@ -175,7 +175,7 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         side.insert(inp, out);
     } else if (r.plugin === 'vocalDip') {
         // Vocal Dip: the gentle option. A broad peaking cut centred near 2 kHz (about 1 to 4 kHz) on the outgoing deck, 2 to 8 dB at main 0 to 100. Drums, bass and highs stay; the voice just sits back.
-        const f = keep(ctx.createBiquadFilter()); f.type = 'peaking'; f.frequency.value = 2000; f.Q.value = 0.5; const db = -(2 + 6 * main) * amt, fade = Math.min(r.beat, len * 0.25);
+        const f = keep(ctx.createBiquadFilter()); f.type = 'peaking'; f.frequency.value = 2000; f.Q.value = 0.5; const db = -(2 + 6 * main) * amt, fade = Math.min(8 * r.beat, len * 0.4);
         f.gain.setValueAtTime(0, 0); f.gain.setValueAtTime(0, T0); f.gain.linearRampToValueAtTime(db, T0 + fade); f.gain.setValueAtTime(db, T1); f.gain.linearRampToValueAtTime(0, T1 + fade);
         side.insert(f, f);
     } else if (r.plugin === 'tapeStop') {

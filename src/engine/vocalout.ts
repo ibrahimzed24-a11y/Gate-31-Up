@@ -105,12 +105,10 @@ export function withVocalOut(spec: { vocalOut?: VocalOutMode; vocalMode?: VocalM
     return [...(own || []), { id: 'auto-vocalOut', plugin: dip ? 'vocalDip' : 'vocalOut', on: true, startBeat: start, lengthBeats: len, amount: 100, main: 50, sync: 'beat', curve: 'lin', target: 'A', trigger: 'auto' }];
 }
 
-/** Bass hand-off style. 'auto': gradual (one bar) when the outgoing track has a vocal over its bass during the blend (map overlaps the blend, or the track is estimated to have a vocal and no map), else a one-step swap.
- *  A hard swap would pull the bass out from under a sung line and leave it thin. */
-export function gradualBassOn(spec: { gradualBass?: 'auto' | 'on' | 'off'; startBeatA: number; lengthBeats: number }, a?: TrackGrid): boolean {
+/** Bass hand-off style. 'auto' and 'on': gradual, two bars wide (Ibrahim: no sudden removal). 'off': the old one-step hand-off. */
+export function gradualBassOn(spec: { gradualBass?: 'auto' | 'on' | 'off'; startBeatA: number; lengthBeats: number }, _a?: TrackGrid): boolean {
     const m = spec.gradualBass || 'auto'; if (m !== 'auto') return m === 'on';
-    const regs = a?.vocal?.regions; if (regs && a && a.bpm > 0) { const bl = 60 / a.bpm, t0 = a.firstBeat + spec.startBeatA * bl, t1 = t0 + spec.lengthBeats * bl; return regs.some((r) => r[0] < t1 && r[1] > t0); }
-    return a?.vocal?.present === true;
+    return true; // Ibrahim: swaps are long and gradual, never a sudden removal. Only an explicit 'off' gives the one-step hand-off.
 }
 
 /** Length advice for a vocal-heavy blend: when both tracks sing during it, long blends are the most audible mistake. Cap near 8 bars (32 beats) and say why. Pure advice: the planner or the DJ applies it. */
