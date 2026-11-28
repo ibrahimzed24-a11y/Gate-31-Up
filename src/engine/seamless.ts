@@ -8,7 +8,7 @@ export interface Downbeats { times: number[]; measured: boolean; /** the bar lin
 export function downbeats(m: TrackMeta): Downbeats {
     const g = m.grid, times: number[] = [];
     if (g && g.overall_confidence >= 0.6 && g.beat_events.length >= 32) for (const b of g.beat_events) if (b.beat_in_bar === 1) times.push(b.time_seconds);
-    const corrected = !!(g && g.user_corrections.length), sure = corrected || !!(g && g.meter.downbeat_confidence >= 0.1);
+    const corrected = !!(g && g.user_corrections.length), sure = corrected || !!(g && g.meter.downbeat_confidence >= 0.25);
     if (times.length >= 4) return { times, measured: true, sure };
     const bl = m.bpm > 0 ? 60 / m.bpm : 0; if (!(bl > 0)) return { times: [], measured: false, sure: false };
     for (let t = m.firstBeat; t < m.duration; t += 4 * bl) times.push(t);
