@@ -537,14 +537,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
                 </section>
                 <section className="g-tcard" aria-label="Plugins and takes"><h3 className="g-tctitle">PLUGINS AND TAKES</h3>{slotPlugins}
-<div className="g-tfx" aria-label="Effects"><h4 className="g-tctitle">EFFECTS</h4>
-                <div className="g-tcrow g-tmix">
-                <div className="g-faderrow">
-                            <VFader label="FILTER" top="HPF" bottom="LPF" value={macros.filter} onChange={setMacro('filter')} onNudge={nudgeMacro('filter')} disabled={spec.locked} />
-                </div>
-                        
-                </div>
-</div></section>
+</section>
                 <section className="g-tcard g-tcplay" aria-label="Play and export">
                         <div className="g-btnrow">
                             <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play(0))}>{playing ? 'STOP' : 'PLAY MIX'}</button>
