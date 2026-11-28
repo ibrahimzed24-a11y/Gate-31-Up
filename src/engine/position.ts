@@ -87,7 +87,7 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
         // beat lock: the Studio starts both tracks exactly on the measured bar line and then plays a steady tempo, so what matters is how far each track's own bar lines drift from a steady grid across the window
         const drift = (m: TrackMeta, T: TrackMap, bar: number) => { const bl = 4 * 60 / (m.bpm || 120); let w = 0; for (let k = 1; k < bars && bar + k < T.bars.length; k++) w = Math.max(w, Math.abs((T.bars[bar + k] - T.bars[bar]) - k * bl)); return w * 1000; };
         const errMs = Math.max(drift(a, A, aBar), drift(b, B, bBar)), alignF = errMs > 60 ? 0.5 : errMs > 25 ? 0.8 : 1;
-        const dbc = (m: TrackMeta) => m.grid?.meter.downbeat_confidence ?? 1, lowDb = Math.min(dbc(a), dbc(b)) < 0.3;
+        const lowDb = !downbeats(a).sure || !downbeats(b).sure;
         if (lowDb) reasons.push('bar line uncertain: the beat may be off by one, listen before using');
         if (alignF < 1) reasons.push(`beats drift up to ${errMs.toFixed(0)} ms inside the window`);
         reasons.push(`tempo gap ${(gap * 100).toFixed(1)}%`, kd === null ? 'key unknown' : kd === 0 ? 'same key' : kd === 1 ? 'keys blend' : `key ${kd} steps apart`);

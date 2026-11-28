@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
-import type { Engine } from '../engine/engine';
+import type { Engine, TrackMeta } from '../engine/engine';
 import type { StudioHandle } from '../engine/studio';
 import {
     TransitionSpec, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS, newTransId, savePreset,
@@ -131,7 +131,8 @@ function RowWave({ hi, color, bands }: { hi: Float32Array; color: string; bands?
     return <canvas ref={ref} className="g-rowwave" style={{ width: 64, height: 26 }} aria-hidden />;
 }
 
-export function ArrangerView({ loops, active = true, engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled }: {
+export function ArrangerView({ loops, active = true, engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled, onGridEdit }: {
+    onGridEdit?: (m: TrackMeta) => void;
     /** the loop slots (owned by App, they play through the shared engine master); collapsed by default */
     loops?: ReactNode;
     active?: boolean;
@@ -600,7 +601,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
-                    onLoadDecks={onLoadDecks} />
+                    onLoadDecks={onLoadDecks} onGridEdit={onGridEdit} />
                 {PLUGIN_ORDER.some((id) => PLUGIN_DEFS[id].audio) && <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} locked={joins[openJ].locked} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />}
             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}

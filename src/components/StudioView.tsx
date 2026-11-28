@@ -4,6 +4,8 @@ import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { autoCuePoints } from '../engine/autocue';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
+import { barPlusOne } from '../engine/gridedit';
+import { downbeats } from '../engine/seamless';
 import { Bands, BAND_COLORS } from '../engine/bands';
 import {
     TransitionSpec, TransitionCurves, StudioTrack, StudioHandle,
@@ -151,7 +153,9 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
     </div>;
 }
 
-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf }: {
+export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit }: {
+    /** called after a track's grid was edited here (Bar +1), so the app saves it with the track */
+    onGridEdit?: (m: TrackMeta) => void;
     /** 3-band waveform data by track id (the editor falls back to the single-colour wave when missing) */
     bandsOf?: (id: string) => Bands | undefined;
     engine: Engine;
@@ -216,7 +220,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     }, [aId, bId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const tl = useMemo(() => (spec && itemA && itemB) ? timeline(spec, itemA.meta, itemB.meta) : null, [spec, itemA, itemB]);
-    const cands = useMemo(() => (itemA && itemB) ? candidatesFor(itemA.meta, itemB.meta, autoCuePoints(itemA.meta)?.points) : [], [itemA, itemB]);
+    const [gridRev, setGridRev] = useState(0); // bumped after a Bar +1 so the suggestions are rebuilt on the shifted bar lines
+    const cands = useMemo(() => (itemA && itemB) ? candidatesFor(itemA.meta, itemB.meta, autoCuePoints(itemA.meta)?.points) : [], [itemA, itemB, gridRev]); // eslint-disable-line react-hooks/exhaustive-deps
+    const barPlus = (who: 'A' | 'B') => { const it = who === 'A' ? itemA : itemB; if (!it || !barPlusOne(it.meta)) return; onGridEdit?.(it.meta); setGridRev((n) => n + 1); stopPreview(); setStatus(`Track ${who}: bar line moved one beat later. Suggestions updated; pick the position again.`); };
     const effSpec = useMemo(() => (spec ? applyMacros(spec, macros) : null), [spec, macros]);
 
     // stop preview (also called when the user switches away)
@@ -485,6 +491,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         return <span key={c.kind} className="g-poswrap"><button type="button" className={'g-btn tiny g-pos' + (on ? ' on' : '')} disabled={spec.locked} aria-pressed={on} title={c.reasons.join(', ')}
                             onClick={() => { stopPreview(); setSpec({ ...spec, ...f }); }}><b>{i + 1}</b> {c.title} <i>{c.score}</i></button>
                             <Tip label={'Why: ' + c.title} text={c.reasons.join('. ') + '. Starts at bar ' + (c.aBar + 1) + ' of A, bar ' + (c.bBar + 1) + ' of B, ' + c.bars + ' bars. Suggested plugin: ' + c.plugin + '.'}>i</Tip></span>; })}
+                    {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
                 </div>}
                 <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}

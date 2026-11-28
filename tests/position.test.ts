@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { mapTrack, candidatesFor, camelotDistance, shapeFor, candidateFields } from '../src/engine/position';
 import type { TrackMeta } from '../src/engine/engine';
+import { barPlusOne } from '../src/engine/gridedit';
+import { downbeats } from '../src/engine/seamless';
 // SYNTHETIC tracks only: energy per bar is written by hand (intro, build, main, drop, breakdown, main, outro). Not real music.
 const track = (name: string, bpm: number, camelot: string, levels: [number, number][]): TrackMeta => {
     const barS = 4 * 60 / bpm, bars = levels.reduce((a, l) => a + l[0], 0), dur = bars * barS;
@@ -97,5 +99,18 @@ describe('position engine', () => {
     it('the window starts exactly on the measured bar line of both tracks (no rounding to a grid beat)', () => {
         const A = bandTrack('a', 124.3, '8A', songA), B = bandTrack('b', 123.1, '8A', songB);
         for (const c of candidatesFor(A, B)) { const f = candidateFields(c, A, B); expect(A.firstBeat + f.startBeatA * 60 / A.bpm).toBeCloseTo(c.aSec, 6); expect(B.firstBeat + f.bInBeat * 60 / B.bpm).toBeCloseTo(c.bSec, 6); }
+    });
+    it('Bar +1 moves the bar line one beat, marks it sure, keeps it saved in the grid, and the suggestions follow', () => {
+        const A = bandTrack('a', 120, '8A', songA), B = bandTrack('b', 120, '8A', songB);
+        A.grid = { analysis_version: 'x', duration_seconds: A.duration, sample_rate: 44100, tempo: { global_bpm: 120, candidates_bpm: [], variable: false }, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0.02 }, beat_events: [], tempo_segments: [], overall_confidence: 0.5, low_confidence_reasons: [], user_corrections: [] } as unknown as TrackMeta['grid'];
+        B.grid = { ...A.grid!, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0.9 } };
+        expect(downbeats(A).sure).toBe(false);
+        const before = candidatesFor(A, B).find((x) => x.kind === 'outro-intro')!;
+        expect(barPlusOne(A)).toBe(true);
+        expect(A.firstBeat).toBeCloseTo(0.5, 9); expect(downbeats(A).sure).toBe(true);
+        expect(A.grid!.beat_events[0].beat_in_bar).toBe(1); expect(A.grid!.beat_events[0].time_seconds).toBeCloseTo(0.5, 3);
+        const after = candidatesFor(A, B).find((x) => x.kind === 'outro-intro')!;
+        expect(after.aSec - before.aSec).toBeCloseTo(0.5, 2); // the window follows the moved bar line
+        expect(after.reasons.join(' ')).not.toMatch(/uncertain/);
     });
 });

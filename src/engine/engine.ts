@@ -1,5 +1,6 @@
 import { keyDeltaSemis } from './setkey';
 import { phrasePoints } from './autocue';
+import { syncGridToConstant } from './gridedit';
 import { computeBands } from './bands';
 import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
@@ -349,15 +350,7 @@ export class Deck {
             const iv = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1) / 1000; m.bpm = Math.round(600 / iv) / 10; m.firstBeat = this.pos(); note = `tapped ${m.bpm} BPM, first beat at the playhead`;
         }
         else if (op === 'reset') { m.bpm = m.auto.bpm; m.firstBeat = m.auto.firstBeat; note = 'grid reset to the analyzer values'; }
-        // keep the stored grid consistent with the corrected constant grid
-        const bl = 60 / m.bpm, g = m.grid;
-        if (g) {
-            if (op !== 'reset') g.user_corrections.push({ op, at: new Date().toISOString(), from: was, to: { bpm: m.bpm, firstBeat: m.firstBeat } });
-            g.tempo.global_bpm = m.bpm; g.tempo.variable = false; if (op !== 'reset') g.overall_confidence = Math.max(g.overall_confidence, 0.9);
-            const sr = g.sample_rate, n = Math.floor((g.duration_seconds - m.firstBeat) / bl);
-            g.beat_events = Array.from({ length: Math.max(0, n) }, (_, i) => { const t = m.firstBeat + i * bl; return { time_seconds: Math.round(t * 1000) / 1000, source_sample: Math.round(t * sr), beat_index: i, bar_index: Math.floor(i / 4), beat_in_bar: (i % 4) + 1, confidence: op === 'reset' ? 0.5 : 1, source: (op === 'reset' ? 'algorithm' : 'corrected') as 'algorithm' | 'corrected' }; });
-            g.tempo_segments = [{ start_seconds: 0, end_seconds: g.duration_seconds, start_bpm: m.bpm, end_bpm: m.bpm }];
-        }
+        syncGridToConstant(m, op, was);
         if (this.e.lockBpm && m.bpm) this.setRate(this.e.lockBpm / m.bpm);
         this.updateFx(); return note;
     }
