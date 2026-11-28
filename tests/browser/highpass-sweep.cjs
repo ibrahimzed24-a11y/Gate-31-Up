@@ -26,6 +26,8 @@ const { chromium } = require('playwright-core');
       out.highpass = { lf_base_early: gz(baseTones2, 80, bt(0.5), bt(2)), lf_hp_early: gz(d, 80, bt(0.5), bt(2)), lf_base_late: gz(baseTones2, 80, bt(12), bt(15)), lf_hp_late: gz(d, 80, bt(12), bt(15)), hf_base_late: gz(baseTones2, 4000, bt(12), bt(15)), hf_hp_late: gz(d, 4000, bt(12), bt(15)) };
       const lp = await render(tones.A, tones.B, [pl('filterSweep', 0, 16, 100, 30)]);
       out.lowpass_unchanged = { hf_lp_late: gz(lp, 4000, bt(12), bt(15)), hf_base_late: gz(baseTones2, 4000, bt(12), bt(15)) }; }
+    { const d = await render(tones.A, tones.B, [pl('filterSweep', 0, 16, 100, 100, { mode: 'hp', target: 'B' })]);
+      out.highpass_on_B = { B100_base: gz(baseTones2, 100, bt(12), bt(15)), B100_hp: gz(d, 100, bt(12), bt(15)), B3000_base: gz(baseTones2, 3000, bt(12), bt(15)), B3000_hp: gz(d, 3000, bt(12), bt(15)), A80_base: gz(baseTones2, 80, bt(2), bt(4)), A80_with: gz(d, 80, bt(2), bt(4)) }; }
     return out;
   });
   console.log(JSON.stringify(res, null, 1));

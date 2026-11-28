@@ -1,6 +1,6 @@
 'use client';
 import React, { useRef, useState } from 'react';
-import { FAMILIES, PLUGIN_DEFS, PLUGIN_ORDER, newPlugin, type PluginFamily, type PluginInstance, type PluginCurve } from '../engine/plugins';
+import { FAMILIES, PLUGIN_DEFS, PLUGIN_ORDER, newPlugin, usesDeckSwitch, type PluginFamily, type PluginInstance, type PluginCurve } from '../engine/plugins';
 import { Splitter } from './Splitter';
 import { Tip } from './Tip';
 import { fmtBarBeat, fmtLength, lengthOptions, endBeat, beatsToSeconds } from '../engine/musical';
@@ -36,9 +36,13 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
         else upd(p.id, { lengthBeats: Math.max(snap(p, 0.25) || 1, Math.min(L - p.startBeat, snap(p, d.len + db))) });
     };
     // first-fit rows so overlapping blocks never hide each other
-    const rowOf: Record<string, number> = {}; const rowEnd: number[] = [];
-    for (const p of plugins) { let r = rowEnd.findIndex((e) => e <= p.startBeat + 1e-6); if (r < 0) { r = rowEnd.length; rowEnd.push(0); } rowEnd[r] = p.startBeat + p.lengthBeats; rowOf[p.id] = r; }
-    const laneH = Math.max(62, 12 + Math.max(1, rowEnd.length) * 26);
+    // A blocks (outgoing deck) on the top rows, B blocks (incoming deck) below them
+    const rowOf: Record<string, number> = {}; const rowEndA: number[] = [], rowEndB: number[] = [];
+    const place = (p: PluginInstance, ends: number[]) => { let r = ends.findIndex((e) => e <= p.startBeat + 1e-6); if (r < 0) { r = ends.length; ends.push(0); } ends[r] = p.startBeat + p.lengthBeats; return r; };
+    for (const p of plugins) if (p.target !== 'B') rowOf[p.id] = place(p, rowEndA);
+    const nA = Math.max(rowEndA.length, 1);
+    for (const p of plugins) if (p.target === 'B') rowOf[p.id] = nA + place(p, rowEndB);
+    const rowCount = nA + rowEndB.length, laneH = Math.max(62, 12 + rowCount * 26);
     const fmtMain = cur ? PLUGIN_DEFS[cur.plugin].main : null;
     const st = useRef<{ y: number; v: number } | null>(null);
     const Knob = ({ label, value, shown, onSet }: { label: string; value: number; shown: string; onSet: (v: number) => void }) => {
@@ -61,11 +65,11 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
             {plugins.length === 0 && <span className="g-pp-hint">Pick a plugin below. It lands on the lane and you drag it where you want it.</span>}
             {plugins.map((p) => {
                 const d = PLUGIN_DEFS[p.plugin];
-                return <div key={p.id} className={'g-pp-blk' + (sel === p.id ? ' sel' : '') + (p.on ? '' : ' off')} role="button" tabIndex={0} aria-label={`${d.label}, beat ${p.startBeat} for ${p.lengthBeats} beats`}
+                return <div key={p.id} className={'g-pp-blk' + (sel === p.id ? ' sel' : '') + (p.on ? '' : ' off')} role="button" tabIndex={0} aria-label={`${d.label} on deck ${p.target === 'B' ? 'B' : 'A'}, beat ${p.startBeat} for ${p.lengthBeats} beats`}
                     style={{ left: `${(p.startBeat / L) * 100}%`, width: `${(p.lengthBeats / L) * 100}%`, top: 6 + (rowOf[p.id] ?? 0) * 26, background: d.color }}
                     onPointerDown={down(p, 'move')} onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => { if (e.key === 'Delete' || e.key === 'Backspace') { if (!locked) { onChange(plugins.filter((q) => q.id !== p.id)); setSel(null); } } }}>
-                    <span>{d.label.toUpperCase()}</span>
+                    <span>{d.label.toUpperCase()}{p.target === 'B' ? ' · B' : ''}</span>
                     <i className="g-pp-edge" onPointerDown={down(p, 'len')} aria-label="Drag to change the length" />
                 </div>;
             })}
@@ -108,6 +112,7 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
                         </div>
                     </div>
                     <div className="g-pp-opts">
+                        {usesDeckSwitch(cur.plugin) && Seg<'A' | 'B'>({ label: 'DECK', value: cur.target ?? 'A', opts: [['A', 'A OUT'], ['B', 'B IN']], onSet: (v) => upd(cur.id, { target: v }) })}
                         {cur.plugin === 'filterSweep' && Seg<'lp' | 'hp'>({ label: 'TYPE', value: cur.mode ?? 'lp', opts: [['lp', 'LOW-PASS'], ['hp', 'HIGH-PASS']], onSet: (v) => upd(cur.id, { mode: v }) })}
                         {Seg({ label: 'SYNC', value: cur.sync, opts: [['beat', 'BEAT'], ['free', 'FREE']], onSet: (v) => upd(cur.id, { sync: v }) })}
                         {Seg<PluginCurve>({ label: 'CURVE', value: cur.curve, opts: [['lin', 'LIN'], ['ease', 'EASE'], ['step', 'STEP']], onSet: (v) => upd(cur.id, { curve: v }) })}

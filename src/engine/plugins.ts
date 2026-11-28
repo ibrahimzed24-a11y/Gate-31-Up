@@ -60,6 +60,9 @@ export const PLUGIN_DEFS: Record<PluginId, PluginDef> = {
 };
 export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'delayThrow', 'beatRepeat', 'reverbWash', 'freezeReverb', 'tapeStop'];
 
+/** the deck each effect usually goes on (guide "per deck"): exits and tails on A, entries and builds on B. Bass Swap works on both decks, so it has no switch. */
+export const DEFAULT_TARGET: Partial<Record<PluginId, PluginTarget>> = { filterSweep: 'A', echoOut: 'A', reverbWash: 'A', tapeStop: 'A', beatRepeat: 'A', delayThrow: 'A', freezeReverb: 'A' };
+export const usesDeckSwitch = (id: PluginId) => id !== 'bassSwap';
 let puid = 0;
 export function newPlugin(plugin: PluginId, startBeat = 0, lengthBeats?: number): PluginInstance {
     const d = PLUGIN_DEFS[plugin];

@@ -3,7 +3,7 @@ import type { TransitionSpec } from './studio';
 import { shapeFor } from './seamless';
 // Transition Designer chains (guide 9.3): a saved sequence of effects with their own start and length, in bars from the start of the transition.
 // Built-in chains are templates. Applying one writes ordinary plugin blocks into the transition; the DJ can move, resize, switch off or delete every block afterwards.
-export interface ChainStep { plugin: PluginId; startBar: number; bars: number; amount?: number; main?: number; mode?: 'lp' | 'hp'; note: string }
+export interface ChainStep { plugin: PluginId; startBar: number; bars: number; amount?: number; main?: number; mode?: 'lp' | 'hp'; target?: 'A' | 'B'; note: string }
 export interface Chain { id: string; name: string; bars: number; steps: ChainStep[] }
 export const CHAINS: Chain[] = [
     { id: 'progressive-16', name: 'Progressive 16-bar', bars: 16, steps: [
@@ -27,7 +27,7 @@ export function chainPlugins(c: Chain, lengthBeats: number): PluginInstance[] {
     const out: PluginInstance[] = [];
     for (const st of c.steps) {
         const start = st.startBar * 4, len = Math.min(st.bars * 4, lengthBeats - start); if (len < 1) continue;
-        const p = newPlugin(st.plugin, start, len); if (st.amount !== undefined) p.amount = st.amount; if (st.main !== undefined) p.main = st.main; if (st.mode) p.mode = st.mode;
+        const p = newPlugin(st.plugin, start, len); if (st.amount !== undefined) p.amount = st.amount; if (st.main !== undefined) p.main = st.main; if (st.mode) p.mode = st.mode; if (st.target) p.target = st.target;
         out.push(p);
     }
     return out;
