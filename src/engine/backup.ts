@@ -1,7 +1,7 @@
 // Library backup and restore as one JSON file: tracks (name, analysis, beatgrid, crates), the crate list, and settings
 // (every gate31.* / g31-* localStorage key: layout, MIDI mappings, headphone cue, theme, ...).
 // Audio files are optional (they make the file large). Without audio, a restore updates tracks already on the device
-// and reports the others as "audio missing". Hot cue slots are not stored per track by the app today, so none are included.
+// and reports the others as "audio missing". Hot cues the DJ set are part of each track's meta (meta.hotcues), so they are included.
 import { loadItems, loadCrates, saveItems, saveCrates, type SavedItem } from './store';
 
 export const BACKUP_FORMAT = 'gate31-backup', BACKUP_VERSION = 1;

@@ -278,7 +278,8 @@ export function App() {
         engine.decks.forEach((dk, di) => { if (dk.meta && dk.meta.id === it.meta.id) applyAutoCues(di); });
         setItems((cur) => [...cur]); void persistNew([it]); bump();
     };
-    const saveMeta = (m: TrackMeta) => { const it = items.find((x) => x.meta.id === m.id); if (it) void persistNew([it]); setItems((cur) => [...cur]); };
+    const saveMeta = (m: TrackMeta) => { const it = items.find((x) => x.meta.id === m.id); if (it) { if (it.meta !== m && m.hotcues) it.meta.hotcues = m.hotcues; void persistNew([it]); } setItems((cur) => [...cur]); };
+    useEffect(() => { engine.onMeta = saveMeta; return () => { engine.onMeta = null; }; });
     /** place auto cue points on a deck; manual slots are never touched. Re-runs when the grid analysis arrives so constant-grid placeholders get upgraded to real structure. */
     const applyAutoCues = (di: number, quiet = false) => {
         const dk = engine.decks[di], m = dk?.meta;
@@ -616,7 +617,7 @@ export function App() {
                     <button type="button" className="g-btn tiny" onClick={async () => { setBkMsg('Building backup…'); try { const { blob, summary } = await buildBackup(bkAudio); downloadBlob(blob, `gate31-backup-${new Date().toISOString().slice(0, 10)}.json`); setBkMsg(`Saved ${summary.tracks} tracks, ${summary.crates} crates, ${summary.settings} settings${summary.audio ? ' with audio' : ' (no audio)'} · ${(summary.bytes / 1048576).toFixed(1)} MB`); } catch (err) { setBkMsg('Backup failed: ' + String((err as Error)?.message || err)); } }}>Export backup</button>
                     <label className="g-btn tiny" style={{ cursor: 'pointer' }}>Import backup<input type="file" accept="application/json,.json" aria-label="Import backup file" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBkMsg('Restoring…'); const r = await restoreBackup(await f.text()); if (!r.ok) { setBkMsg(r.error || 'Restore failed'); return; } setBkMsg(`Restored: ${r.added} tracks added, ${r.updated} updated${r.audioMissing ? `, ${r.audioMissing} skipped (audio not in the file and not on this device: import those files again)` : ''}, ${r.settings} settings. Reloading…`); setTimeout(() => window.location.reload(), 1500); }} /></label></div>
                 {bkMsg && <p className="g-hint" role="status">{bkMsg}</p>}
-                <p className="g-hint">Import merges into this device. Existing tracks are kept and get the backup's analysis and crate. Hot cue slots are not saved per track in the app, so they are not in the file.</p>
+                <p className="g-hint">Import merges into this device. Existing tracks are kept and get the backup's analysis and crate. Hot cues you set are saved with each track and are in the file.</p>
             </section>
             <section className="g-set-sec"><span className="g-ptitle">SOUND</span>
                 <div className="g-set-row"><span className="g-klabel" title="HQ is the Signalsmith Stretch engine; Classic is the basic built-in one, kept so you can hear the difference">KEY-LOCK ENGINE</span>

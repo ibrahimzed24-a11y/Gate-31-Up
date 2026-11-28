@@ -13,6 +13,7 @@ export interface TrackMeta {
     bpmConf: number; hi: Float32Array; // 100 peaks per second
     auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset
     bands?: import('./bands').Bands; // 3-band (low/mid/high) waveform columns, 100 per second, computed at import (not persisted: recomputed when missing)
+    hotcues?: Record<string, number | null>; // hot cues the DJ set (seconds) or cleared (null), by slot 0-3. Saved with the track; slots not listed here get auto cues
     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
 }
 export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
@@ -225,6 +226,7 @@ export class Engine {
 
     /** tempo of the playing deck (or null) used to match loops */
     lockBpm: number | null = null;
+    onMeta: ((m: TrackMeta) => void) | null = null; /** called when a deck edit changes track data that must be saved (hot cues) */
     autoSync: 'off' | 'full' | 'tempo' = 'full'; onAuto: ((m: string) => void) | null = null;
     /** lock the whole set to one tempo: every loaded deck (and sync'd loop) follows it */
     setLock(bpm: number | null) {
@@ -312,8 +314,11 @@ export class Deck {
     private reanchor() { this.anchorPos = this.pos(); this.anchorTime = this.e.ctx.currentTime; }
     load(buf: AudioBuffer, meta: TrackMeta) {
         this.stopSrc(); this.playing = false; this.buffer = buf; this.loadStretch(); this.meta = meta; this.anchorPos = 0; this.cue = meta.firstBeat;
-        this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.manualCues = [false, false, false, false]; this.autoCues = [false, false, false, false]; this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
+        this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.manualCues = [false, false, false, false]; this.autoCues = [false, false, false, false]; this.restoreCues(); this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
     }
+    /** hot cues saved on the track (only slots the DJ touched; auto cues are recomputed) */
+    private restoreCues() { const h = this.meta?.hotcues; if (!h) return; for (let i = 0; i < 4; i++) { const v = h[String(i)]; if (v === undefined) continue; this.manualCues[i] = true; this.cues[i] = typeof v === 'number' && isFinite(v) && this.buffer && v >= 0 && v <= this.buffer.duration ? v : null; } }
+    private saveCue(i: number) { const m = this.meta; if (!m) return; m.hotcues = { ...(m.hotcues || {}), [String(i)]: this.cues[i] }; this.e.onMeta?.(m); }
     private stopSrc() { if (this.braking) { this.braking = null; if (this.brakeT) { clearTimeout(this.brakeT); this.brakeT = null; } } if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
     // ---- Phase 2: grid corrections (saved with the track; the analyzer's own values are kept for Reset)
     private taps: number[] = [];
@@ -522,9 +527,9 @@ export class Deck {
     }
     hotCue(i: number, clear = false) {
         if (!this.buffer) return;
-        if (clear) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = null; return; } // a cleared slot stays manual: auto never refills it
+        if (clear) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = null; this.saveCue(i); return; } // a cleared slot stays manual: auto never refills it
         const c = this.cues[i];
-        if (c === null) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = this.snapBeat(this.pos()); } // a manually set slot is manual
+        if (c === null) { this.manualCues[i] = true; this.autoCues[i] = false; this.cues[i] = this.snapBeat(this.pos()); this.saveCue(i); } // a manually set slot is manual
         else this.seek(c); // jumping to an existing cue keeps its auto/manual flag
         if (c !== null && !this.playing) this.play();
     }
