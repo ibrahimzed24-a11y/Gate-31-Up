@@ -56,7 +56,7 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, stopAutoDj
             <select aria-label="Direction" value={dir} disabled={phase !== 'idle'} onChange={(e) => setDir(e.target.value as 'auto' | '0' | '1')}>
                 <option value="auto">auto (from the playing deck)</option><option value="0">A to B</option><option value="1">B to A</option>
             </select>
-            <VocalOutSwitch value={vo} onChange={setVo} disabled={phase !== 'idle'} a={outDeck?.meta ?? undefined} b={engine.ready ? engine.decks[from === 0 ? 1 : 0].meta ?? undefined : undefined} />
+            <VocalOutSwitch compact spec={{ vocalOut: vo }} onChange={(p) => p.vocalOut && setVo(p.vocalOut)} disabled={phase !== 'idle'} a={outDeck?.meta ?? undefined} b={engine.ready ? engine.decks[from === 0 ? 1 : 0].meta ?? undefined : undefined} />
             {phase === 'idle' ? <button type="button" className="g-btn tiny" onClick={arm}>ARM</button> : <button type="button" className="g-btn tiny on" onClick={() => runner.cancel()}>{phase === 'armed' ? 'ARMED - CANCEL' : 'RUNNING - STOP'}</button>}
         </div>
     );
