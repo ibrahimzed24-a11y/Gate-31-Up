@@ -2,6 +2,7 @@
 import { Tip } from './Tip';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
+import { VocalOutSwitch } from './VocalOutSwitch';
 import { autoCuePoints } from '../engine/autocue';
 import { CHAINS, applyChain } from '../engine/chains';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -511,6 +512,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
                     {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
                 </div>}
+                <div className="g-posrow" role="group" aria-label="Vocal out"><VocalOutSwitch value={spec.vocalOut ?? 'auto'} disabled={spec.locked} a={itemA?.meta} b={itemB?.meta} onChange={(v) => setSpec({ ...spec, vocalOut: v })} /></div>
                 {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}

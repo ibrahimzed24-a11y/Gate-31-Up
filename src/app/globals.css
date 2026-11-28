@@ -715,3 +715,5 @@ body { background: var(--bg); }
 .g-chk small { font-weight: 500; color: var(--ink2); }
 @media (max-width: 700px) { .g-chk small { display: none; } }
 .g-autopick { font-weight: 800; letter-spacing: .06em; }
+
+.g-vo { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; } .g-vo .g-seg { display: inline-flex; gap: 4px; } .g-vo .g-btn.on { color: var(--accent); } .g-vo-note { color: var(--ink2); font-size: 11px; }
