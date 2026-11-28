@@ -501,3 +501,6 @@ body { background: var(--bg); }
 .g-tl { flex-wrap: wrap; align-content: flex-start; }
 .g-tl > .g-tlhead { align-self: stretch; }
 .g-tlnudge { flex: 0 0 100%; order: 5; }
+.g-split.y.inline { position: relative; bottom: auto; left: auto; right: auto; width: 100%; height: 12px; }
+@media (min-width: 901px) { .g-dock .g-dockbody { max-height: var(--dock-h, 38vh); } .g-waverow .g-zoom { height: var(--wave-h, 118px); } }
+.g-split { user-select: none; }

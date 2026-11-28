@@ -313,6 +313,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
     const [layout, setLayoutState] = useState<Record<string, number>>({});
     useEffect(() => { setLayoutState(loadLayout()); }, []);
     const setL = (k: string, v: number) => setLayoutState((l) => { const n = { ...l, [k]: v }; saveLayout(n); return n; });
+    const dockH = layout.dockH ?? 0;
     const libW = layout.libW ?? 280, bodyH = layout.bodyH ?? 0;
     const dirtyRef = useRef(false);
     useEffect(() => {
@@ -532,7 +533,8 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         </div>
 
         {/* dock: everything you edit, inside the same screen */}
-        <section className={'g-dock' + (dockOpen ? '' : ' collapsed')} aria-label="Studio editor dock">
+        <section className={'g-dock' + (dockOpen ? '' : ' collapsed')} aria-label="Studio editor dock" style={dockH ? { ['--dock-h' as string]: dockH + 'px' } : undefined}>
+            <Splitter axis="y" inline invert label="Resize the editor height" value={dockH || 320} min={140} max={800} def={0} onChange={(v) => setL('dockH', v)} />
             <button type="button" className="g-dockgrip" aria-expanded={dockOpen} aria-label={dockOpen ? 'Collapse the editor' : 'Open the editor'} onClick={() => setDockOpen((v) => !v)}><i /></button>
             <div className="g-dockbar" role="tablist" aria-label="Editor">
                 {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
