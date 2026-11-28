@@ -1,17 +1,17 @@
 'use client';
 import React from 'react';
 import { Tip } from './Tip';
-import { vocalOutActive, type VocalInfo, type VocalOutMode } from '../engine/vocalout';
+import { vocalOutActive, type TrackGrid, type VocalOutMode } from '../engine/vocalout';
 
 const REASON: Record<string, string> = { 'both vocals': 'both tracks sound vocal', 'forced on': 'you set it on', 'forced off': 'you set it off', unsure: 'not sure, left alone', 'no vocals': 'no vocal found' };
 /** The words next to the switch: what Vocal Out will do for this pair and why. Pure, so it can be tested. */
-export function vocalOutLabel(mode: VocalOutMode, a?: { vocal?: VocalInfo }, b?: { vocal?: VocalInfo }): string {
-    const r = vocalOutActive({ vocalOut: mode }, a, b);
+export function vocalOutLabel(mode: VocalOutMode, a?: Partial<TrackGrid>, b?: Partial<TrackGrid>): string {
+    const r = vocalOutActive({ vocalOut: mode }, a as TrackGrid | undefined, b as TrackGrid | undefined);
     return mode === 'auto' ? `auto: ${r.active ? 'on' : 'off'}, ${REASON[r.reason] ?? r.reason}` : mode;
 }
 
 /** VOCAL OUT: AUTO / ON / OFF for one transition. It takes the outgoing track's centred vocal out while the blend runs. Auto turns it on only when both tracks are estimated to have vocals. */
-export function VocalOutSwitch({ value, onChange, a, b, disabled }: { value: VocalOutMode; onChange: (v: VocalOutMode) => void; a?: { vocal?: VocalInfo }; b?: { vocal?: VocalInfo }; disabled?: boolean }) {
+export function VocalOutSwitch({ value, onChange, a, b, disabled }: { value: VocalOutMode; onChange: (v: VocalOutMode) => void; a?: Partial<TrackGrid>; b?: Partial<TrackGrid>; disabled?: boolean }) {
     return <span className="g-vo" role="group" aria-label="Vocal out">
         <span className="g-klabel">VOCAL OUT</span>
         <span className="g-seg">{(['auto', 'on', 'off'] as const).map((m) => <button key={m} type="button" className={'g-btn tiny' + (value === m ? ' on' : '')} aria-pressed={value === m} disabled={disabled} onClick={() => onChange(m)}>{m.toUpperCase()}</button>)}</span>
