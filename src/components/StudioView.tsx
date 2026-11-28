@@ -193,7 +193,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const handleRef = useRef<StudioHandle | null>(null);
     const bufsRef = useRef(new Map<string, AudioBuffer>());
     const [playX, setPlayX] = useState(-1);
-    const phRef = useRef<SVGGElement>(null); const playXRef = useRef(0); const pxRef = useRef<(w: number) => number>(() => 0);
+    // the playhead moves by writing straight to the DOM each frame, so playback never re-renders the whole lane editor
+    const headLine = useRef<SVGLineElement>(null), headTri = useRef<SVGPolygonElement>(null), pxRef = useRef<(w: number) => number>((w) => w);
+    const moveHead = (e: number) => { const x = pxRef.current(e); headLine.current?.setAttribute('x1', String(x)); headLine.current?.setAttribute('x2', String(x)); headTri.current?.setAttribute('points', `${x - 4},2 ${x + 4},2 ${x},9`); };
     const wrapRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(960);
 
@@ -239,9 +241,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             const h = handleRef.current; if (!h) return;
             const e = h.elapsed(engine.ctx.currentTime);
             if (e >= h.duration) { stopPreview(); return; }
-            // the playhead moves in the DOM only: re-rendering the whole timeline 60 times a second starves the main thread
-            playXRef.current = e; phRef.current?.setAttribute('transform', `translate(${pxRef.current(e)},0)`);
-            setPlayX((cur) => cur < 0 ? e : cur);
+            moveHead(e);
         };
         raf = requestAnimationFrame(u);
         return () => cancelAnimationFrame(raf);
@@ -254,7 +254,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
             const old = handleRef.current; if (!old) stopPreview();
             const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1, seek);
-            old?.stop(); handleRef.current = h; setPlaying(true); playXRef.current = seek; setPlayX(seek);
+            old?.stop(); handleRef.current = h; setPlaying(true); setPlayX(seek);
             if (!old) setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
         } catch { setStatus('Could not start the studio preview.'); }
         setBusy('');
@@ -328,7 +328,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         return [vol * g[0] * fl[0], vol * g[1] * fl[1], vol * g[2] * fl[2]];
     };
     /** three layered paths (low, mid, high) with the transition's per-band gains baked in, so the waveform moves with the EQ swap */
-    const bandPaths = (meta: TrackMeta, bd: Bands, role: 'A' | 'B', y: number, h: number, x0: number, x1: number, wallOff: number, rate: number): string[] => {
+    const bpCache = useRef(new Map<string, { k: unknown[]; v: string[] }>());
+    const bandPathsRaw = (meta: TrackMeta, bd: Bands, role: 'A' | 'B', y: number, h: number, x0: number, x1: number, wallOff: number, rate: number): string[] => {
         const out = ['', '', ''];
         const arrs = [bd.low, bd.mid, bd.high];
         const n = Math.min(bd.low.length, Math.floor(meta.duration * 100));
@@ -340,6 +341,13 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             for (let k = 0; k < 3; k++) { const a = Math.max(0.5, Math.pow(arrs[k][i], 0.75) * Math.min(1.5, g[k]) * h * 0.46); out[k] += `M${x.toFixed(1)} ${(mid - a).toFixed(1)}v${(a * 2).toFixed(1)}`; }
         }
         return out;
+    };
+
+    /** the coloured wave only changes with the transition, the width or the clip: reuse it between frames */
+    const bandPaths = (meta: TrackMeta, bd: Bands, role: 'A' | 'B', y: number, h: number, x0: number, x1: number, wallOff: number, rate: number): string[] => {
+        const k = [spec, tl, tlw, bd, meta, role, y, h, x0, x1, wallOff, rate], hit = bpCache.current.get(role);
+        if (hit && hit.k.length === k.length && hit.k.every((v, i) => v === k[i])) return hit.v;
+        const v = bandPathsRaw(meta, bd, role, y, h, x0, x1, wallOff, rate); bpCache.current.set(role, { k, v }); return v;
     };
 
     // ---------- drag ----------
@@ -569,10 +577,10 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                             </g>;
                         })}
                         {/* playhead with top marker */}
-                        {playX >= 0 && <g ref={phRef} transform={`translate(${px(playXRef.current)},0)`}>
-                            <line x1={0} y1={0} x2={0} y2={svgH} stroke="var(--accent)" strokeWidth={2} />
-                            <polygon points="-4,2 4,2 0,9" fill="var(--accent)" />
-                        </g>}
+                        {playX >= 0 && <>
+                            <line ref={headLine} x1={px(playX)} y1={0} x2={px(playX)} y2={svgH} stroke="var(--accent)" strokeWidth={2} />
+                            <polygon ref={headTri} points={`${px(playX) - 4},2 ${px(playX) + 4},2 ${px(playX)},9`} fill="var(--accent)" />
+                        </>}
                     </svg>
                 </div>
                 <div className="g-panels3">
