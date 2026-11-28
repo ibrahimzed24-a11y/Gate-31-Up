@@ -487,7 +487,6 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
                     </button>; })}
                     {!shown.length && <p className="g-empty">No track matches "{query}".</p>}
                 </div>
-                <p className="g-libhint">Tap a track to add it to the end of the set, or drag it onto the timeline.</p>
             </aside>
 
             <Splitter axis="x" label="Resize library" value={libW} min={180} max={520} def={280} onChange={(v) => setL('libW', v)} />
@@ -547,7 +546,7 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
                     <span className="g-ptitle">TRANSITION {openJ + 1}</span>
                     <span className="g-nudge"><button type="button" className="g-btn tiny" title="Blend 1 beat earlier (Left arrow, Shift = bar)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('start', -1)}>◀</button><span>BLEND</span><button type="button" className="g-btn tiny" title="Blend 1 beat later (Right arrow)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('start', 1)}>▶</button></span>
                     <span className="g-nudge"><button type="button" className="g-btn tiny" title="Next track 1 beat earlier (Alt + Left)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('slide', -1)}>◀</button><span>NEXT TRACK</span><button type="button" className="g-btn tiny" title="Next track 1 beat later (Alt + Right)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('slide', 1)}>▶</button></span>
-                    <span className="g-arrmeta">Space plays, arrows nudge, Shift = a bar, Alt = slide track</span>
+                    <span className="g-arrmeta" title="Space plays, arrows nudge, Shift = a bar, Alt = slide track">?</span>
                 </div>}
             </section>
             <Splitter axis="y" label="Resize timeline height" value={bodyH || 400} min={260} max={900} def={0} onChange={(v) => setL('bodyH', v)} />
@@ -580,7 +579,7 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">
-                <p className="g-hint">Put the two tracks around the selected transition on the live decks, to play them by hand.</p>
+                
                 <button type="button" className="g-btn" disabled={openJ === null || !joins[openJ ?? 0]} onClick={() => { if (openJ === null) return; const a = items.find((i) => i.meta.id === joins[openJ].aTrackId), b = items.find((i) => i.meta.id === joins[openJ].bTrackId); if (a && b) onLoadDecks(a, b); }}>LOAD PAIR ON LIVE DECKS</button>
             </div>}
         </section>
