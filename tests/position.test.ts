@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapTrack, candidatesFor, camelotDistance } from '../src/engine/position';
+import { mapTrack, candidatesFor, camelotDistance, shapeFor, candidateFields } from '../src/engine/position';
 import type { TrackMeta } from '../src/engine/engine';
 // SYNTHETIC tracks only: energy per bar is written by hand (intro, build, main, drop, breakdown, main, outro). Not real music.
 const track = (name: string, bpm: number, camelot: string, levels: [number, number][]): TrackMeta => {
@@ -43,4 +43,31 @@ describe('position engine', () => {
         const x = { ...track('a', 120, '8A', full), bpm: 0 }; expect(mapTrack(x)).toBeNull(); expect(candidatesFor(x, x)).toEqual([]);
     });
     it('camelot distance', () => { expect(camelotDistance('8A', '8A')).toBe(0); expect(camelotDistance('8A', '9A')).toBe(1); expect(camelotDistance('8A', '8B')).toBe(1); expect(camelotDistance('1A', '12A')).toBe(1); expect(camelotDistance('', '8A')).toBeNull(); });
+    it('shape: crossfade is half-way exactly at the bass swap beat, the swap sits on a bar line, mids and highs follow the crossfade', () => {
+        for (const kind of ['main-main', 'outro-intro', 'cue-cut', 'energy-swap', 'breakdown-drop'] as const) {
+            for (const L of [32, 64]) {
+                const sh = shapeFor(kind, L); const x = sh.curves.xfade;
+                expect(sh.bassSwapBeat % 4).toBe(0);
+                expect(x[sh.bassSwapBeat].v).toBeCloseTo(0.5, 2);
+                expect(x[0].v).toBe(0); expect(x[L].v).toBeCloseTo(1, 6);
+                for (let i = 1; i < x.length; i++) expect(x[i].v).toBeGreaterThanOrEqual(x[i - 1].v - 1e-9); // never goes back
+                expect(sh.curves.eqMid).toEqual(x); expect(sh.curves.eqHigh).toEqual(x);
+            }
+        }
+    });
+    it('chip fields carry the shape and the bass hand-off', () => {
+        const A = track('a', 120, '8A', full), B = track('b', 120, '8A', full);
+        const c = candidatesFor(A, B).find((x) => x.kind === 'main-main')!; const f = candidateFields(c, A, B);
+        expect(f.bassSwapBeat).toBe(f.lengthBeats / 2); expect(f.curves.xfade.length).toBe(f.lengthBeats + 1);
+    });
+    it('a key clash and a big energy jump cost more than they used to', () => {
+        const A = track('a', 120, '8A', full);
+        const same = candidatesFor(A, track('b', 120, '8A', full)).find((x) => x.kind === 'main-main')!;
+        const far = candidatesFor(A, track('b', 120, '2B', full)).find((x) => x.kind === 'main-main')!;
+        expect(far.score).toBeLessThan(same.score * 0.6);
+        const quiet: [number, number][] = [[16, 0.2], [16, 0.25], [16, 0.25], [16, 0.25], [16, 0.25], [16, 0.25], [16, 0.2]];
+        const jump = candidatesFor(A, track('b', 120, '8A', quiet)).find((x) => x.kind === 'outro-intro');
+        const calm = candidatesFor(A, track('b', 120, '8A', full)).find((x) => x.kind === 'outro-intro')!;
+        if (jump) expect(jump.score).toBeLessThanOrEqual(calm.score);
+    });
 });

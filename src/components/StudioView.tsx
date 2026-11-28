@@ -1,6 +1,6 @@
 'use client';
 import { Tip } from './Tip';
-import { candidatesFor, candidateFields } from '../engine/position';
+import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { autoCuePoints } from '../engine/autocue';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
@@ -172,7 +172,10 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const controlled = typeof onSpecChange === 'function';
     const spec = controlled ? (specCtl ?? null) : specInt;
     const setSpec = (s: TransitionSpec | null | ((cur: TransitionSpec | null) => TransitionSpec | null)) => {
-        const next = typeof s === 'function' ? s(controlled ? (specCtl ?? null) : specInt) : s;
+        const cur0 = controlled ? (specCtl ?? null) : specInt;
+        let next = typeof s === 'function' ? s(cur0) : s;
+        // the DJ edits the low lane (or applies a preset): the automatic bass hand-off steps aside
+        if (next && cur0 && next.bassSwapBeat !== undefined && next.bassSwapBeat === cur0.bassSwapBeat && next.curves.eqLow !== cur0.curves.eqLow) { const { bassSwapBeat: _b, ...rest } = next; void _b; next = rest as TransitionSpec; }
         if (controlled) { if (next) onSpecChange(next); } else setSpecInt(next);
     };
     const [macros, setMacros] = useState<Macros>({ xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 });
@@ -611,5 +614,5 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 // ---- measurement hooks (used by the offline verification harness; not part of the UI) ----
 export function exposeStudioDebug(engine: Engine) {
     if (typeof window === 'undefined') return;
-    (window as unknown as { __g31studio: unknown }).__g31studio = { buildMix, renderMixWav, timeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, renderSetWav, planSet };
+    (window as unknown as { __g31studio: unknown }).__g31studio = { shapeFor, buildMix, renderMixWav, timeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, renderSetWav, planSet };
 }

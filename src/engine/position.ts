@@ -1,4 +1,6 @@
 import type { TrackMeta } from './engine';
+import type { TransitionCurves } from './studio';
+import { linearBeats, flatBeats } from './studio';
 // ---- Transition Position Engine, batch 1: pure analysis + candidate windows + scoring. No audio, no UI.
 // Rule: find phrase boundaries first (8-bar phrases on the measured grid), label sections from per-bar energy,
 // then build candidate windows only at phrase starts. Nothing here is applied automatically: the caller shows the
@@ -72,16 +74,22 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
         const aEnd = lvl(A, aBar + bars - PHRASE_BARS), bStart = lvl(B, bBar, PHRASE_BARS), aStart = lvl(A, aBar), bEnd = lvl(B, bBar + bars - PHRASE_BARS);
         const energyFit = kind === 'breakdown-drop' ? clamp01(1 - Math.abs(aStart - 0.45) * 2) * 0.5 + clamp01(bEnd) * 0.5 : kind === 'outro-intro' ? clamp01(1 - Math.abs(aEnd - bStart)) : clamp01(1 - Math.abs(aStart - bStart) * 1.5);
         const gap = Math.abs(a.bpm - b.bpm) / Math.max(1, a.bpm), tempoFit = clamp01(1 - gap * 8);
-        const kd = camelotDistance(a.camelot, b.camelot), keyFit = kd === null ? 0.5 : kd === 0 ? 1 : kd === 1 ? 0.9 : kd === 2 ? 0.55 : 0.25;
+        const kd = camelotDistance(a.camelot, b.camelot), keyFit = kd === null ? 0.5 : kd === 0 ? 1 : kd === 1 ? 0.92 : kd === 2 ? 0.5 : 0.1;
+        const keyClash = kd !== null && kd >= 3 ? 0.55 : kd === 2 ? 0.85 : 1;
         const grid = A.sure && B.sure ? 1 : 0.6;
         // two drops on top of each other clash
         const dropA = A.phrases.slice(Math.floor(aBar / PHRASE_BARS), Math.ceil((aBar + bars) / PHRASE_BARS)).some((p) => p.section === 'drop');
         const dropB = B.phrases.slice(Math.floor(bBar / PHRASE_BARS), Math.ceil((bBar + bars) / PHRASE_BARS) - (kind === 'breakdown-drop' ? 1 : 0)).some((p) => p.section === 'drop');
         const clash = dropA && dropB && kind !== 'cue-cut' ? 0.5 : 1;
+        const jump = Math.abs(aEnd - bStart) * (kind === 'breakdown-drop' || kind === 'cue-cut' ? 0 : 1), jumpF = jump > 0.5 ? 0.5 : jump > 0.3 ? 0.75 : 1;
+        if (jumpF < 1) reasons.push('big energy jump');
+        const ae = (m: TrackMeta, sec: number) => { const n = Math.round((sec - m.firstBeat) * (m.bpm || 120) / 60); return Math.abs(m.firstBeat + n * 60 / (m.bpm || 120) - sec) * 1000; };
+        const errMs = Math.max(ae(a, A.bars[aBar]), ae(b, B.bars[bBar])), alignF = errMs > 60 ? 0.5 : errMs > 25 ? 0.8 : 1;
+        if (alignF < 1) reasons.push(`beats drift ${errMs.toFixed(0)} ms from the grid`);
         reasons.push(`tempo gap ${(gap * 100).toFixed(1)}%`, kd === null ? 'key unknown' : kd === 0 ? 'same key' : kd === 1 ? 'keys blend' : `key ${kd} steps apart`);
         if (clash < 1) reasons.push('two drops overlap');
         if (!(A.sure && B.sure)) reasons.push('grid is from BPM only');
-        const score = Math.round(100 * (0.38 * energyFit + 0.22 * tempoFit + 0.2 * keyFit + 0.2 * grid) * clash * prior);
+        const score = Math.round(100 * (0.38 * energyFit + 0.22 * tempoFit + 0.2 * keyFit + 0.2 * grid) * clash * keyClash * jumpF * alignF * prior);
         out.push({ kind, title, plugin, bars, aBar, bBar, aSec: A.bars[aBar], bSec: B.bars[bBar], score, reasons });
     };
     const pa = A.phrases, pb = B.phrases;
@@ -98,8 +106,28 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
     return out.sort((x, y) => y.score - x.score);
 }
 
-/** the Studio transition fields that a candidate sets (beats are grid beats; blend length in master beats; B enters exactly at the start) */
-export function candidateFields(c: Candidate, a: TrackMeta, b: TrackMeta): { startBeatA: number; lengthBeats: number; slideBeats: number; bInBeat: number } {
+/** Curves and bass hand-off for a strategy. Rules (the seamless-mix concept, implemented, not advised):
+ *  - volume crossfade is smooth (smoothstep, equal-power in the engine), shaped so it is exactly half-way at the bass swap beat;
+ *  - mids and highs follow that crossfade, so hats, synths and vocals blend gradually;
+ *  - the low band (kick + bass) does NOT blend: it hands off in one step on a bar line (bassSwapBeat), lifted by the crossfade compensation,
+ *    so only one kick and one bassline are at full level at any moment and the bass level stays constant through the window. */
+export function shapeFor(kind: Kind, lengthBeats: number): { curves: TransitionCurves; bassSwapBeat: number } {
+    const L = Math.max(4, Math.round(lengthBeats));
+    const swapBeat = kind === 'breakdown-drop' ? Math.max(4, L - 4) : Math.round(L / 2 / 4) * 4;
+    const k = Math.log(0.5) / Math.log(swapBeat / L); // t^k = 0.5 at the swap beat
+    const x = Array.from({ length: L + 1 }, (_, i) => { const u = Math.pow(i / L, k); return { beat: i, v: u * u * (3 - 2 * u) }; });
+    void linearBeats;
+    return { curves: { xfade: x, eqLow: x.map((p) => ({ ...p })), eqMid: x.map((p) => ({ ...p })), eqHigh: x.map((p) => ({ ...p })), filter: flatBeats(L, 0) }, bassSwapBeat: swapBeat };
+}
+
+/** the Studio transition fields that a candidate sets. Beats are grid beats; alignErrMs is how far the integer-beat grid lands from the measured downbeat (0 for a steady track). */
+export function candidateFields(c: Candidate, a: TrackMeta, b: TrackMeta) {
     const beatOf = (m: TrackMeta, sec: number) => Math.max(0, Math.round((sec - m.firstBeat) * (m.bpm || 120) / 60));
-    return { startBeatA: beatOf(a, c.aSec), lengthBeats: c.bars * 4, slideBeats: 0, bInBeat: beatOf(b, c.bSec) };
+    const startBeatA = beatOf(a, c.aSec), bInBeat = beatOf(b, c.bSec), sh = shapeFor(c.kind, c.bars * 4);
+    return { startBeatA, lengthBeats: c.bars * 4, slideBeats: 0, bInBeat, curves: sh.curves, bassSwapBeat: sh.bassSwapBeat };
+}
+/** milliseconds between the beat the Studio will use and the measured downbeat, for A and B */
+export function alignErrorMs(c: Candidate, a: TrackMeta, b: TrackMeta): { a: number; b: number } {
+    const e = (m: TrackMeta, sec: number) => { const n = Math.round((sec - m.firstBeat) * (m.bpm || 120) / 60); return Math.abs(m.firstBeat + n * 60 / (m.bpm || 120) - sec) * 1000; };
+    return { a: e(a, c.aSec), b: e(b, c.bSec) };
 }

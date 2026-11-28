@@ -39,6 +39,8 @@ export interface TransitionSpec {
     /** transition plugins (FX lane, positions in master beats from the transition start); optional so old sets and presets still load */
     plugins?: PluginInstance[];
     locked: boolean;
+    /** bass hand-off: beat (from the blend start) where A's low band leaves and B's arrives, in one step, so only one kick and one bassline are at full level at any time. Absent = the low EQ lane decides. */
+    bassSwapBeat?: number;
 }
 
 export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta }
@@ -247,6 +249,21 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     };
 }
 
+/** Bass hand-off. The volume crossfade multiplies every band, so before the swap A's low band is lifted by 1/gainA and after it B's by 1/gainB (capped at +6 dB):
+ *  the bass the listener hears stays at the level of one full track, with one kick and one bassline, and flips at the swap beat in about 12 ms. */
+export const BASS_COMP_MAX_DB = 6;
+export const bassCompDb = (g: number) => Math.min(BASS_COMP_MAX_DB, -20 * Math.log10(Math.max(1e-3, g)));
+function scheduleBassSwap(pa: AudioParam, pb: AudioParam, tl: StudioTimeline, spec: TransitionSpec, t0: number) {
+    const { wallStart, beatLenMaster } = tl, L = Math.max(1, Math.round(spec.lengthBeats)), S = Math.max(1, Math.min(L, spec.bassSwapBeat as number)), cut = -EQ_MAX_CUT_DB, ramp = 0.012;
+    const w = (beat: number) => t0 + wallStart + beat * beatLenMaster;
+    pa.setValueAtTime(0, 0); pb.setValueAtTime(cut, 0);
+    for (let i = 0; i < S; i++) pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gA), w(i));
+    pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, S)).gA), w(S) - ramp); pa.linearRampToValueAtTime(cut, w(S));
+    pb.setValueAtTime(cut, w(S) - ramp); pb.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, S)).gB), w(S));
+    for (let i = S + 1; i <= L; i++) pb.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gB), w(i));
+    pb.linearRampToValueAtTime(0, w(L) + 0.5 * beatLenMaster); pa.setValueAtTime(cut, w(S) + 0.001);
+}
+
 function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: StudioTimeline, t0: number) {
     // A: outgoing. Filter lane drives a low-pass sweep down. B: incoming, high-pass opens up.
     a.filt.type = 'lowpass'; b.filt.type = 'highpass';
@@ -254,6 +271,7 @@ function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: Studio
     scheduleLane(b.gain.gain, tl, spec, spec.curves.xfade, (x) => xfadeGains(x).gB, { pre: 0, post: 1, postRampBeats: 0, t0 });
     // pre-state: A full, B silent (map()s above already do this with x=0 / x=1 complements)
     for (const [lane, key] of [['eqLow', 'eqL'], ['eqMid', 'eqM'], ['eqHigh', 'eqH']] as const) {
+        if (lane === 'eqLow' && spec.bassSwapBeat !== undefined) { scheduleBassSwap(a.eqL.gain, b.eqL.gain, tl, spec, t0); continue; }
         scheduleLane(a[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBA, { pre: 0, post: 1, t0 });
         scheduleLane(b[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBB, { pre: 0, post: 1, t0 });
     }
