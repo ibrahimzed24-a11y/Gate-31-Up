@@ -826,3 +826,13 @@ body { background: var(--bg); }
 .g-tpanel .g-cphint { display: none; }
 .g-tpanel > .g-tcplay { position: sticky; bottom: 0; background: var(--bg); border-radius: 0 0 22px 22px; padding: 12px 0; z-index: 5; }
 @media (min-width: 900px) { .g-tpanel .g-tmix { justify-content: flex-start; gap: 28px; } }
+
+.g-ready { padding-top: 10px; }
+@media (min-width: 1200px) {
+  .g-tfx { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .g-tfx > .g-tctitle { grid-column: 1 / -1; }
+  .g-tfx > .g-tmix { grid-column: 1; margin: 0; }
+  .g-tfx > .g-posrow { grid-column: 2; margin: 0; padding: 0; align-content: flex-start; }
+}
+@media (min-width: 1400px) { .g-tpanel .g-pos { white-space: nowrap; } }
+.g-readytools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }

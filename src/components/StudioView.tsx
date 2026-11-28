@@ -191,6 +191,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const [macros, setMacros] = useState<Macros>({ xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 });
     const [presets, setPresets] = useState<TransitionPreset[]>([]);
     const [presetName, setPresetName] = useState('');
+    const [chainId, setChainId] = useState('');
     const [showAdv, setShowAdv] = useState(true);
     const [busy, setBusy] = useState('');
     const [playing, setPlaying] = useState(false);
@@ -487,7 +488,6 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         if (p && !spec.locked) setSpec(applyPreset(spec, p));
                     }}>
                         <option value="">Preset…</option>
-                        <optgroup label="Chains">{CHAINS.map((c) => <option key={c.id} value={'chain:' + c.id}>{c.name}</option>)}</optgroup>
                         {presets.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.lengthBeats}b)</option>)}
                     </select>
                     <button type="button" className="g-btn tiny" onClick={() => {
@@ -511,6 +511,14 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
                 </div>}
                 </div>
+                <div className="g-posrow g-ready" role="group" aria-label="Ready-made transitions"><span className="g-klabel">READY-MADE</span>
+                    {CHAINS.map((c) => <button key={c.id} type="button" className={'g-btn tiny g-pos' + (chainId === c.id ? ' on' : '')} aria-pressed={chainId === c.id} disabled={spec.locked}
+                        title={c.steps.map((x) => x.note).filter(Boolean).join('. ')} onClick={() => { stopPreview(); setPresetName(''); setChainId(c.id); setSpec(applyChain(spec, c)); }}>{c.name}<i>{c.bars} bars</i></button>)}
+                    {cands.length > 0 && <span className="g-readytools">
+                    <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
+                    {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
+                    </span>}
+                </div>
                 {cands.length > 0 && <div className="g-posrow" role="group" aria-label="Suggested transition positions">
                     <span className="g-klabel">POSITION</span>
                     {cands.map((c, i) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); const on = spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats;
@@ -520,8 +528,6 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     {secBlend && (() => { const f = { ...shapeFor('outro-intro', secBlend.lengthBeats), startBeatA: secBlend.startBeatA, bInBeat: secBlend.bInBeat, lengthBeats: secBlend.lengthBeats, slideBeats: 0 }; const on = spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats;
                         return <span className="g-poswrap"><button type="button" className={'g-btn tiny g-pos' + (on ? ' on' : '')} disabled={spec.locked} aria-pressed={on} title={secBlend.note} onClick={() => { stopPreview(); setSpec({ ...spec, startBeatA: f.startBeatA, bInBeat: f.bInBeat, lengthBeats: f.lengthBeats, slideBeats: 0, curves: f.curves, bassSwapBeat: f.bassSwapBeat }); }}>Outro to intro <i>{secBlend.bars} bars</i></button>
                             <Tip label="About outro to intro" text={secBlend.note + '. Found from the loudness and the phrase map, so it is an estimate: listen before using. Not part of Auto Pick.'}>i</Tip></span>; })()}
-                    <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
-                    {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
                 </div>}
                 {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
