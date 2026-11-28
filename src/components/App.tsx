@@ -14,6 +14,7 @@ import { exposeStudioDebug } from './StudioView';
 import { drawBandColumn, computeBands } from '../engine/bands';
 import { GRID_VERSION } from '../engine/beatgrid';
 import { ArrangerView } from './ArrangerView';
+import { TapTempo } from '../engine/taptempo';
 import { LivePluginStrip } from './LivePluginStrip';
 import type { PluginFire, PluginInstance } from '../engine/plugins';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
@@ -429,6 +430,16 @@ export function App() {
     const noticeSeen = useRef(false);
     useEffect(() => { const on = !!midi.notice; if (on && !noticeSeen.current) setSetOpen(true); noticeSeen.current = on; });
     const [lockVal, setLockVal] = useState(120); const [lockOn, setLockOn] = useState(false);
+    // TAP: tap the beat 4+ times; the tapped BPM becomes the master BPM and is locked (every deck follows it). Tap again to refine; UNLOCK releases it.
+    const tapper = useRef(new TapTempo()); const [tapN, setTapN] = useState(0); const tapClr = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const doTap = () => {
+        engine.init(); const bpm = tapper.current.tap(performance.now()); setTapN(tapper.current.count);
+        if (tapClr.current) clearTimeout(tapClr.current); tapClr.current = setTimeout(() => setTapN(0), 2000);
+        if (bpm === null) { setStatus(tapper.current.count < 4 ? `Tap ${tapper.current.count} of 4 ...` : 'Tapped tempo is outside 60-200 BPM. Try again.'); return; }
+        setLockVal(bpm); setLockOn(true); engine.setLock(bpm); bump(); lb(); setStatus(`Tapped ${bpm.toFixed(1)} BPM: set as the master BPM and locked.`);
+    };
+    const doTapRef = useRef(doTap); doTapRef.current = doTap;
+    useEffect(() => { actions.set('tap', (v) => { if (v > 0) doTapRef.current(); }); return () => { actions.delete('tap'); }; }, []);
     const applyLock = (on: boolean, v: number) => { if (lockOn && on && v !== lockVal) return; setLockOn(on); setLockVal(v); engine.setLock(on ? v : null); bump(); lb(); };
     const [, loopTick] = useState(0); const lb = () => loopTick((t) => t + 1);
     const [recOn, setRecOn] = useState(false); const [recT, setRecT] = useState(0);
@@ -511,7 +522,7 @@ export function App() {
             <Splitter axis="y" inline label="Resize waveform height" value={waveH} min={60} max={320} def={118} onChange={(v) => setL('waveH', v)} />
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
                 <div className={'g-bpmlock' + (lockOn ? ' on' : '')}><span className="g-klabel">MASTER BPM</span><div className="g-row"><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM down" onClick={() => applyLock(lockOn, Math.max(60, +(lockVal - 0.5).toFixed(1)))}>-</button><input type="number" className="g-in" disabled={lockOn} readOnly={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); if (v >= 60 && v <= 200) applyLock(lockOn, v); else setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM up" onClick={() => applyLock(lockOn, Math.min(200, +(lockVal + 0.5).toFixed(1)))}>+</button></div>
-                    <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button></div></div>
+                    <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button><button type="button" className={'g-btn tiny' + (tapN > 0 ? ' on' : '')} title="Tap the beat 4 or more times: sets and locks the master BPM" aria-label="Tap tempo" onClick={doTap}>{tapN > 0 && tapN < 4 ? `TAP ${tapN}/4` : 'TAP'}</button></div></div>
                 <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                     <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
                 <div className="g-sync"><span className="g-klabel" title="Records the master output (after the safety limiter) to a WAV file on this device">REC</span>
