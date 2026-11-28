@@ -280,7 +280,7 @@ export function App() {
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     const toggleAutoDjLive = () => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); };
     const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
-    useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); }, []);
+    useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
     const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current); if (r.announce === null) return; autoDjRef.current.phase = 'idle'; setAutoDj(r.autoDjOn); setStatus(r.announce); }, []);
     const sortedRef = useRef<Item[]>([]);

@@ -88,6 +88,8 @@ export class LiveTransitionRunner {
     onUpdate: (msg: string) => void = () => undefined;
     /** called with the crossfader position (0..1) the engine ends on, so the UI slider can follow */
     onFinish: (xf: number) => void = () => undefined;
+    /** called ~20x/s with the crossfader position the blend is at (0 = A, 1 = B), so the on-screen slider moves with it; also used once when arming moves the crossfader */
+    onProgress: (xf: number) => void = () => undefined;
     constructor(private e: Engine) {}
 
     /** validate everything first; returns an error string (nothing armed) or '' when armed */
@@ -99,7 +101,8 @@ export class LiveTransitionRunner {
         if (!A.playing) return `Deck ${'AB'[from]} must be playing: it is the track you mix out of.`;
         if (B.playing) return `Deck ${'AB'[1 - from]} must be stopped and cued: the transition starts it for you.`;
         if (!A.meta.bpm || !B.meta.bpm) return 'Both tracks need a detected BPM.';
-        if (Math.abs(e.xf - from) > 0.05) return `Move the crossfader fully to deck ${'AB'[from]} first. The transition drives the crossfade itself and would jump otherwise.`;
+        // the blend starts from the outgoing side: move the crossfader there (visible on the slider, said in the status line) instead of refusing
+        const needMove = Math.abs(e.xf - from) > 0.05, moved = needMove ? ` Crossfader moved to deck ${'AB'[from]}.` : '';
         // tempo: match the incoming track to the outgoing one (never touches the outgoing deck); respect a locked master BPM
         if (e.lockBpm === null) { const r = B.syncTempo(A); if (r) return r; }
         const beatSec = 60 / A.bpmNow;
@@ -113,6 +116,7 @@ export class LiveTransitionRunner {
         const bInSrc = B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
         if (bStartAt < now + 0.3) return 'The incoming deck needs at least 0.3 s to get ready. Choose a later start.';
         this.state = { phase: 'armed', from, startAt, endAt, name: shape.name };
+        if (needMove) { e.setCrossfader(from); this.onProgress(from); } // only once every check has passed
         // B muted and EQ-cut BEFORE it starts moving (lane values at t=0 for B: xfade 0 or whatever the curve says)
         const mute = (d: Deck, g: Ev[], eq: Record<Band, Ev[]>, w: number) => { applyEvents(d.xfade.gain, g, w); for (const b of BANDS) if (!d.kill[b]) applyEvents(d[b].gain, eq[b], w, d.eq[b]); };
         mute(A, lanes.xfadeA, lanes.eqA, startAt); // A = the outgoing deck, whichever side it is on
@@ -137,7 +141,9 @@ export class LiveTransitionRunner {
         // running flag + end
         this.timers.push(setTimeout(() => { if (this.state.phase === 'armed') this.state = { ...this.state, phase: 'running' }; this.onUpdate(`Transition "${shape.name}" running.`); }, Math.max(0, (startAt - now) * 1000)));
         this.timers.push(setTimeout(() => this.finish(from, lanes), (endAt - now + 0.05) * 1000));
-        this.onUpdate(`Transition "${shape.name}" armed: starts in ${(startAt - now).toFixed(1)} s, ${shape.lengthBeats} beats.`);
+        this.onUpdate(`Transition "${shape.name}" armed: starts in ${(startAt - now).toFixed(1)} s, ${shape.lengthBeats} beats.${moved}`);
+        // slider follows the real blend position (same curve the gains use)
+        this.iv = setInterval(() => { const beats = (ctx.currentTime - startAt) / beatSec; if (beats < 0 || beats > shape.lengthBeats) return; const x = Math.min(1, Math.max(0, evalCurve(shape.curves.xfade, beats))); this.onProgress(from === 0 ? x : 1 - x); }, 50);
         return '';
     }
     private finish(from: 0 | 1, _l: LaneSet) {
