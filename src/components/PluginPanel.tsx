@@ -5,8 +5,8 @@ import { Splitter } from './Splitter';
 void Splitter;
 
 /** Transition plugin panel: FX lane in beats, family rack, parameter panel. Everything is editable by hand; nothing fires on its own unless the DJ left it on AUTO. */
-export function PluginPanel({ plugins, lengthBeats, locked, onChange }: {
-    plugins: PluginInstance[]; lengthBeats: number; locked: boolean; onChange: (p: PluginInstance[]) => void;
+export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
+    fx?: { type: string; on: boolean }[]; plugins: PluginInstance[]; lengthBeats: number; locked: boolean; onChange: (p: PluginInstance[]) => void;
 }) {
     const [sel, setSel] = useState<string | null>(plugins[0]?.id ?? null);
     const laneRef = useRef<HTMLDivElement>(null);
@@ -61,7 +61,7 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange }: {
                     style={{ left: `${(p.startBeat / L) * 100}%`, width: `${(p.lengthBeats / L) * 100}%`, top: 6 + (rowOf[p.id] ?? 0) * 26, background: d.color }}
                     onPointerDown={down(p, 'move')} onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => { if (e.key === 'Delete' || e.key === 'Backspace') { if (!locked) { onChange(plugins.filter((q) => q.id !== p.id)); setSel(null); } } }}>
-                    <span>{d.label.toUpperCase()}{p.trigger === 'manual' ? ' · MANUAL' : ''}</span>
+                    <span>{d.label.toUpperCase()}{p.trigger === 'manual' ? ' · MANUAL' : ''}{d.audio ? '' : ' · NO SOUND YET'}</span>
                     <i className="g-pp-edge" onPointerDown={down(p, 'len')} aria-label="Drag to change the length" />
                 </div>;
             })}
@@ -72,7 +72,7 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange }: {
                     const ids = PLUGIN_ORDER.filter((id) => PLUGIN_DEFS[id].family === f);
                     return <div key={f} className={'g-pp-fam' + (ids.length ? '' : ' soon')}>
                         <span className="g-ptitle">{f} · {FAMILIES[f]}</span>
-                        {ids.map((id) => <button key={id} type="button" className="g-pp-chip" disabled={locked} onClick={() => add(id)} title={`Add ${PLUGIN_DEFS[id].label} to the lane`}><b>{PLUGIN_DEFS[id].label}</b><small>{PLUGIN_DEFS[id].blurb}</small></button>)}
+                        {ids.map((id) => <button key={id} type="button" className={'g-pp-chip' + (PLUGIN_DEFS[id].audio ? '' : ' mute')} disabled={locked} onClick={() => add(id)} title={`Add ${PLUGIN_DEFS[id].label} to the lane`}><b>{PLUGIN_DEFS[id].label}</b><small>{PLUGIN_DEFS[id].blurb}</small>{!PLUGIN_DEFS[id].audio && <em className="g-pp-ui">UI only, not yet audible</em>}</button>)}
                         {!ids.length && <div className="g-pp-chip soon"><b>Coming</b><small>Not built yet</small></div>}
                     </div>;
                 })}
@@ -82,6 +82,8 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange }: {
                     <div className="g-row"><b>{PLUGIN_DEFS[cur.plugin].label}</b><span className="g-sp" />
                         <button type="button" className="g-btn tiny" disabled={locked} onClick={() => upd(cur.id, { on: !cur.on })}>{cur.on ? 'ON' : 'OFF'}</button>
                         <button type="button" className="g-btn tiny" disabled={locked} onClick={() => { onChange(plugins.filter((q) => q.id !== cur.id)); setSel(null); }}>REMOVE</button></div>
+                    {!PLUGIN_DEFS[cur.plugin].audio && <p className="g-pp-note">UI only, not yet audible. This plugin saves with the transition but makes no sound until the engine is wired.</p>}
+                    {PLUGIN_DEFS[cur.plugin].legacyFx && cur.on && (fx ?? []).some((f) => f.on && f.type === PLUGIN_DEFS[cur.plugin].legacyFx) && <p className="g-pp-note warn">The old {PLUGIN_DEFS[cur.plugin].legacyFx!.toUpperCase()} effect is also on for this transition. Both will sound. Switch one off.</p>}
                     <div className="g-pp-knobs">
                         {Knob({ label: 'AMOUNT', value: cur.amount, shown: Math.round(cur.amount) + '%', onSet: (v) => upd(cur.id, { amount: v }) })}
                         {Knob({ label: fmtMain.label, value: cur.main, shown: fmtMain.fmt(cur.main), onSet: (v) => upd(cur.id, { main: v }) })}

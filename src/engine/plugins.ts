@@ -32,15 +32,19 @@ export interface PluginDef {
     /** label and display format of the main parameter */
     main: { label: string; fmt: (v: number) => string };
     defaultLength: number; defaultMain: number; defaultAmount: number;
+    /** flip to true when buildPluginBus renders this plugin; until then the UI marks it "UI only, not yet audible" */
+    audio: boolean;
+    /** the legacy FxSlot type that does a similar job; if that slot is on too, the UI warns that both will sound */
+    legacyFx?: 'filter' | 'delay' | 'reverb';
 }
 const pct = (v: number) => Math.round(v) + '%';
 export const PLUGIN_DEFS: Record<PluginId, PluginDef> = {
-    filterSweep: { label: 'Filter Sweep', family: 'A', blurb: 'LP/HP sweep on the outgoing deck', color: '#19A9DC', main: { label: 'CUTOFF', fmt: (v) => (200 * Math.pow(100, v / 100) / 1000).toFixed(1) + ' kHz' }, defaultLength: 16, defaultMain: 60, defaultAmount: 70 },
-    bassSwap: { label: 'Bass Swap', family: 'A', blurb: 'Kick and bass hand over', color: '#7c5cd6', main: { label: 'SWAP POINT', fmt: pct }, defaultLength: 8, defaultMain: 50, defaultAmount: 100 },
-    echoOut: { label: 'Echo Out', family: 'B', blurb: 'Tail repeats, deck leaves', color: '#e8745f', main: { label: 'DIVISION', fmt: (v) => (v < 34 ? '1/2' : v < 67 ? '1/4' : '1/8') }, defaultLength: 8, defaultMain: 50, defaultAmount: 60 },
-    beatRepeat: { label: 'Beat Repeat', family: 'B', blurb: 'Loops a slice', color: '#2fae7b', main: { label: 'SLICE', fmt: (v) => (v < 34 ? '1/2 beat' : v < 67 ? '1/4 beat' : '1/8 beat') }, defaultLength: 2, defaultMain: 50, defaultAmount: 100 },
-    reverbWash: { label: 'Reverb Wash', family: 'C', blurb: 'Washes the outgoing deck', color: '#d9a21b', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 65, defaultAmount: 55 },
-    tapeStop: { label: 'Tape Stop', family: 'E', blurb: 'Slows to a halt', color: '#c2548a', main: { label: 'STOP TIME', fmt: (v) => (0.2 + v / 100 * 1.8).toFixed(1) + ' s' }, defaultLength: 1, defaultMain: 40, defaultAmount: 100 },
+    filterSweep: { label: 'Filter Sweep', family: 'A', blurb: 'LP/HP sweep on the outgoing deck', color: '#19A9DC', main: { label: 'CUTOFF', fmt: (v) => (200 * Math.pow(100, v / 100) / 1000).toFixed(1) + ' kHz' }, defaultLength: 16, defaultMain: 60, defaultAmount: 70, audio: false, legacyFx: 'filter' },
+    bassSwap: { label: 'Bass Swap', family: 'A', blurb: 'Kick and bass hand over', color: '#7c5cd6', main: { label: 'SWAP POINT', fmt: pct }, defaultLength: 8, defaultMain: 50, defaultAmount: 100, audio: false },
+    echoOut: { label: 'Echo Out', family: 'B', blurb: 'Tail repeats, deck leaves', color: '#e8745f', main: { label: 'DIVISION', fmt: (v) => (v < 34 ? '1/2' : v < 67 ? '1/4' : '1/8') }, defaultLength: 8, defaultMain: 50, defaultAmount: 60, audio: false, legacyFx: 'delay' },
+    beatRepeat: { label: 'Beat Repeat', family: 'B', blurb: 'Loops a slice', color: '#2fae7b', main: { label: 'SLICE', fmt: (v) => (v < 34 ? '1/2 beat' : v < 67 ? '1/4 beat' : '1/8 beat') }, defaultLength: 2, defaultMain: 50, defaultAmount: 100, audio: false },
+    reverbWash: { label: 'Reverb Wash', family: 'C', blurb: 'Washes the outgoing deck', color: '#d9a21b', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 65, defaultAmount: 55, audio: false, legacyFx: 'reverb' },
+    tapeStop: { label: 'Tape Stop', family: 'E', blurb: 'Slows to a halt', color: '#c2548a', main: { label: 'STOP TIME', fmt: (v) => (0.2 + v / 100 * 1.8).toFixed(1) + ' s' }, defaultLength: 1, defaultMain: 40, defaultAmount: 100, audio: false },
 };
 export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'beatRepeat', 'reverbWash', 'tapeStop'];
 

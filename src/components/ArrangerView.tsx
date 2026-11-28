@@ -260,6 +260,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         onAddHandled?.();
     }, [addRequest, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
     const addTrack = (id: string) => {
+        pushUndo();
         const ids = [...trackIds, id];
         setTrackIds(ids);
         setJoins((prev) => rejoin(ids, prev));
@@ -267,11 +268,21 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         setStatus(`Studio: "${it?.meta.name}" added to the set (${ids.length} tracks).`);
     };
     const removeTrack = (ix: number) => {
+        pushUndo();
         const ids = trackIds.filter((_, k) => k !== ix);
         setTrackIds(ids);
         setJoins((prev) => rejoin(ids, prev));
         setOpenJoin(null);
     };
+    // undo / redo for the set's structure (order, adds, removes)
+    const undoRef = useRef<{ ids: string[]; joins: TransitionSpec[] }[]>([]), redoRef = useRef<{ ids: string[]; joins: TransitionSpec[] }[]>([]);
+    const [, bumpHist] = useState(0);
+    const pushUndo = () => { undoRef.current.push({ ids: trackIds, joins }); if (undoRef.current.length > 50) undoRef.current.shift(); redoRef.current = []; bumpHist((n) => n + 1); };
+    const undo = () => { const h = undoRef.current.pop(); if (!h) return; redoRef.current.push({ ids: trackIds, joins }); setTrackIds(h.ids); setJoins(h.joins); setOpenJoin(null); bumpHist((n) => n + 1); };
+    const redo = () => { const h = redoRef.current.pop(); if (!h) return; undoRef.current.push({ ids: trackIds, joins }); setTrackIds(h.ids); setJoins(h.joins); setOpenJoin(null); bumpHist((n) => n + 1); };
+    // drag a lane header by its grip to re-order; the timeline and transitions follow live
+    const [dragIx, setDragIx] = useState<number | null>(null), [dragDy, setDragDy] = useState(0);
+    const rowDrag = useRef<{ from: number; cur: number; y0: number } | null>(null);
     const moveTrack = (from: number, to: number) => {
         if (from === to || to < 0 || to >= trackIds.length) return;
         const ids = [...trackIds]; const [x] = ids.splice(from, 1); ids.splice(to, 0, x);
@@ -414,7 +425,9 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
     const kbRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
     kbRef.current = (e) => {
         const tg = e.target as HTMLElement | null;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(tg && /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
         if (tg && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tg.tagName) || tg.isContentEditable || tg.getAttribute('role') === 'slider')) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
         if (e.code === 'Space') { e.preventDefault(); void playSet(); return; }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
             e.preventDefault(); const d = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 4 : 1);
@@ -480,9 +493,14 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                 onDrop={(e) => { const id = e.dataTransfer.getData('text/g31-track'); if (id && !trackIds.includes(id)) { e.preventDefault(); addTrack(id); } }}>
                 <div className="g-tlhead" style={{ width: HDR_W }}>
                     <div style={{ height: RULER_H }} className="g-tlcorner"><span className="g-ptitle">TRACKS</span></div>
-                    {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '')} style={{ height: LANE_H }}>
+                    {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '') + (dragIx === ix ? ' dragging' : '')} style={{ height: LANE_H, ...(dragIx === ix ? { transform: `translateY(${dragDy}px)` } : {}) }}>
                         <span className="g-arrnum" style={{ background: laneColor(ix) }}>{ix + 1}</span>
                         <span className="g-tlhn"><b title={it.meta.name}>{it.meta.name}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? '⚠ ' : ''}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
+                        <button type="button" className="g-grip" aria-label={`Drag to re-order ${it.meta.name}. Or press Up and Down.`} title="Drag to change the order (Up/Down keys too)"
+                            onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); pushUndo(); rowDrag.current = { from: ix, cur: ix, y0: e.clientY }; setDragIx(ix); setDragDy(0); }}
+                            onPointerMove={(e) => { const d = rowDrag.current; if (!d) return; const dy = e.clientY - d.y0; const to = Math.max(0, Math.min(nLanes - 1, Math.round(d.from + dy / LANE_H))); if (to !== d.cur) { moveTrack(d.cur, to); d.cur = to; setDragIx(to); } setDragDy(dy - (d.cur - d.from) * LANE_H); }}
+                            onPointerUp={() => { rowDrag.current = null; setDragIx(null); setDragDy(0); }} onPointerCancel={() => { rowDrag.current = null; setDragIx(null); setDragDy(0); }}
+                            onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); const to = ix + (e.key === 'ArrowUp' ? -1 : 1); if (to >= 0 && to < nLanes) { pushUndo(); moveTrack(ix, to); } } }}><i /><i /><i /></button>
                         <span className="g-tlhb">
                             <button type="button" aria-label={`Move ${it.meta.name} earlier`} disabled={ix === 0} onClick={() => moveTrack(ix, ix - 1)}>▲</button>
                             <button type="button" aria-label={`Move ${it.meta.name} later`} disabled={ix === nLanes - 1} onClick={() => moveTrack(ix, ix + 1)}>▼</button>
@@ -556,7 +574,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
                     onLoadDecks={onLoadDecks} />
-                <PluginPanel plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} locked={joins[openJ].locked} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />
+                <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} locked={joins[openJ].locked} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />
             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">
@@ -566,6 +584,8 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         </section>
         {nLanes === 1 && <p className="g-empty">One track in the set. Add one more to create a transition on the timeline.</p>}
         <div className="g-row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
+            <button type="button" className="g-btn tiny" disabled={!undoRef.current.length} onClick={undo} title="Undo the last order, add or remove (Ctrl+Z)">UNDO</button>
+            <button type="button" className="g-btn tiny" disabled={!redoRef.current.length} onClick={redo} title="Redo (Ctrl+Shift+Z)">REDO</button>
             <button type="button" className="g-btn tiny" onClick={() => { stopSet(); clearSet(); setTrackIds([]); setJoins([]); setOpenJoin(null); setStatus('Studio: set cleared on this device.'); }} disabled={!nLanes}>CLEAR SET</button>
         </div>
     </div>;

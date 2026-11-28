@@ -532,3 +532,11 @@ body { background: var(--bg); }
 .g-pp-seg button.on { background: var(--bg); color: var(--accent); box-shadow: 3px 3px 6px var(--sh), -3px -3px 6px var(--hi); }
 @media (max-width: 900px) { .g-pp-body { grid-template-columns: 1fr; } .g-pp-rack { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .g-pp .g-ptitle { font-size: 10px !important; letter-spacing: 1.5px; }
+
+/* lane re-order grip */
+.g-grip { flex: none; display: grid; grid-template-columns: 4px 4px; gap: 3px 3px; align-content: center; justify-content: center; width: 22px; height: 30px; border: 0; background: none; cursor: grab; touch-action: none; border-radius: 8px; }
+.g-grip i { width: 4px; height: 4px; border-radius: 50%; background: var(--ink2); opacity: .6; } .g-grip:hover i, .g-grip:focus-visible i { background: var(--accent); opacity: 1; }
+.g-grip:focus-visible { outline: 2px solid var(--accent); }
+.g-tlh { position: relative; } .g-tlh.dragging { z-index: 6; background: var(--bg); box-shadow: 6px 6px 14px var(--sh), -6px -6px 14px var(--hi); border-radius: 14px; cursor: grabbing; transition: none; }
+.g-pp-chip.mute { opacity: .6; } .g-pp-ui { font: 700 9px Montserrat; font-style: normal; letter-spacing: .5px; color: #b97a00; margin-top: 2px; }
+.g-pp-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: 11px; color: var(--ink2); background: rgba(224,162,27,.12); } .g-pp-note.warn { background: rgba(232,116,95,.14); color: var(--ink); }
