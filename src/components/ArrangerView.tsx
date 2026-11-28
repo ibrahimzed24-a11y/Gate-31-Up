@@ -602,7 +602,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
                     onLoadDecks={onLoadDecks} onGridEdit={onGridEdit} />
-                {PLUGIN_ORDER.some((id) => PLUGIN_DEFS[id].audio) && <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} locked={joins[openJ].locked} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />}
+                {PLUGIN_ORDER.some((id) => PLUGIN_DEFS[id].audio) && <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} bpm={joins[openJ].masterBpm} locked={joins[openJ].locked} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />}
             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">

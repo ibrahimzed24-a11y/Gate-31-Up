@@ -525,7 +525,7 @@ body { background: var(--bg); }
 .g-pp-dial { width: 60px; height: 60px; border-radius: 50%; margin: auto; box-shadow: 5px 5px 11px var(--sh), -5px -5px 11px var(--hi); position: relative; }
 .g-pp-dial i { position: absolute; left: 50%; top: 6px; width: 3px; height: 18px; margin-left: -1.5px; background: var(--accent); border-radius: 2px; transform-origin: 50% 24px; }
 .g-pp-knob:focus-visible .g-pp-dial { outline: 2px solid var(--accent); }
-.g-pp-len { text-align: center; } .g-pp-len b { min-width: 60px; }
+.g-pp-sde { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 14px; align-items: center; text-align: center; } .g-pp-sde b { white-space: nowrap; font-size: 12px; } .g-pp-sde select { padding: 4px 6px; }
 .g-pp-opts { display: flex; gap: 14px; flex-wrap: wrap; justify-content: space-between; }
 .g-pp-seg { display: inline-flex; margin-top: 4px; border-radius: 12px; padding: 3px; box-shadow: inset 3px 3px 6px var(--sh), inset -3px -3px 6px var(--hi); }
 .g-pp-seg button { border: 0; background: none; font: 700 10px Montserrat; letter-spacing: 1px; color: var(--ink2); padding: 6px 10px; border-radius: 9px; cursor: pointer; }

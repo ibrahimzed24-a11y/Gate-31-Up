@@ -2,10 +2,14 @@
 import React, { useRef, useState } from 'react';
 import { FAMILIES, PLUGIN_DEFS, PLUGIN_ORDER, newPlugin, type PluginFamily, type PluginInstance, type PluginCurve } from '../engine/plugins';
 import { Splitter } from './Splitter';
+import { Tip } from './Tip';
+import { fmtBarBeat, fmtLength, lengthOptions, endBeat, beatsToSeconds } from '../engine/musical';
 void Splitter;
 
 /** Transition plugin panel: FX lane in beats, family rack, parameter panel. Everything is editable by hand; nothing fires on its own unless the DJ left it on AUTO. */
-export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
+export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }: {
+    /** master tempo of the transition, to show the length in seconds */
+    bpm?: number;
     fx?: { type: string; on: boolean }[]; plugins: PluginInstance[]; lengthBeats: number; locked: boolean; onChange: (p: PluginInstance[]) => void;
 }) {
     const [sel, setSel] = useState<string | null>(plugins[0]?.id ?? null);
@@ -86,14 +90,22 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
                     <div className="g-pp-knobs">
                         {Knob({ label: 'AMOUNT', value: cur.amount, shown: Math.round(cur.amount) + '%', onSet: (v) => upd(cur.id, { amount: v }) })}
                         {Knob({ label: fmtMain.label, value: cur.main, shown: fmtMain.fmt(cur.main, cur.amount), onSet: (v) => upd(cur.id, { main: v }) })}
-                        <div className="g-pp-len"><span className="g-ptitle">LENGTH</span><div className="g-row" style={{ gap: 6 }}>
-                            <button type="button" className="g-btn tiny" disabled={locked} aria-label="Shorter" onClick={() => upd(cur.id, { lengthBeats: Math.max(1, cur.lengthBeats - 1) })}>-</button>
-                            <b>{cur.lengthBeats} {cur.lengthBeats === 1 ? 'beat' : 'beats'}</b>
-                            <button type="button" className="g-btn tiny" disabled={locked} aria-label="Longer" onClick={() => upd(cur.id, { lengthBeats: Math.min(L - cur.startBeat, cur.lengthBeats + 1) })}>+</button></div>
-                            <span className="g-ptitle" style={{ marginTop: 6 }}>STARTS AT BEAT</span><div className="g-row" style={{ gap: 6 }}>
-                            <button type="button" className="g-btn tiny" disabled={locked} aria-label="Earlier" onClick={() => upd(cur.id, { startBeat: Math.max(0, cur.startBeat - 1) })}>-</button>
-                            <b>{cur.startBeat + 1}</b>
-                            <button type="button" className="g-btn tiny" disabled={locked} aria-label="Later" onClick={() => upd(cur.id, { startBeat: Math.min(L - cur.lengthBeats, cur.startBeat + 1) })}>+</button></div></div>
+                        <div className="g-pp-sde" role="group" aria-label="Start, duration and end">
+                            <span className="g-ptitle">START</span><span className="g-ptitle">DURATION</span><span className="g-ptitle">END</span>
+                            <div className="g-row" style={{ gap: 4, justifyContent: 'center', flexWrap: 'nowrap' }}>
+                                <button type="button" className="g-btn tiny" disabled={locked} aria-label="Earlier" onClick={() => upd(cur.id, { startBeat: Math.max(0, cur.startBeat - 1) })}>-</button>
+                                <b>{fmtBarBeat(cur.startBeat)}</b>
+                                <button type="button" className="g-btn tiny" disabled={locked} aria-label="Later" onClick={() => upd(cur.id, { startBeat: Math.min(L - cur.lengthBeats, cur.startBeat + 1) })}>+</button></div>
+                            <div className="g-row" style={{ gap: 4, justifyContent: 'center', flexWrap: 'nowrap' }}>
+                                <select className="g-btn tiny" aria-label="Length" disabled={locked} value={cur.lengthBeats} onChange={(e) => upd(cur.id, { lengthBeats: Math.max(1, Math.min(L - cur.startBeat, +e.target.value)) })}>
+                                    {lengthOptions(cur.lengthBeats, L - cur.startBeat).map((o) => <option key={o.beats} value={o.beats}>{o.label}</option>)}</select>
+                                <button type="button" className="g-btn tiny" disabled={locked} aria-label="Shorter by a beat" onClick={() => upd(cur.id, { lengthBeats: Math.max(1, cur.lengthBeats - 1) })}>-</button>
+                                <button type="button" className="g-btn tiny" disabled={locked} aria-label="Longer by a beat" onClick={() => upd(cur.id, { lengthBeats: Math.min(L - cur.startBeat, cur.lengthBeats + 1) })}>+</button></div>
+                            <div className="g-row" style={{ gap: 4, justifyContent: 'center', flexWrap: 'nowrap' }}><b>{fmtBarBeat(endBeat(cur.startBeat, cur.lengthBeats))}</b>{(() => { const g = PLUGIN_DEFS[cur.plugin].guide; if (!g) return null; return <Tip label={'Usual placement for ' + PLUGIN_DEFS[cur.plugin].label} text={`Starts: ${g.start}. Usual length: ${fmtLength(g.minBeats)} to ${fmtLength(g.maxBeats)}. Ends: ${g.end}.`}>i</Tip>; })()}</div>
+                            <small />
+                            <small>{cur.lengthBeats} {cur.lengthBeats === 1 ? 'beat' : 'beats'}{bpm ? ` · ${beatsToSeconds(cur.lengthBeats, bpm).toFixed(1)} s` : ''}</small>
+                                                        <small />
+                        </div>
                     </div>
                     <div className="g-pp-opts">
                         {Seg({ label: 'SYNC', value: cur.sync, opts: [['beat', 'BEAT'], ['free', 'FREE']], onSet: (v) => upd(cur.id, { sync: v }) })}

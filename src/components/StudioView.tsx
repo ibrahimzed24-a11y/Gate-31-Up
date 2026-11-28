@@ -451,7 +451,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             </div>}
             {spec && effSpec && tl && itemA && itemB && <>
                 <div className="g-row" style={{ fontSize: 12, color: 'var(--ink2)' }}>
-                    <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{spec.startBeatA}</b> of A</span>
+                    <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{Math.round(spec.startBeatA * 10) / 10}</b> of A</span>
                     <span>B slide: <b>{spec.slideBeats > 0 ? '+' : ''}{spec.slideBeats}</b> beats</span>
                     <span>Tempo: <b>{spec.masterBpm.toFixed(1)}</b> BPM (B at {((tl.rateB) * 100).toFixed(1)}%{Math.abs(tl.rateB - 1) > 0.002 ? (engine.hqActive() ? ', key kept by HQ stretch' : ', pitch follows tempo') : ''})</span>
                     <span>Mix: <b>{fmt(tl.duration)}</b></span>

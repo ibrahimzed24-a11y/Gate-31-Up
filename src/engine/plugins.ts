@@ -36,17 +36,19 @@ export interface PluginDef {
     audio: boolean;
     /** the legacy FxSlot type that does a similar job; if that slot is on too, the UI warns that both will sound */
     legacyFx?: 'filter' | 'delay' | 'reverb';
+    /** the guide's quick reference (Start / Duration / End): where it starts, the usual length range in beats, where it ends */
+    guide?: { start: string; end: string; minBeats: number; maxBeats: number };
 }
 /** where the Filter Sweep really ends: the CUTOFF knob is the target at full amount, less amount stops short of it (main, amount 0..1) */
 export const filterEndHz = (main: number, amt: number) => { const end = 200 * Math.pow(100, main); return Math.max(60, 20000 * Math.pow(end / 20000, 0.35 + amt * 0.65)); };
 const pct = (v: number) => Math.round(v) + '%';
 export const PLUGIN_DEFS: Record<PluginId, PluginDef> = {
-    filterSweep: { label: 'Filter Sweep', family: 'A', blurb: 'LP/HP sweep on the outgoing deck', color: '#19A9DC', main: { label: 'CUTOFF', fmt: (v, a = 100) => (filterEndHz(v / 100, a / 100) / 1000).toFixed(1) + ' kHz' }, defaultLength: 16, defaultMain: 60, defaultAmount: 70, audio: true, legacyFx: 'filter' },
-    bassSwap: { label: 'Bass Swap', family: 'A', blurb: 'Kick and bass hand over', color: '#7c5cd6', main: { label: 'SWAP POINT', fmt: pct }, defaultLength: 8, defaultMain: 50, defaultAmount: 100, audio: true },
-    echoOut: { label: 'Echo Out', family: 'B', blurb: 'Tail repeats, deck leaves', color: '#e8745f', main: { label: 'DIVISION', fmt: (v) => (v < 34 ? '1/2' : v < 67 ? '1/4' : '1/8') }, defaultLength: 8, defaultMain: 50, defaultAmount: 60, audio: true, legacyFx: 'delay' },
-    beatRepeat: { label: 'Beat Repeat', family: 'B', blurb: 'Loops a slice', color: '#2fae7b', main: { label: 'SLICE', fmt: (v) => (v < 34 ? '1/2 beat' : v < 67 ? '1/4 beat' : '1/8 beat') }, defaultLength: 2, defaultMain: 50, defaultAmount: 100, audio: true },
-    reverbWash: { label: 'Reverb Wash', family: 'C', blurb: 'Washes the outgoing deck', color: '#d9a21b', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 65, defaultAmount: 55, audio: true, legacyFx: 'reverb' },
-    tapeStop: { label: 'Tape Stop', family: 'E', blurb: 'Slows to a halt', color: '#c2548a', main: { label: 'STOP TIME', fmt: (v) => (0.2 + v / 100 * 1.8).toFixed(1) + ' s' }, defaultLength: 1, defaultMain: 40, defaultAmount: 100, audio: true },
+    filterSweep: { label: 'Filter Sweep', family: 'A', blurb: 'LP/HP sweep on the outgoing deck', color: '#19A9DC', main: { label: 'CUTOFF', fmt: (v, a = 100) => (filterEndHz(v / 100, a / 100) / 1000).toFixed(1) + ' kHz' }, defaultLength: 16, defaultMain: 60, defaultAmount: 70, audio: true, legacyFx: 'filter', guide: { start: 'Phrase boundary, in the last 8 or 16 bars of A', end: 'End of the phrase', minBeats: 8, maxBeats: 64 } },
+    bassSwap: { label: 'Bass Swap', family: 'A', blurb: 'Kick and bass hand over', color: '#7c5cd6', main: { label: 'SWAP POINT', fmt: pct }, defaultLength: 8, defaultMain: 50, defaultAmount: 100, audio: true, guide: { start: 'On a downbeat, after B has been in for 4 to 8 bars', end: 'When the low end has settled', minBeats: 4, maxBeats: 16 } },
+    echoOut: { label: 'Echo Out', family: 'B', blurb: 'Tail repeats, deck leaves', color: '#e8745f', main: { label: 'DIVISION', fmt: (v) => (v < 34 ? '1/2' : v < 67 ? '1/4' : '1/8') }, defaultLength: 8, defaultMain: 50, defaultAmount: 60, audio: true, legacyFx: 'delay', guide: { start: 'Last beat or last bar of the phrase', end: 'When the echo has died away', minBeats: 4, maxBeats: 16 } },
+    beatRepeat: { label: 'Beat Repeat', family: 'B', blurb: 'Loops a slice', color: '#2fae7b', main: { label: 'SLICE', fmt: (v) => (v < 34 ? '1/2 beat' : v < 67 ? '1/4 beat' : '1/8 beat') }, defaultLength: 2, defaultMain: 50, defaultAmount: 100, audio: true, guide: { start: 'Last 1 to 4 bars', end: 'On the downbeat', minBeats: 1, maxBeats: 16 } },
+    reverbWash: { label: 'Reverb Wash', family: 'C', blurb: 'Washes the outgoing deck', color: '#d9a21b', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 65, defaultAmount: 55, audio: true, legacyFx: 'reverb', guide: { start: 'Last note of the phrase', end: 'When the tail has ended', minBeats: 8, maxBeats: 32 } },
+    tapeStop: { label: 'Tape Stop', family: 'E', blurb: 'Slows to a halt', color: '#c2548a', main: { label: 'STOP TIME', fmt: (v) => (0.2 + v / 100 * 1.8).toFixed(1) + ' s' }, defaultLength: 1, defaultMain: 40, defaultAmount: 100, audio: true, guide: { start: 'Last beat or last bar', end: 'At silence', minBeats: 1, maxBeats: 8 } },
 };
 export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'beatRepeat', 'reverbWash', 'tapeStop'];
 
