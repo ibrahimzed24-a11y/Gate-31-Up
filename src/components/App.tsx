@@ -18,6 +18,7 @@ import { TapTempo } from '../engine/taptempo';
 import { LivePluginStrip } from './LivePluginStrip';
 import type { PluginFire, PluginInstance } from '../engine/plugins';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
+import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
 import { LiveTransition } from './LiveTransition';
 import { deckMix, type TransitionSnapshot } from '../engine/livetrans';
@@ -221,6 +222,7 @@ export function App() {
     useEffect(() => { setLayoutState(loadLayout()); }, []);
     const setL = (k: string, v: number) => setLayoutState((l) => { const n = { ...loadLayout(), ...l, [k]: v }; saveLayout(n); return n; });
     const waveH = layout.waveH ?? 60, libH = layout.liveLibH ?? 0;
+    const [bkAudio, setBkAudio] = useState(false); const [bkMsg, setBkMsg] = useState('');
     const [items, setItems] = useState<Item[]>([]); const [playlists, setPlaylists] = useState<string[]>(['Library']); const [pl, setPl] = useState('Library');
     const [newCrate, setNewCrate] = useState(''); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
@@ -605,6 +607,14 @@ export function App() {
             <div className="g-wiz-nav"><button type="button" className="g-btn" disabled={wiz === 0} onClick={() => setWiz(wiz - 1)}>Back</button>{wiz < 5 ? <button type="button" className="g-btn big play on" onClick={() => setWiz(wiz + 1)}>Next</button> : <button type="button" className="g-btn big play on" onClick={() => closeWizard(true)}>Finish and start the guide</button>}</div></div></div>}
         {setOpen && <div className="g-set-bg" role="dialog" aria-modal="true" aria-label="Settings"><div className="g-set">
             <div className="g-set-top"><span className="g-ptitle">SETTINGS</span><button type="button" className="g-x" onClick={() => setSetOpen(false)}>Close</button></div>
+            <section className="g-set-sec"><span className="g-ptitle">BACKUP</span>
+                <div className="g-set-row"><span className="g-klabel" title="One JSON file with your tracks' analysis, crates and settings. Tick the box to include the audio files too (large file).">LIBRARY BACKUP</span>
+                    <label className="g-hpk"><input type="checkbox" checked={bkAudio} aria-label="Include audio files in backup" onChange={(e) => setBkAudio(e.target.checked)} /><span className="g-klabel">INCLUDE AUDIO</span></label>
+                    <button type="button" className="g-btn tiny" onClick={async () => { setBkMsg('Building backup…'); try { const { blob, summary } = await buildBackup(bkAudio); downloadBlob(blob, `gate31-backup-${new Date().toISOString().slice(0, 10)}.json`); setBkMsg(`Saved ${summary.tracks} tracks, ${summary.crates} crates, ${summary.settings} settings${summary.audio ? ' with audio' : ' (no audio)'} · ${(summary.bytes / 1048576).toFixed(1)} MB`); } catch (err) { setBkMsg('Backup failed: ' + String((err as Error)?.message || err)); } }}>Export backup</button>
+                    <label className="g-btn tiny" style={{ cursor: 'pointer' }}>Import backup<input type="file" accept="application/json,.json" aria-label="Import backup file" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBkMsg('Restoring…'); const r = await restoreBackup(await f.text()); if (!r.ok) { setBkMsg(r.error || 'Restore failed'); return; } setBkMsg(`Restored: ${r.added} tracks added, ${r.updated} updated${r.audioMissing ? `, ${r.audioMissing} skipped (audio not in the file and not on this device: import those files again)` : ''}, ${r.settings} settings. Reloading…`); setTimeout(() => window.location.reload(), 1500); }} /></label></div>
+                {bkMsg && <p className="g-hint" role="status">{bkMsg}</p>}
+                <p className="g-hint">Import merges into this device. Existing tracks are kept and get the backup's analysis and crate. Hot cue slots are not saved per track in the app, so they are not in the file.</p>
+            </section>
             <section className="g-set-sec"><span className="g-ptitle">SOUND</span>
                 <div className="g-set-row"><span className="g-klabel" title="HQ is the Signalsmith Stretch engine; Classic is the basic built-in one, kept so you can hear the difference">KEY-LOCK ENGINE</span>
                     <select value={engine.forceEngine} aria-label="Key lock engine" onChange={(e) => { engine.init(); engine.setForceEngine(e.target.value as 'hq' | 'classic'); bump(); }}><option value="hq">HQ (Signalsmith)</option><option value="classic">Classic</option></select></div>
