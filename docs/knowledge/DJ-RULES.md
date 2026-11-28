@@ -19,3 +19,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R14-drum-tail: core mixing rule, about 16 bars of drums as the tail. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.
+
+## EQ notes (src/knowledge/eq.ts)
+
+Source: Sonarworks, "EQ Curves Defined" (13 Feb 2020), https://www.sonarworks.com/blog/learn/eq-curves-defined. A general mixing article: filter types, gain, cut-off, Q, bell shapes, shelf shapes, flat vs resonant pass filters. It has no DJ transition rules. The "use here" lines in the code are drafts by the agent, not from the article and not listened to.
