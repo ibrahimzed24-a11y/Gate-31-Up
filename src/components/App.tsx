@@ -46,13 +46,14 @@ const LOGO = <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden><path d
 function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => TransitionSnapshot | null; idx?: 0 | 1 }) {
     const zoom = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null);
     useEffect(() => {
-        let raf = 0;
+        let raf = 0; let colors: { t: number; wave: string; ink: string; accent: string } | null = null; let ovCache: { key: unknown; w: number; h: number; wave: string; ink: string; cv: HTMLCanvasElement } | null = null;
         const draw = () => {
             raf = requestAnimationFrame(draw);
             const d = deck(), m = d && d.meta;
             for (const cv of [zoom.current, over.current]) if (cv) { const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1; if (cv.width !== Math.floor(w * dpr)) { cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); } }
             const z = zoom.current, o = over.current; if (!z || !o) return;
-            const cs = getComputedStyle(z), wave = cs.getPropertyValue('--wave').trim() || '#4a525e', ink = cs.getPropertyValue('--ink').trim() || '#333', accent = cs.getPropertyValue('--accent').trim() || '#4FC8F0';
+            const nowMs = performance.now(); if (!colors || nowMs - colors.t > 500) { const cs = getComputedStyle(z); colors = { t: nowMs, wave: cs.getPropertyValue('--wave').trim() || '#4a525e', ink: cs.getPropertyValue('--ink').trim() || '#333', accent: cs.getPropertyValue('--accent').trim() || '#4FC8F0' }; }
+            const { wave, ink, accent } = colors;
             const zc = z.getContext('2d')!, oc = o.getContext('2d')!;
             zc.clearRect(0, 0, z.width, z.height); oc.clearRect(0, 0, o.width, o.height);
             if (!d || !m) return;
@@ -85,16 +86,21 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
                     if (bar) { zc.globalAlpha = 0.9; zc.fillStyle = accent; zc.fillText(String(b.bar_index + 1), x + bw * 3, H * 0.12); }
                 }
                 zc.globalAlpha = 1;
-                // overview: one faint tick per bar so the structure is visible over the whole track
-                const OWd = o.width, OHd = o.height; oc.fillStyle = ink; oc.globalAlpha = 0.28; for (const b of ev) if (b.beat_in_bar === 1 && b.bar_index % 4 === 0) oc.fillRect((b.time_seconds / m.duration) * OWd, 0, 1, OHd * 0.22); oc.globalAlpha = 1;
             } else if (bl) { const k0 = Math.ceil((p - span / 2 - m.firstBeat) / bl), k1 = Math.floor((p + span / 2 - m.firstBeat) / bl); for (let k = k0; k <= k1; k++) { const t = m.firstBeat + k * bl, x = ((t - p) / span + 0.5) * W; zc.globalAlpha = k % 4 === 0 ? 0.8 : 0.45; zc.fillStyle = k % 4 === 0 ? accent : ink; zc.fillRect(x, 0, k % 4 === 0 ? 2 : 1, H); } zc.globalAlpha = 1; }
             if (d.loop.on) { const x1 = ((d.loop.start - p) / span + 0.5) * W, x2 = ((d.loop.end - p) / span + 0.5) * W; zc.fillStyle = 'rgba(255,176,32,.22)'; zc.fillRect(x1, 0, x2 - x1, H); }
             for (const c of d.phraseCues()) { const x = ((c.t - p) / span + 0.5) * W; if (x < -2 || x > W + 2) continue; zc.fillStyle = 'rgba(255,255,255,.9)'; zc.fillRect(x - 1, 0, 3, H * 0.6); zc.fillStyle = 'rgba(0,0,0,.55)'; zc.fillRect(x + 2, 0, 22, 12); zc.fillStyle = '#fff'; zc.font = 'bold 10px sans-serif'; zc.fillText(String(c.bar), x + 4, 10); }
             d.cues.forEach((c, i) => { if (c === null) return; const x = ((c - p) / span + 0.5) * W; zc.fillStyle = ['#ff5470', '#ffb020', '#34d399', accent][i]; zc.fillRect(x, 0, 3, H); });
             zc.fillStyle = accent; zc.fillRect(W / 2 - 1, 0, 2, H);
-            const OW = o.width, OH = o.height, per = hi.length / OW; oc.fillStyle = wave; oc.globalAlpha = .7;
-            for (let x = 0; x < OW; x++) { let mx = 0; const s0 = Math.floor(x * per), e = Math.max(s0 + 1, Math.floor((x + 1) * per)); for (let i = s0; i < e; i += Math.max(1, Math.floor((e - s0) / 4))) mx = Math.max(mx, hi[i] || 0); const a = Math.max(1, mx * OH * 0.48); oc.fillRect(x, OH / 2 - a, 1, a * 2); }
-            oc.globalAlpha = 1; oc.fillStyle = accent; oc.fillRect((p / m.duration) * OW - 1, 0, 2, OH);
+            const OW = o.width, OH = o.height;
+            // the overview (whole-track waveform + bar ticks) only changes with the track or the canvas size, so it is drawn once into a cache and blitted per frame
+            if (!ovCache || ovCache.key !== m || ovCache.w !== OW || ovCache.h !== OH || ovCache.wave !== wave || ovCache.ink !== ink) {
+                const cv = document.createElement('canvas'); cv.width = OW; cv.height = OH; const bc = cv.getContext('2d')!;
+                if (ev && ev.length > 1) { bc.fillStyle = ink; bc.globalAlpha = 0.28; for (const b of ev) if (b.beat_in_bar === 1 && b.bar_index % 4 === 0) bc.fillRect((b.time_seconds / m.duration) * OW, 0, 1, OH * 0.22); }
+                const per = hi.length / OW; bc.fillStyle = wave; bc.globalAlpha = .7;
+                for (let x = 0; x < OW; x++) { let mx = 0; const s0 = Math.floor(x * per), e = Math.max(s0 + 1, Math.floor((x + 1) * per)); for (let i = s0; i < e; i += Math.max(1, Math.floor((e - s0) / 4))) mx = Math.max(mx, hi[i] || 0); const a = Math.max(1, mx * OH * 0.48); bc.fillRect(x, OH / 2 - a, 1, a * 2); }
+                ovCache = { key: m, w: OW, h: OH, wave, ink, cv };
+            }
+            oc.globalAlpha = 1; oc.drawImage(ovCache.cv, 0, 0); oc.fillStyle = accent; oc.fillRect((p / m.duration) * OW - 1, 0, 2, OH);
         };
         raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf);
     }, [deck]);
