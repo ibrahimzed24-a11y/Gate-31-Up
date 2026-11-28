@@ -281,6 +281,8 @@ export function App() {
     const autoDjOnRef = useRef(false); autoDjOnRef.current = autoDj;
     // Live transitions (shape + start point applied between the live decks)
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
+    const toggleAutoDjLive = () => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); };
+    const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); }, []);
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
     const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current); if (r.announce === null) return; autoDjRef.current.phase = 'idle'; setAutoDj(r.autoDjOn); setStatus(r.announce); }, []);
@@ -384,7 +386,8 @@ export function App() {
     useEffect(() => {
         actions.set('browse', (d) => { const b = browseRef.current; if (!b.sorted.length) return; const i = Math.max(0, b.sorted.findIndex((x) => x.meta.id === b.selId)); const n = Math.max(0, Math.min(b.sorted.length - 1, (b.selId ? i : -1) + (d > 0 ? 1 : -1))); setSelId(b.sorted[n].meta.id); });
         (['A', 'B'] as const).forEach((L, di) => actions.set('load.' + L, (v) => { const b = browseRef.current; const it = b.sorted.find((x) => x.meta.id === b.selId); if (v > 0 && it) void b.loadTo(it, di); }));
-        return () => { actions.delete('browse'); actions.delete('load.A'); actions.delete('load.B'); };
+        actions.set('autodj.toggle', (v) => { if (v > 0) autoDjToggleRef.current(); });
+        return () => { actions.delete('browse'); actions.delete('load.A'); actions.delete('load.B'); actions.delete('autodj.toggle'); };
     }, []);
     useEffect(() => { document.querySelector('.g-track.sel')?.scrollIntoView({ block: 'nearest' }); }, [selId]);
     const [setOpen, setSetOpen] = useState(false); const [, mtick] = useState(0);
@@ -449,7 +452,7 @@ export function App() {
         <section className="g-panel g-livestrip" aria-label="Auto controls">
             <span className="g-ptitle">AUTO</span>
             <div className="g-sync"><span className="g-klabel" title="Mixes through the list on its own: picks a harmonic next track, beat-matches it, and crossfades over the chosen length">AUTO-DJ</span>
-                <button type="button" role="switch" aria-checked={autoDj} aria-label="Auto-DJ" className={'g-switch' + (autoDj ? ' on' : '')} onClick={() => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); }}><i /></button>
+                <button type="button" role="switch" aria-checked={autoDj} aria-label="Auto-DJ" className={'g-switch' + (autoDj ? ' on' : '')} onClick={() => toggleAutoDjLive()}><i /></button>
                 <select value={autoDjBeats} disabled={!autoDj} onChange={(e) => setAutoDjBeats(parseInt(e.target.value, 10))} aria-label="Auto-DJ transition length"><option value={8}>8 beats</option><option value={16}>16 beats</option><option value={32}>32 beats</option></select></div>
             <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key. The choice is remembered on this device.">SET KEY</span>
                 <select aria-label="Set key (live)" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>

@@ -1,5 +1,6 @@
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { actions } from '../engine/midi';
 import type { Engine } from '../engine/engine';
 import { loadPresets } from '../engine/studio';
 import { builtinShapes, shapeFromPreset, type LiveShape, type LiveTransitionRunner, type StartChoice } from '../engine/livetrans';
@@ -19,6 +20,9 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, tick }: { 
     const playing = engine.ready ? engine.decks.map((d) => d.playing) : [false, false];
     const from: 0 | 1 = dir === 'auto' ? (playing[1] && !playing[0] ? 1 : 0) : (parseInt(dir, 10) as 0 | 1);
     const phase = runner.state.phase;
+    // MIDI (learnable in Settings > Controller): live.arm arms with the settings shown here, or cancels when armed/running; live.cancel always cancels. Buttons act on press (value > 0).
+    const go = useRef<() => void>(() => undefined); go.current = () => { if (runner.state.phase !== 'idle') { runner.cancel(); return; } arm(); };
+    useEffect(() => { actions.set('live.arm', (v) => { if (v > 0) go.current(); }); actions.set('live.cancel', (v) => { if (v > 0) runner.cancel(); }); return () => { actions.delete('live.arm'); actions.delete('live.cancel'); }; }, [runner]);
     const choice = (): StartChoice => { const [k, v] = start.split(':'); return k === 'cue' ? { kind: 'cue', slot: parseInt(v, 10) } : { kind: 'bars', bars: parseInt(v, 10) }; };
     const arm = () => {
         if (autoDjOn) { setStatus('Turn Auto-DJ off first: it is already mixing the decks.'); return; }

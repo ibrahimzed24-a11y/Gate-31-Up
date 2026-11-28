@@ -356,3 +356,5 @@ body { background: var(--bg); }
 .g-lt select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 8px 12px; min-height: 36px; }
 .g-lt .g-warn { flex: 0 0 100%; text-align: center; }
 @media (max-width: 700px) { .g-livestrip .g-sync, .g-lt select { flex: 1 1 100%; } }
+/* wide screens: the whole AUTO strip collapses into one slim row */
+@media (min-width: 1500px) { .g-livestrip { gap: 6px 16px; padding: 8px 16px; } .g-livestrip > .g-ptitle { display: none; } .g-lt { flex: 0 1 auto; border-top: 0; padding-top: 0; } .g-livestrip .g-hint { display: none; } }
