@@ -17,7 +17,7 @@ import { applyEqRecipe } from './recipe';
 import { loudnessDb, matchTrimDb } from './loudness';
 import {
     TransitionSpec, StudioTrack, StudioTimeline, StudioHandle, BuiltTrack, buildTrack,
-    timeline, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS,
+    timeline, loopFor, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS,
 } from './studio';
 import { encodeWav } from './recorder';
 
@@ -41,6 +41,7 @@ export function planSet(joins: TransitionSpec[], metas: TrackMeta[]): SetPlan {
     const joinStart = tls.map((t, i) => starts[i] + t.wallStart);
     const joinEnd = tls.map((t, i) => starts[i] + t.wallEnd);
     const trackStop = tls.map((t, i) => starts[i] + t.wallAStop);
+    joins.forEach((j, i) => { if (j.loopExtend && loopFor(j, metas[i], tls[i])) trackStop[i] = starts[i] + tls[i].wallEnd; }); // loop extension keeps the outgoing track playing to the end of the blend
     const last = metas.length - 1;
     const lastTl = tls[last - 1];
     trackStop.push(starts[last] + (metas[last].duration - lastTl.tBin) / lastTl.rateB);
@@ -264,7 +265,8 @@ export async function buildSet(
         const stopWall = Math.max(t0Real + 0.02, t0 + plan.trackStop[i] + (i === tracks.length - 1 ? 0.1 : 0));
         let src = srcOff;
         if (startWall < t0Real) { src += (t0Real - startWall) * rate; startWall = t0Real; }
-        const nd = await buildTrack(ctx, tracks[i], rate, startWall, src, stopWall, fxBus.input, stretchFn);
+        const lp = i < nJ && joins[i].loopExtend ? loopFor(joins[i], tracks[i].meta, plan.tls[i]) : null;
+        const nd = await buildTrack(ctx, tracks[i], rate, startWall, src, stopWall, fxBus.input, stretchFn, lp || undefined);
         // insert the entrance HP between the Studio chain's LP and the track gain
         const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = filterHzB(0); hp.Q.value = 1;
         nd.filt.disconnect(); nd.filt.connect(hp); hp.connect(nd.gain);
