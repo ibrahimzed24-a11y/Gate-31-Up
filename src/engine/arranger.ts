@@ -14,6 +14,7 @@ import type { TrackMeta } from './engine';
 import { buildPluginBus, Tap } from './pluginbus';
 import { withVocalOut } from './vocalout';
 import { applyEqRecipe } from './recipe';
+import { loudnessDb, matchTrimDb } from './loudness';
 import {
     TransitionSpec, StudioTrack, StudioTimeline, StudioHandle, BuiltTrack, buildTrack,
     timeline, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS,
@@ -269,6 +270,10 @@ export async function buildSet(
         nd.filt.disconnect(); nd.filt.connect(hp); hp.connect(nd.gain);
         nodes.push(nd); hps.push(hp);
     }
+    // loudness match per join (spec.loudnessMatch): track i+1 gets a static trim so its blend window is as loud as track i's, carried along the chain (limits -9..+6 dB per join)
+    { let carry = 0; for (let i = 0; i < nJ; i++) { if (!joins[i].loudnessMatch) { carry = 0; continue; } const tl = plan.tls[i], w = Math.min(16, joins[i].lengthBeats * tl.beatLenMaster), A = tracks[i].buf, B = tracks[i + 1].buf, ch = (x: AudioBuffer) => Array.from({ length: Math.min(2, x.numberOfChannels) }, (_, c) => x.getChannelData(c));
+        const la = loudnessDb(ch(A), A.sampleRate, tl.tAstart, tl.tAstart + w * tl.rateA), lb = loudnessDb(ch(B), B.sampleRate, tl.tBin, tl.tBin + w * tl.rateB); carry = matchTrimDb(la === null ? null : la + carry, lb);
+        nodes[i + 1].out.gain.value *= Math.pow(10, carry / 20); } }
     nodes.forEach((nd, i) => automateSetTrack(nd, hps[i], i, joins, plan, t0));
     // transition plugins: each track keeps one tap on its output, so a track that is B in one join and A in the next chains both
     // Vocal Out / Vocal Dip per join (same rule as the Studio's buildMix): automatic block on the outgoing track, over the overlap when the vocal maps are known
