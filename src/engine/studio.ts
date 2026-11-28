@@ -4,6 +4,7 @@
 // render (OfflineAudioContext), so what the user hears is exactly what gets exported.
 
 import { LOW_KILL_DB, downbeats } from './seamless';
+import { fitLevel32 } from './transition32';
 import { measurePhase, NO_CORR, type PhaseCorr } from './phaseoffline';
 
 /** the grid timeline plus the measured phase correction for this pair (Studio preview and export both call this) */
@@ -315,7 +316,7 @@ export interface StudioHandle {
 export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0Real = 0.05, seek = 0): Promise<StudioHandle> {
     // seek: begin `seek` seconds into the mix; the origin moves back, running tracks start now at the right source offset
     const t0 = t0Real - seek;
-    spec = applyEqRecipe(spec);
+    spec = fitLevel32(applyEqRecipe(spec), A, B);
     const tl = correctedTimeline(spec, A, B);
     const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
     const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;

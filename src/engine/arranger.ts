@@ -10,6 +10,7 @@
 // parallel). Every effect path is built once; each join's ON slots schedule their automation inside
 // that join's absolute blend window. Outside every window the bus is transparent.
 
+import { fitLevel32 } from './transition32';
 import { measurePhase } from './phaseoffline';
 import type { TrackMeta } from './engine';
 import { FLAT_Q } from '../knowledge/eqmoves';
@@ -267,7 +268,7 @@ export async function buildSet(
     // seek: start playing `seek` seconds into the set. The timeline origin moves back by seek;
     // each track that is already running starts now, at the matching source offset.
     const t0 = t0Real - seek;
-    joins = joins.map((j) => applyEqRecipe(j));
+    joins = joins.map((j, i) => fitLevel32(applyEqRecipe(j), tracks[i], tracks[i + 1]));
     const plan = planSet(joins, tracks.map((t) => t.meta), tracks.map((t) => t.buf));
     const fxBus = buildSetFxBus(ctx, joins, plan, t0, dest);
     const nJ = joins.length;
