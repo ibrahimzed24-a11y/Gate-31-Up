@@ -1,6 +1,7 @@
 'use client';
 import { Tip } from './Tip';
 import { keyStyle } from '../engine/keycolor';
+import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { trackLabel } from '../engine/tags';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
@@ -159,6 +160,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const [takes, setTakes] = useState<Record<string, TransitionSpec[]>>({});
     const [takeIx, setTakeIx] = useState<Record<string, number>>({});
     const [query, setQuery] = useState('');
+    const [genreSel, setGenreSel] = useState('');
     const [zoom, setZoom] = useState(1);
     const [boxW, setBoxW] = useState(900);
     const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -473,7 +475,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const ticks: number[] = []; for (let t = 0; t <= totalSec + 6; t += tick) ticks.push(t);
     const barPx = (4 * 60 / Math.max(60, setBpm)) * pps;
     const q = query.trim().toLowerCase();
-    const shown = items.filter((i) => !q || i.meta.name.toLowerCase().includes(q));
+    const shown = items.filter((i) => (!q || i.meta.name.toLowerCase().includes(q)) && (!genreSel || genreKey(i.meta.genre) === genreSel));
     const inspRef = useRef<HTMLDivElement | null>(null);
     const openJ = openJoin !== null && joins[openJoin] ? openJoin : null;
     const importBtn = onImport ? <label className="g-btn tiny file">IMPORT<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) onImport(e.target.files); e.target.value = ''; }} /></label> : null;
@@ -509,6 +511,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <aside className={'g-lib' + (libOpen ? ' open' : '')} aria-label="Library">
                 <div className="g-row"><span className="g-ptitle">LIBRARY</span><span className="g-sp" />{importBtn}</div>
                 <input className="g-libsearch" type="search" placeholder="Search tracks" aria-label="Search library" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <GenreFilter items={items} value={genreSel} onChange={setGenreSel} />
                 <div className="g-liblist" role="list">
                     {shown.map((i) => { const inSet = trackIds.includes(i.meta.id); return <button type="button" role="listitem" key={i.meta.id} className={'g-librow' + (inSet ? ' in' : '')} draggable={!inSet}
                         onDragStart={(e) => { e.dataTransfer.setData('text/g31-track', i.meta.id); e.dataTransfer.effectAllowed = 'copy'; }}
@@ -531,7 +534,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     <div style={{ height: RULER_H }} className="g-tlcorner"><span className="g-ptitle">TRACKS</span></div>
                     {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '') + (dragIx === ix ? ' dragging' : '')} style={{ height: LANE_H, ...(dragIx === ix ? { transform: `translateY(${dragDy}px)` } : {}) }}>
                         <span className="g-arrnum" style={{ background: laneColor(ix) }}>{ix + 1}</span>
-                        <span className="g-tlhn"><b title={it.meta.name}>{trackLabel(it.meta)}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? <span className="g-drift"><Tip label="Tempo not steady" text="The beat of this track is not steady (it drifts from one fixed tempo). SYNC, loops and transitions use one tempo, so they may slip off the beat later in the track.">~</Tip></span> : null}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
+                        <span className="g-tlhn"><b title={it.meta.name}>{trackLabel(it.meta)}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? <span className="g-drift"><Tip label="Tempo not steady" text="The beat of this track is not steady (it drifts from one fixed tempo). SYNC, loops and transitions use one tempo, so they may slip off the beat later in the track.">~</Tip></span> : null}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}<GenreChip g={it.meta.genre} /></span></span>
                         <button type="button" className="g-grip" aria-label={`Drag to re-order ${it.meta.name}. Or press Up and Down.`} title="Drag to change the order (Up/Down keys too)"
                             onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); pushUndo(); rowDrag.current = { from: ix, cur: ix, y0: e.clientY }; setDragIx(ix); setDragDy(0); }}
                             onPointerMove={(e) => { const d = rowDrag.current; if (!d) return; const dy = e.clientY - d.y0; const to = Math.max(0, Math.min(nLanes - 1, Math.round(d.from + dy / LANE_H))); if (to !== d.cur) { moveTrack(d.cur, to); d.cur = to; setDragIx(to); } setDragDy(dy - (d.cur - d.from) * LANE_H); }}
