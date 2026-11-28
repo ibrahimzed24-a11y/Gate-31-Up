@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
+import { PluginPanel } from './PluginPanel';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import type { Engine } from '../engine/engine';
 import type { StudioHandle } from '../engine/studio';
@@ -555,6 +556,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
                     onLoadDecks={onLoadDecks} />
+                <PluginPanel plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} locked={joins[openJ].locked} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />
             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">

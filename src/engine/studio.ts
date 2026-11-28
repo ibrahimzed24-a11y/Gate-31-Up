@@ -5,6 +5,7 @@
 
 import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
+import type { PluginInstance } from './plugins';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
 export type { FxSlot, FxType } from './fx';
 export { FX_DEFS, MAX_FX_SLOTS, defaultFx } from './fx';
@@ -34,6 +35,8 @@ export interface TransitionSpec {
     curves: TransitionCurves;
     /** mix-bus FX slots (max 3 active), rendered by the same engine path for preview and export */
     fx: FxSlot[];
+    /** transition plugins (FX lane, positions in master beats from the transition start); optional so old sets and presets still load */
+    plugins?: PluginInstance[];
     locked: boolean;
 }
 

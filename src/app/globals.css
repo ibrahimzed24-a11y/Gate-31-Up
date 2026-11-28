@@ -504,3 +504,31 @@ body { background: var(--bg); }
 .g-split.y.inline { position: relative; bottom: auto; left: auto; right: auto; width: 100%; height: 12px; }
 @media (min-width: 901px) { .g-dock .g-dockbody { max-height: var(--dock-h, 38vh); } .g-waverow .g-zoom { height: var(--wave-h, 118px); } }
 .g-split { user-select: none; }
+
+/* ---- transition plugin panel ---- */
+.g-pp { margin-top: 14px; padding: 12px; border-radius: 18px; box-shadow: inset 4px 4px 9px var(--sh), inset -4px -4px 9px var(--hi); }
+.g-pp-lane { position: relative; height: 62px; margin: 8px 0 12px; border-radius: 12px; background: rgba(0,0,0,.04); touch-action: none; }
+.g-pp-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--sh); opacity: .5; } .g-pp-tick.bar { opacity: 1; }
+.g-pp-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink2); font-size: 11px; }
+.g-pp-blk { position: absolute; height: 22px; border-radius: 8px; color: #fff; font: 800 9px/22px Montserrat, sans-serif; letter-spacing: 1px; padding: 0 8px; overflow: hidden; white-space: nowrap; cursor: grab; box-shadow: 2px 2px 5px var(--sh); }
+.g-pp-blk.sel { outline: 2px solid var(--ink); outline-offset: 1px; } .g-pp-blk.off { opacity: .4; }
+.g-pp-edge { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: ew-resize; background: rgba(255,255,255,.35); }
+.g-pp-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+.g-pp-rack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-content: start; }
+.g-pp-fam { display: flex; flex-direction: column; gap: 6px; } .g-pp-fam.soon { opacity: .55; }
+.g-pp-chip { text-align: left; border: 0; background: var(--bg); color: var(--ink); border-radius: 14px; padding: 8px 10px; box-shadow: 3px 3px 7px var(--sh), -3px -3px 7px var(--hi); cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-family: inherit; }
+.g-pp-chip b { font-size: 12px; } .g-pp-chip small { color: var(--ink2); font-size: 10px; } .g-pp-chip.soon { box-shadow: none; border: 1.5px dashed var(--sh); cursor: default; }
+.g-pp-chip:disabled { opacity: .5; cursor: default; }
+.g-pp-params { min-width: 0; }
+.g-pp-knobs { display: flex; gap: 16px; align-items: flex-start; justify-content: space-around; margin: 10px 0; }
+.g-pp-knob { text-align: center; width: 92px; cursor: ns-resize; outline: none; touch-action: none; } .g-pp-knob b { display: block; margin-top: 6px; font-size: 13px; } .g-pp-knob span { font: 800 9px Montserrat; letter-spacing: 1.5px; color: var(--ink2); }
+.g-pp-dial { width: 60px; height: 60px; border-radius: 50%; margin: auto; box-shadow: 5px 5px 11px var(--sh), -5px -5px 11px var(--hi); position: relative; }
+.g-pp-dial i { position: absolute; left: 50%; top: 6px; width: 3px; height: 18px; margin-left: -1.5px; background: var(--accent); border-radius: 2px; transform-origin: 50% 24px; }
+.g-pp-knob:focus-visible .g-pp-dial { outline: 2px solid var(--accent); }
+.g-pp-len { text-align: center; } .g-pp-len b { min-width: 60px; }
+.g-pp-opts { display: flex; gap: 14px; flex-wrap: wrap; justify-content: space-between; }
+.g-pp-seg { display: inline-flex; margin-top: 4px; border-radius: 12px; padding: 3px; box-shadow: inset 3px 3px 6px var(--sh), inset -3px -3px 6px var(--hi); }
+.g-pp-seg button { border: 0; background: none; font: 700 10px Montserrat; letter-spacing: 1px; color: var(--ink2); padding: 6px 10px; border-radius: 9px; cursor: pointer; }
+.g-pp-seg button.on { background: var(--bg); color: var(--accent); box-shadow: 3px 3px 6px var(--sh), -3px -3px 6px var(--hi); }
+@media (max-width: 900px) { .g-pp-body { grid-template-columns: 1fr; } .g-pp-rack { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.g-pp .g-ptitle { font-size: 10px !important; letter-spacing: 1.5px; }

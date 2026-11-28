@@ -1,0 +1,51 @@
+// Transition plugin DATA MODEL (UI side). Pure JSON, no audio code: the engine reads PluginInstance[] from
+// TransitionSpec.plugins and renders it (preview and export must use the same path, like fx.ts).
+// Positions are in MASTER BEATS from the start of the transition, so they follow the beat grid and survive tempo changes.
+
+export type PluginFamily = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export const FAMILIES: Record<PluginFamily, string> = {
+    A: 'EQ & FILTER', B: 'TIME & RHYTHM', C: 'SPACE & ATMOSPHERE', D: 'BUILD-UP & ENERGY', E: 'CREATIVE & EXPERIMENTAL', F: 'INTELLIGENT',
+};
+export type PluginId = 'filterSweep' | 'bassSwap' | 'echoOut' | 'beatRepeat' | 'reverbWash' | 'tapeStop';
+export type PluginCurve = 'lin' | 'ease' | 'step' | 'draw';
+
+export interface PluginInstance {
+    id: string;
+    plugin: PluginId;
+    on: boolean;
+    /** master beats after the transition start (0 = at the start) */
+    startBeat: number;
+    lengthBeats: number;
+    /** overall effect amount 0..100 */
+    amount: number;
+    /** the plugin's main parameter 0..100 (see PLUGIN_DEFS[..].main) */
+    main: number;
+    /** 'beat' = start and length snap to whole beats; 'free' = any position */
+    sync: 'beat' | 'free';
+    curve: PluginCurve;
+    /** 'auto' fires when the transition reaches startBeat; 'manual' waits for the DJ's button on the Live strip */
+    trigger: 'auto' | 'manual';
+}
+
+export interface PluginDef {
+    label: string; family: PluginFamily; blurb: string; color: string;
+    /** label and display format of the main parameter */
+    main: { label: string; fmt: (v: number) => string };
+    defaultLength: number; defaultMain: number; defaultAmount: number;
+}
+const pct = (v: number) => Math.round(v) + '%';
+export const PLUGIN_DEFS: Record<PluginId, PluginDef> = {
+    filterSweep: { label: 'Filter Sweep', family: 'A', blurb: 'LP/HP sweep on the outgoing deck', color: '#19A9DC', main: { label: 'CUTOFF', fmt: (v) => (200 * Math.pow(100, v / 100) / 1000).toFixed(1) + ' kHz' }, defaultLength: 16, defaultMain: 60, defaultAmount: 70 },
+    bassSwap: { label: 'Bass Swap', family: 'A', blurb: 'Kick and bass hand over', color: '#7c5cd6', main: { label: 'SWAP POINT', fmt: pct }, defaultLength: 8, defaultMain: 50, defaultAmount: 100 },
+    echoOut: { label: 'Echo Out', family: 'B', blurb: 'Tail repeats, deck leaves', color: '#e8745f', main: { label: 'DIVISION', fmt: (v) => (v < 34 ? '1/2' : v < 67 ? '1/4' : '1/8') }, defaultLength: 8, defaultMain: 50, defaultAmount: 60 },
+    beatRepeat: { label: 'Beat Repeat', family: 'B', blurb: 'Loops a slice', color: '#2fae7b', main: { label: 'SLICE', fmt: (v) => (v < 34 ? '1/2 beat' : v < 67 ? '1/4 beat' : '1/8 beat') }, defaultLength: 2, defaultMain: 50, defaultAmount: 100 },
+    reverbWash: { label: 'Reverb Wash', family: 'C', blurb: 'Washes the outgoing deck', color: '#d9a21b', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 65, defaultAmount: 55 },
+    tapeStop: { label: 'Tape Stop', family: 'E', blurb: 'Slows to a halt', color: '#c2548a', main: { label: 'STOP TIME', fmt: (v) => (0.2 + v / 100 * 1.8).toFixed(1) + ' s' }, defaultLength: 1, defaultMain: 40, defaultAmount: 100 },
+};
+export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'beatRepeat', 'reverbWash', 'tapeStop'];
+
+let puid = 0;
+export function newPlugin(plugin: PluginId, startBeat = 0, lengthBeats?: number): PluginInstance {
+    const d = PLUGIN_DEFS[plugin];
+    return { id: 'pl' + Date.now().toString(36) + (++puid), plugin, on: true, startBeat, lengthBeats: lengthBeats ?? d.defaultLength, amount: d.defaultAmount, main: d.defaultMain, sync: 'beat', curve: 'ease', trigger: 'auto' };
+}
