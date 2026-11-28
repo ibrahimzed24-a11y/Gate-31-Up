@@ -1,6 +1,7 @@
 'use client';
 import { Tip } from './Tip';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
+import { checklist } from '../engine/readout';
 import { autoCuePoints } from '../engine/autocue';
 import { CHAINS, applyChain } from '../engine/chains';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -507,8 +508,12 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         return <span key={c.kind} className="g-poswrap"><button type="button" className={'g-btn tiny g-pos' + (on ? ' on' : '')} disabled={spec.locked} aria-pressed={on} title={c.reasons.join(', ')}
                             onClick={() => { stopPreview(); setSpec({ ...spec, ...f }); }}><b>{i + 1}</b> {c.title} <i>{c.score}</i></button>
                             <Tip label={'Why: ' + c.title} text={c.reasons.join('. ') + '. Starts at bar ' + (c.aBar + 1) + ' of A, bar ' + (c.bBar + 1) + ' of B, ' + c.bars + ' bars. Suggested plugin: ' + c.plugin + '.'}>i</Tip></span>; })}
+                    <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
                     {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
                 </div>}
+                {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
+                    const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
+                    return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
                 <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
                         onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline"
