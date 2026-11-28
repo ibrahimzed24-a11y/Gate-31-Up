@@ -174,7 +174,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const [zoom, setZoom] = useState(1); const zoomRef = useRef(1); zoomRef.current = zoom;
     const [curveLane, setCurveLane] = useState<'xfade' | 'filter' | 'eqLow' | 'eqMid' | 'eqHigh'>('xfade');
     const pendScroll = useRef<number | null>(null);
-    const edRef = useRef<{ kind: 'pt' | 'start' | 'end'; beat?: number; x0: number; orig: TransitionSpec; top: number; h: number } | null>(null);
+    const edRef = useRef<{ kind: 'pt' | 'start' | 'end' | 'bass'; beat?: number; x0: number; orig: TransitionSpec; top: number; h: number } | null>(null);
     const [boxW, setBoxW] = useState(900);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     // Follow: the view chases the playhead. Any manual scroll or zoom gesture turns it off until the Follow button is pressed.
@@ -631,7 +631,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                             const top = RULER_H + k * LANE_H + 2, H = LANE_H * 2 - 4, cT = 22, cH = H - 40;
                             const pts = (j.curves as TransitionCurves)[curveLane];
                             const totA = metas[k] ? Math.floor((metas[k].duration - metas[k].firstBeat) / (60 / (metas[k].bpm || 120))) : 64;
-                            const begin = (kind: 'pt' | 'start' | 'end', beat?: number) => (e: React.PointerEvent) => {
+                            const begin = (kind: 'pt' | 'start' | 'end' | 'bass', beat?: number) => (e: React.PointerEvent) => {
                                 if (j.locked) return; e.preventDefault(); e.stopPropagation(); (e.target as Element).setPointerCapture(e.pointerId);
                                 edRef.current = { kind, beat, x0: e.clientX, orig: j, top: (e.currentTarget as Element).closest('svg')!.getBoundingClientRect().top + cT, h: cH };
                             };
@@ -643,6 +643,9 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                     editJoin(k, { ...o, curves });
                                 } else if (d.kind === 'start') {
                                     editJoin(k, { ...o, startBeatA: Math.max(0, Math.min(totA - o.lengthBeats, Math.round(o.startBeatA + dB))) });
+                                } else if (d.kind === 'bass') {
+                                    const S = Math.max(1, Math.min(o.lengthBeats, Math.round((o.bassSwapBeat ?? o.lengthBeats / 2) + dB))); const sh = shapeFor('main-main', o.lengthBeats, S);
+                                    editJoin(k, { ...o, curves: sh.curves, bassSwapBeat: sh.bassSwapBeat });
                                 } else {
                                     const L = Math.min(Math.max(4, totA - o.startBeatA), Math.max(4, Math.min(64, Math.round(o.lengthBeats + dB))));
                                     editJoin(k, { ...o, lengthBeats: L, curves: resampleCurves(o.curves, L) });
@@ -654,11 +657,26 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                 <rect x={12} y={cT} width={w} height={cH} rx={8} fill="var(--bg)" opacity={0.55} />
                                 <polyline fill="none" stroke={col} strokeWidth={2} points={pts.map((q) => `${(12 + q.beat * bpx).toFixed(1)},${(cT + (1 - q.v) * cH).toFixed(1)}`).join(' ')} />
                                 {pts.map((q) => <circle key={q.beat} cx={12 + q.beat * bpx} cy={cT + (1 - q.v) * cH} r={6} fill="var(--bg)" stroke={col} strokeWidth={2.2} style={{ cursor: j.locked ? 'default' : 'ns-resize' }} onPointerDown={begin('pt', q.beat)} aria-label={`Curve point at beat ${q.beat}`} />)}
+                                {j.bassSwapBeat !== undefined && w > 120 && (() => { const bx = 12 + j.bassSwapBeat * bpx; return <g style={{ cursor: j.locked ? 'default' : 'ew-resize' }} opacity={j.locked ? 0.4 : 1} onPointerDown={begin('bass')} role="slider" aria-label="Drag: when the kick and bass hand over to the new track" aria-valuenow={j.bassSwapBeat}>
+                                    <title>Drag: when the kick and bass hand over to the new track</title>
+                                    <line x1={bx} y1={cT} x2={bx} y2={cT + cH} stroke="#8b5cf6" strokeWidth={2} strokeDasharray="4 3" />
+                                    <rect x={bx - 22} y={cT + cH - 20} width={44} height={18} rx={9} fill="#8b5cf6" /><text x={bx} y={cT + cH - 7} textAnchor="middle" fontSize={10} fontWeight={700} fill="#fff" style={{ pointerEvents: 'none' }}>BASS</text>
+                                </g>; })()}
                                 {([['start', 12], ['end', 12 + w]] as const).map(([kd, x]) => <g key={kd} style={{ cursor: 'ew-resize' }} opacity={j.locked ? 0.3 : 1} onPointerDown={begin(kd)} role="slider" aria-label={kd === 'start' ? 'Drag: where the blend starts' : 'Drag: how long the blend lasts'} aria-valuenow={kd === 'start' ? j.startBeatA : j.lengthBeats}>
                                     <rect x={x - 6} y={H / 2 - 15} width={12} height={30} rx={6} fill="var(--hi)" stroke="var(--sh)" />
                                     <line x1={x - 1.8} y1={H / 2 - 7} x2={x - 1.8} y2={H / 2 + 7} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" /><line x1={x + 1.8} y1={H / 2 - 7} x2={x + 1.8} y2={H / 2 + 7} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
                                 </g>)}
                             </svg>;
+                        })()}
+                        {plan && openJ !== null && joins[openJ] && plan.tls[openJ] && (plan.joinEnd[openJ] - plan.joinStart[openJ]) * pps > 210 && (() => {
+                            const k = openJ, j = joins[k], m = metas[k]; const x0 = plan.joinStart[k] * pps;
+                            const totA = m ? Math.floor((m.duration - m.firstBeat) / (60 / (m.bpm || 120))) : 64, maxL = Math.max(4, Math.min(64, totA - Math.round(j.startBeatA)));
+                            const setLen = (L0: number) => { if (j.locked) return; const L = Math.max(4, Math.min(maxL, L0)); if (L === j.lengthBeats) return; editJoin(k, { ...j, lengthBeats: L, curves: resampleCurves(j.curves, L), bassSwapBeat: j.bassSwapBeat === undefined ? undefined : Math.max(1, Math.min(L, Math.round(j.bassSwapBeat * L / j.lengthBeats))) }); };
+                            return <div className="g-zpill" style={{ left: x0 + 26, top: RULER_H + k * LANE_H + 8 }} role="group" aria-label="Length of this transition">
+                                <button type="button" aria-label="Shorter by 4 beats" disabled={j.locked || j.lengthBeats <= 4} onClick={() => setLen(j.lengthBeats - 4)}>-</button>
+                                <span>{j.lengthBeats / 4} bars</span>
+                                <button type="button" aria-label="Longer by 4 beats" disabled={j.locked || j.lengthBeats >= maxL} onClick={() => setLen(j.lengthBeats + 4)}>+</button>
+                            </div>;
                         })()}
                         {seekMark !== null && <div className="g-playhead g-pend" aria-hidden="true" style={{ left: seekMark * pps }} />}
                         {playing && <div className="g-playhead" ref={headEl} style={{ left: playXRef.current * pps }} />}
