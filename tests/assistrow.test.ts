@@ -8,7 +8,7 @@ describe('copy recipe to lanes', () => {
         const spec = { ...defaultSpec(meta('a', 124), meta('b', 124)), eqRecipe: true }, baked = bakeRecipe(spec);
         expect(baked.eqRecipe).toBe(false);
         const S = baked.bassSwapBeat!;
-        expect(evalCurve(baked.curves.eqLow, S - 2)).toBe(0); expect(evalCurve(baked.curves.eqLow, S)).toBe(1); // lows: one hand-off on the swap beat
+        expect(evalCurve(baked.curves.eqLow, S - 4)).toBeLessThan(0.05); expect(evalCurve(baked.curves.eqLow, S)).toBeCloseTo(0.5, 1); expect(evalCurve(baked.curves.eqLow, S + 4)).toBeGreaterThan(0.95); // lows: two-bar ramp centred on the swap beat
         expect(evalCurve(baked.curves.eqHigh, 0)).toBeLessThan(0.05); // incoming highs start low
         expect(evalCurve(baked.curves.eqMid, baked.lengthBeats)).toBeGreaterThan(0.95); // outgoing mids are gone by the end
         expect(baked.curves.xfade).toEqual(spec.curves.xfade); // the volume lane is untouched

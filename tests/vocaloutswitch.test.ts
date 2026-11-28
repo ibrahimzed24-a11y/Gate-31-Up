@@ -18,7 +18,7 @@ describe('vocal out label', () => {
 describe('bass label', () => {
     it('auto goes gradual when a vocal leans on the outgoing bass', () => {
         expect(bassLabel({ ...sp }, g(true, [[2, 10]]))).toContain('gradual');
-        expect(bassLabel({ ...sp }, g(null))).toBe('auto: one step');
+        expect(bassLabel({ ...sp }, g(null))).toContain('gradual');
         expect(bassLabel({ ...sp, gradualBass: 'off' }, g(true, [[2, 10]]))).toBe('one step');
     });
 });

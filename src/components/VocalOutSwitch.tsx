@@ -14,7 +14,7 @@ export function vocalOutLabel(spec: VocalSpec, a?: TrackGrid, b?: TrackGrid): st
 /** the bass hand-off words: what AUTO will pick for this pair */
 export function bassLabel(spec: VocalSpec & { startBeatA: number; lengthBeats: number }, a?: TrackGrid): string {
     const m = spec.gradualBass ?? 'auto';
-    return m === 'auto' ? `auto: ${gradualBassOn(spec, a) ? 'gradual, a vocal leans on the bass' : 'one step'}` : m === 'on' ? 'gradual' : 'one step';
+    return m === 'auto' ? `auto: ${gradualBassOn(spec, a) ? 'gradual, two bars' : 'one step'}` : m === 'on' ? 'gradual' : 'one step';
 }
 
 function Seg<T extends string>({ value, opts, onSet, disabled, label }: { value: T; opts: [T, string][]; onSet: (v: T) => void; disabled?: boolean; label: string }) {
