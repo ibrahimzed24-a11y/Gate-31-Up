@@ -7,7 +7,7 @@ import { PRESETS } from '../engine/presets';
 import { gridAsync } from '../engine/gridClient';
 import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } from '../engine/store';
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
-import { autoCuePoints } from '../engine/autocue';
+import { autoCuePoints, phrasePoints } from '../engine/autocue';
 import { keyStyle, ALL_KEYS } from '../engine/keycolor';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
@@ -86,7 +86,7 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
                 const OWd = o.width, OHd = o.height; oc.fillStyle = ink; oc.globalAlpha = 0.28; for (const b of ev) if (b.beat_in_bar === 1 && b.bar_index % 4 === 0) oc.fillRect((b.time_seconds / m.duration) * OWd, 0, 1, OHd * 0.22); oc.globalAlpha = 1;
             } else if (bl) { const k0 = Math.ceil((p - span / 2 - m.firstBeat) / bl), k1 = Math.floor((p + span / 2 - m.firstBeat) / bl); for (let k = k0; k <= k1; k++) { const t = m.firstBeat + k * bl, x = ((t - p) / span + 0.5) * W; zc.globalAlpha = k % 4 === 0 ? 0.8 : 0.45; zc.fillStyle = k % 4 === 0 ? accent : ink; zc.fillRect(x, 0, k % 4 === 0 ? 2 : 1, H); } zc.globalAlpha = 1; }
             if (d.loop.on) { const x1 = ((d.loop.start - p) / span + 0.5) * W, x2 = ((d.loop.end - p) / span + 0.5) * W; zc.fillStyle = 'rgba(255,176,32,.22)'; zc.fillRect(x1, 0, x2 - x1, H); }
-            for (const c of d.phraseCues()) { const x = ((c.t - p) / span + 0.5) * W; if (x < -2 || x > W + 2) continue; zc.fillStyle = 'rgba(255,255,255,.55)'; zc.fillRect(x, 0, 1, H * 0.35); }
+            for (const c of d.phraseCues()) { const x = ((c.t - p) / span + 0.5) * W; if (x < -2 || x > W + 2) continue; zc.fillStyle = 'rgba(255,255,255,.9)'; zc.fillRect(x - 1, 0, 3, H * 0.6); zc.fillStyle = 'rgba(0,0,0,.55)'; zc.fillRect(x + 2, 0, 22, 12); zc.fillStyle = '#fff'; zc.font = 'bold 10px sans-serif'; zc.fillText(String(c.bar), x + 4, 10); }
             d.cues.forEach((c, i) => { if (c === null) return; const x = ((c - p) / span + 0.5) * W; zc.fillStyle = ['#ff5470', '#ffb020', '#34d399', accent][i]; zc.fillRect(x, 0, 3, H); });
             zc.fillStyle = accent; zc.fillRect(W / 2 - 1, 0, 2, H);
             const OW = o.width, OH = o.height, per = hi.length / OW; oc.fillStyle = wave; oc.globalAlpha = .7;
@@ -205,7 +205,8 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
                 <select aria-label="Beat jump size" value={jumpSize} onChange={(e) => setJumpSize(parseFloat(e.target.value))}>{[0.25, 0.5, 1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={n}>{n < 1 ? (n === 0.5 ? '1/2' : '1/4') : n} beat{n > 1 ? 's' : ''}</option>)}</select>
                 <button type="button" disabled={!m} className="g-btn ghost" onClick={() => doJump(1)} aria-label={`Jump forward ${jumpSize} beats`} title="Jump forward, keeps the beat phase">▶</button></span></div>
         <div className="g-row g-hots">{[0, 1, 2, 3].map((i) => <button type="button" key={i} disabled={!m} title={dk && dk.autoCues[i] && dk.cues[i] !== null ? 'Auto cue point (set or clear it yourself and it becomes yours)' : undefined} className={'g-btn cue c' + i + (dk && dk.cues[i] !== null ? ' set' : '') + (dk && dk.autoCues[i] && dk.cues[i] !== null ? ' auto' : '')} onClick={() => { d()?.hotCue(i, clr); if (clr) setClr(false); f(); }}>{clr ? '×' : ''}{i + 1}</button>)}
-            {dk && m && (() => { const ph = dk.phraseCues(), hid = dk.phraseHiddenCount(); if (!ph.length && !hid) return null; return <div className="g-phr" role="group" aria-label="Phrase cues" title="Phrase cues: the first beat, then every 8 bars. Tap to jump. Use the x button next to the pads (delete mode) to hide one.">
+            {dk && m && (() => { const ph = dk.phraseCues(), hid = dk.phraseHiddenCount(); if (!ph.length && !hid) return <div className="g-phr" role="note"><span className="g-klabel">PHRASES</span><small className="g-note">none: the beat grid for this track is not reliable enough to place them</small></div>; return <div className="g-phr" role="group" aria-label="Phrase cues" title="Phrase cues: the first beat, then every 8 bars. Tap to jump. Use the x button next to the pads (delete mode) to hide one.">
+                <span className="g-klabel" title="Automatic cues: the first beat, then every 8 bars. Tap one to jump there.">PHRASES</span>
                 {ph.map((c) => <button type="button" key={c.bar} className={'g-btn tiny phr' + (clr ? ' del' : '')} title={`Bar ${c.bar}, ${Math.floor(c.t / 60)}:${String(Math.floor(c.t % 60)).padStart(2, '0')}`} onClick={() => { if (clr) dk.phraseHide(c.bar); else dk.seek(c.t); f(); }}>{clr ? '×' : ''}{c.bar}</button>)}
                 {hid > 0 && <button type="button" className="g-btn tiny ghost" onClick={() => { dk.phraseRestore(); f(); }}>show {hid} hidden</button>}</div>; })()}
             <button type="button" className={'g-btn ghost' + (clr ? ' on' : '')} onClick={() => setClr(!clr)}>clear</button>
@@ -290,12 +291,12 @@ export function App() {
     const applyAutoCues = (di: number, quiet = false) => {
         const dk = engine.decks[di], m = dk?.meta;
         if (!dk || !m) return;
-        const r = autoCuePoints(m);
+        const pp = phrasePoints(m), r0 = autoCuePoints(m), r = pp ? { points: pp.map((c) => c.t), how: 'phrases' as const } : r0; // pads: the first four phrase cues (first beat, +8, +16, +24 bars)
         if (!r) { if (!quiet) setStatus(`Deck ${'AB'[di]}: auto cues skipped — the beat grid is not confident enough. Set cues manually or fix the grid.`); return; }
         let n = 0;
         r.points.slice(0, 4).forEach((t, i) => { if (dk.manualCues[i]) return; dk.cues[i] = t; dk.autoCues[i] = true; n++; });
         for (let i = r.points.length; i < 4; i++) if (!dk.manualCues[i] && dk.autoCues[i]) { dk.cues[i] = null; dk.autoCues[i] = false; }
-        if (n && !quiet) setStatus(`Deck ${'AB'[di]}: ${n} auto cue${n > 1 ? 's' : ''} set — ${r.how === 'sections' ? 'first beat plus detected section changes (measured energy analysis)' : 'every 16 beats on the beat grid (no clear sections found)'}.`);
+        if (n && !quiet) setStatus(`Deck ${'AB'[di]}: ${n} auto cue${n > 1 ? 's' : ''} set — ${r.how === 'phrases' ? 'the first beat, then every 8 bars (phrase cues, from the beat grid)' : r.how === 'sections' ? 'first beat plus detected section changes (measured energy analysis)' : 'every 16 beats on the beat grid (no clear sections found)'}.`);
         bump();
     };
     if (typeof window !== 'undefined') (window as unknown as { __g31ac: typeof applyAutoCues }).__g31ac = applyAutoCues; // debug/verification handle

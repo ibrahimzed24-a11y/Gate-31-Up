@@ -30,11 +30,42 @@ export class CueBus {
     setCue(i: 0 | 1, on: boolean) { this.cueOn[i] = on; this.apply(); }
     setMix(v: number) { this.mix = Math.max(0, Math.min(1, v)); this.apply(); this.save(); }
     setVolume(v: number) { this.volume = Math.max(0, Math.min(1, v)); this.apply(); this.save(); }
-    /** route the cue bus to this output device. Returns '' or the reason it failed. */
+    /** true when the main context drives a 4+ channel device (a DJ controller): main on outputs 1-2, cue on outputs 3-4 */
+    multi = false; private merger: ChannelMergerNode | null = null; private spM: ChannelSplitterNode | null = null; private spC: ChannelSplitterNode | null = null;
+    /** how many channels does this output have? (a throwaway context on that device, so the live sound is not disturbed) */
+    static async channelsOf(id: string): Promise<number> {
+        try { const C = window.AudioContext as unknown as new (o: object) => AudioContext; const t = new C({ sinkId: id }); const n = t.destination.maxChannelCount; await t.close(); return n; } catch { return 2; }
+    }
+    private plain(err: unknown): string {
+        const n = (err as { name?: string })?.name;
+        if (n === 'NotAllowedError' || n === 'SecurityError') return 'The browser did not allow that output. Press Choose output again and allow it.';
+        if (n === 'NotFoundError' || n === 'AbortError' || n === 'OverconstrainedError') return 'That output is not available. Is it plugged in and switched on?';
+        return 'Could not use that output. Check that it is plugged in, then try again.';
+    }
+    private toStereoMain() {
+        const e = this.e, c = e.ctx;
+        if (this.merger) { try { e.analyser.disconnect(); this.out.disconnect(this.spC!); } catch { /* */ } this.merger.disconnect(); this.merger = this.spM = this.spC = null; e.analyser.connect(c.destination); this.out.connect(this.meter); this.out.connect(this.dest); }
+        this.multi = false;
+    }
+    private toMulti() {
+        const e = this.e, c = e.ctx; if (this.merger) return;
+        c.destination.channelCount = Math.min(4, c.destination.maxChannelCount); c.destination.channelCountMode = 'explicit'; c.destination.channelInterpretation = 'discrete';
+        const m = c.createChannelMerger(4), sm = c.createChannelSplitter(2), sc = c.createChannelSplitter(2);
+        e.analyser.disconnect(); e.analyser.connect(sm); sm.connect(m, 0, 0); sm.connect(m, 1, 1); this.out.connect(sc); sc.connect(m, 0, 2); sc.connect(m, 1, 3); m.connect(c.destination);
+        this.merger = m; this.spM = sm; this.spC = sc; this.multi = true; this.audio.pause();
+    }
+    /** route the cue bus to this output device. Returns '' or the reason it failed (plain words). A controller with 4+ outputs carries main on 1-2 and cue on 3-4 (the DDJ-REV1 case); other devices get the cue through a second player. */
     async setDevice(id: string, label = ''): Promise<string> {
-        if (!cueSupported()) return 'This browser cannot choose an audio output (use Chrome or Edge).';
-        try { await (this.audio as HTMLAudioElement & { setSinkId(id: string): Promise<void> }).setSinkId(id); await this.audio.play(); }
-        catch (err) { this.error = String((err as Error)?.message || err); return 'Could not use that output: ' + this.error; }
+        if (!cueSupported()) return 'This browser cannot choose an audio output. Use Chrome or Edge.';
+        const ctx = this.e.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void>; sinkId?: string };
+        try {
+            const ch = typeof ctx.setSinkId === 'function' ? await CueBus.channelsOf(id) : 2;
+            if (ch >= 4) { await ctx.setSinkId!(id); this.toMulti(); }
+            else {
+                if (this.multi) { this.toStereoMain(); await ctx.setSinkId?.(''); }
+                await (this.audio as HTMLAudioElement & { setSinkId(id: string): Promise<void> }).setSinkId(id); await this.audio.play();
+            }
+        } catch (err) { this.error = String((err as Error)?.message || err); return this.plain(err); }
         this.deviceId = id; this.deviceLabel = label || id; this.error = ''; this.apply(); this.save(); return '';
     }
     /** browser output picker (Chrome 110+), else null so the caller falls back to enumerateDevices */
