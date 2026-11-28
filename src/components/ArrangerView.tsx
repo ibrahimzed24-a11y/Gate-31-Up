@@ -144,6 +144,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         const [showAdv, setShowAdv] = useState(false);
     const [libOpen, setLibOpen] = useState(false);
     const [bandMap, setBandMap] = useState<Record<string, Bands>>({});
+    const [dockOpen, setDockOpen] = useState(true);
     const [dock, setDock] = useState<'transition' | 'auto' | 'decks'>('transition');
     const [takes, setTakes] = useState<Record<string, TransitionSpec[]>>({});
     const [takeIx, setTakeIx] = useState<Record<string, number>>({});
@@ -470,9 +471,10 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         </div>
 
         {/* dock: everything you edit, inside the same screen */}
-        <section className="g-dock" aria-label="Studio editor dock">
+        <section className={'g-dock' + (dockOpen ? '' : ' collapsed')} aria-label="Studio editor dock">
+            <button type="button" className="g-dockgrip" aria-expanded={dockOpen} aria-label={dockOpen ? 'Collapse the editor' : 'Open the editor'} onClick={() => setDockOpen((v) => !v)}><i /></button>
             <div className="g-dockbar" role="tablist" aria-label="Editor">
-                {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => setDock(k)}>{l}</button>)}
+                {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
                 <span className="g-sp" />
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span>}
             </div>
