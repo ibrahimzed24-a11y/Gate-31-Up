@@ -242,8 +242,11 @@ export function buildSetFxBus(
  */
 export async function buildSet(
     ctx: BaseAudioContext, tracks: StudioTrack[], joins: TransitionSpec[], dest: AudioNode,
-    stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0 = 0.05,
+    stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0Real = 0.05, seek = 0,
 ): Promise<StudioHandle> {
+    // seek: start playing `seek` seconds into the set. The timeline origin moves back by seek;
+    // each track that is already running starts now, at the matching source offset.
+    const t0 = t0Real - seek;
     const plan = planSet(joins, tracks.map((t) => t.meta));
     const fxBus = buildSetFxBus(ctx, joins, plan, t0, dest);
     const nJ = joins.length;
@@ -252,9 +255,11 @@ export async function buildSet(
     for (let i = 0; i < tracks.length; i++) {
         const srcOff = i > 0 ? plan.tls[i - 1].tBin : 0;
         const rate = i < nJ ? plan.tls[i].rateA : plan.tls[i - 1].rateB;
-        const startWall = t0 + plan.starts[i];
-        const stopWall = t0 + plan.trackStop[i] + (i === tracks.length - 1 ? 0.1 : 0);
-        const nd = await buildTrack(ctx, tracks[i], rate, startWall, srcOff, stopWall, fxBus.input, stretchFn);
+        let startWall = t0 + plan.starts[i];
+        const stopWall = Math.max(t0Real + 0.02, t0 + plan.trackStop[i] + (i === tracks.length - 1 ? 0.1 : 0));
+        let src = srcOff;
+        if (startWall < t0Real) { src += (t0Real - startWall) * rate; startWall = t0Real; }
+        const nd = await buildTrack(ctx, tracks[i], rate, startWall, src, stopWall, fxBus.input, stretchFn);
         // insert the entrance HP between the Studio chain's LP and the track gain
         const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = filterHzB(0); hp.Q.value = 1;
         nd.filt.disconnect(); nd.filt.connect(hp); hp.connect(nd.gain);

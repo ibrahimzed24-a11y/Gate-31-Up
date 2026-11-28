@@ -225,11 +225,15 @@ export interface StudioHandle {
  * Build and start the mix on any BaseAudioContext (realtime preview or offline export).
  * t0: context-time the mix timeline starts at. One code path = preview and export sound identical.
  */
-export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0 = 0.05): Promise<StudioHandle> {
+export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0Real = 0.05, seek = 0): Promise<StudioHandle> {
+    // seek: begin `seek` seconds into the mix; the origin moves back, running tracks start now at the right source offset
+    const t0 = t0Real - seek;
     const tl = timeline(spec, A.meta, B.meta);
     const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
-    const a = await buildTrack(ctx, A, tl.rateA, t0, 0, t0 + tl.wallAStop, fxBus.input, stretchFn);
-    const b = await buildTrack(ctx, B, tl.rateB, t0 + tl.wallB0, tl.tBin, t0 + tl.duration + 0.1, fxBus.input, stretchFn);
+    const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;
+    const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + tl.wallAStop), fxBus.input, stretchFn);
+    const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
+    const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0);
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,

@@ -229,14 +229,14 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         return () => cancelAnimationFrame(raf);
     }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const play = async () => {
+    const play = async (seek = 0) => {
         if (!effSpec || !itemA || !itemB) return;
         engine.init(); setBusy('Preparing the mix…');
         try {
             stopPreview();
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
-            const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1);
-            handleRef.current = h; setPlaying(true);
+            const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1, seek);
+            handleRef.current = h; setPlaying(true); setPlayX(seek);
             setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
         } catch { setStatus('Could not start the studio preview.'); }
         setBusy('');
@@ -311,9 +311,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     // ---------- drag ----------
     type Drag =
-        | { kind: 'start' } | { kind: 'end' } | { kind: 'slide' }
+        | { kind: 'start' } | { kind: 'end' } | { kind: 'slide' } | { kind: 'move' }
         | { kind: 'pt'; lane: keyof TransitionCurves; beat: number };
-    const dragRef = useRef<{ d: Drag; x0: number; y0: number; orig: TransitionSpec } | null>(null);
+    const dragRef = useRef<{ d: Drag; x0: number; y0: number; orig: TransitionSpec; moved?: boolean; svgX?: number } | null>(null);
     const beatPx = tl ? tl.beatLenMaster / dur * (tlw - PAD * 2) : 10;
     const barPx = tl ? (tl.beatLenMaster * 4) / dur * (tlw - PAD * 2) : 0;
 
@@ -321,10 +321,12 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         if (!spec || spec.locked) return;
         e.preventDefault(); e.stopPropagation();
         (e.target as Element).setPointerCapture(e.pointerId);
-        dragRef.current = { d, x0: e.clientX, y0: e.clientY, orig: spec };
+        const sr = (e.currentTarget as Element).closest('svg')!.getBoundingClientRect();
+        dragRef.current = { d, x0: e.clientX, y0: e.clientY, orig: spec, svgX: e.clientX - sr.left };
     };
     const onDrag = (e: React.PointerEvent) => {
         const dr = dragRef.current; if (!dr || !tl) return;
+        if (Math.abs(e.clientX - dr.x0) + Math.abs(e.clientY - dr.y0) > 3) dr.moved = true;
         const o = dr.orig; const dBeats = (e.clientX - dr.x0) / Math.max(1, beatPx);
         const totalBeatsA = itemA ? Math.floor((itemA.meta.duration - itemA.meta.firstBeat) / (60 / (itemA.meta.bpm || 120))) : 64;
         let ns: TransitionSpec = o;
@@ -334,8 +336,13 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         } else if (dr.d.kind === 'end') {
             const L = Math.max(4, Math.min(64, Math.round(o.lengthBeats + dBeats)), 4);
             ns = { ...o, lengthBeats: Math.min(L, Math.max(4, totalBeatsA - o.startBeatA)), curves: resampleCurves(o.curves, Math.min(L, Math.max(4, totalBeatsA - o.startBeatA))) };
+        } else if (dr.d.kind === 'move') {
+            // whole transition block: both ends travel together, snapped to the beat (Shift = whole bars)
+            const q = e.shiftKey ? 4 : 1;
+            const s = Math.round((o.startBeatA + dBeats) / q) * q;
+            ns = { ...o, startBeatA: Math.max(0, Math.min(totalBeatsA - o.lengthBeats, s)) };
         } else if (dr.d.kind === 'slide') {
-            ns = { ...o, slideBeats: Math.max(-16, Math.min(16, Math.round(o.slideBeats + dBeats))) };
+            ns = { ...o, slideBeats: Math.max(-16, Math.min(16, (e.shiftKey ? 4 : 1) * Math.round((o.slideBeats + dBeats) / (e.shiftKey ? 4 : 1)))) };
         } else {
             const lane = dr.d.lane; const laneTop = laneTopOf(lane);
             const vEff = Math.max(0, Math.min(1, 1 - (e.clientY - laneTop) / CURVE_H));
@@ -349,7 +356,18 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         }
         setSpec(ns);
     };
-    const endDrag = () => { dragRef.current = null; };
+    const endDrag = () => {
+        const dr = dragRef.current; dragRef.current = null;
+        // a plain click (no drag) on a clip body is still a seek
+        if (dr && !dr.moved && tl && (dr.d.kind === 'slide' || dr.d.kind === 'move') && dr.svgX != null) void play(Math.max(0, Math.min(dur - 0.05, wallAt(dr.svgX))));
+    };
+    const nudge = (what: 'start' | 'slide', beats: number) => {
+        if (!spec || spec.locked || !itemA) return;
+        const totalA = Math.floor((itemA.meta.duration - itemA.meta.firstBeat) / (60 / (itemA.meta.bpm || 120)));
+        setSpec(what === 'start'
+            ? { ...spec, startBeatA: Math.max(0, Math.min(totalA - spec.lengthBeats, spec.startBeatA + beats)) }
+            : { ...spec, slideBeats: Math.max(-16, Math.min(16, spec.slideBeats + beats)) });
+    };
 
     const laneTopOf = (lane: keyof TransitionCurves) => lane === 'xfade' ? curvesY : lane === 'filter' ? curvesY + CURVE_H + 6 : curvesY + CURVE_H * 2 + 12;
 
@@ -425,12 +443,29 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         setPresetName(name); setStatus(`Transition preset "${name}" saved on this device.`);
                     }}>SAVE PRESET</button>
                     {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}
+                    <span className="g-nudge" role="group" aria-label="Nudge the blend">
+                        <button type="button" className="g-btn tiny" title="Blend 1 beat earlier" disabled={spec.locked} onClick={() => nudge('start', -1)}>◀</button>
+                        <span>BLEND</span>
+                        <button type="button" className="g-btn tiny" title="Blend 1 beat later" disabled={spec.locked} onClick={() => nudge('start', 1)}>▶</button>
+                    </span>
+                    <span className="g-nudge" role="group" aria-label="Nudge track B">
+                        <button type="button" className="g-btn tiny" title="Track B 1 beat earlier" disabled={spec.locked} onClick={() => nudge('slide', -1)}>◀</button>
+                        <span>TRACK B</span>
+                        <button type="button" className="g-btn tiny" title="Track B 1 beat later" disabled={spec.locked} onClick={() => nudge('slide', 1)}>▶</button>
+                    </span>
                     <span className="g-sp" />
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
                 </div>}
                 <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
-                        onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline">
+                        onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline"
+                        onPointerDown={(e) => {
+                            // click or tap anywhere on the ruler or lanes: play from that point (handles stop propagation, so they never seek)
+                            if (e.button !== 0 || !tl || (e.target as Element).closest('[data-nopick]')) return;
+                            const r = e.currentTarget.getBoundingClientRect();
+                            const t = Math.max(0, Math.min(dur - 0.05, wallAt(e.clientX - r.left)));
+                            void play(t);
+                        }}>
                         {/* bar ruler: ticks on every bar, labels on every 4th bar (mobile fix) */}
                         {bars.map((b) => <g key={b.n}>
                             <line x1={px(b.wall)} y1={14} x2={px(b.wall)} y2={svgH} stroke="var(--sh)" strokeWidth={b.n % 4 === 1 ? 1.6 : 0.7} opacity={b.n % 4 === 1 ? 0.9 : 0.45} />
@@ -445,24 +480,31 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
                         {bandsOf?.(itemB.meta.id) ? bandPaths(itemB.meta, bandsOf(itemB.meta.id)!, 'B', laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB).map((d, k) => <path key={k} d={d} stroke={BAND_COLORS[k]} strokeWidth={1.3} opacity={0.92} />)
                             : <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />}
+                        {/* lane B body: grab to slide the whole clip (snaps to the beat, Shift = bar) */}
+                        <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="transparent" style={{ cursor: spec.locked ? 'default' : 'grab' }} onPointerDown={beginDrag({ kind: 'slide' })} />
+                        {/* overlap: where both tracks sound together */}
+                        {tl.wallAStop > tl.wallB0 && <g pointerEvents="none">
+                            <rect x={px(tl.wallB0)} y={laneAy} width={Math.max(0, px(tl.wallAStop) - px(tl.wallB0))} height={LANE_H * 2 + GAP} fill="var(--accent)" opacity={0.07} />
+                            <text x={(px(tl.wallB0) + px(tl.wallAStop)) / 2} y={laneBy - 2} fontSize={9} fontWeight={700} letterSpacing={1.5} textAnchor="middle" fill="var(--ink2)">OVERLAP {Math.round((tl.wallAStop - tl.wallB0) / tl.beatLenMaster)} BEATS</text>
+                        </g>}
                         <text x={px(tl.wallB0) + 10} y={laneBy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK B</text>
                         {/* transition frame */}
                         <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
-                            fill="var(--accent)" opacity={0.10} />
+                            fill="var(--accent)" opacity={0.10} style={{ cursor: spec.locked ? 'default' : 'grab' }} onPointerDown={beginDrag({ kind: 'move' })} />
                         <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
                             fill="none" stroke="var(--accent)" strokeWidth={1.6} opacity={0.8} />
                         {(px(tl.wallEnd) - px(tl.wallStart)) >= 170 && <text x={(px(tl.wallStart) + px(tl.wallEnd)) / 2} y={laneAy - 3 + frameH / 2 + 3.5} fontSize={9.5} fontWeight={700} letterSpacing={2.5} fill="var(--ink)" textAnchor="middle" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRANSITION FRAME</text>}
                         {/* capsule side handles (mockup style): left = start, right = length */}
                         {([{ k: 'start' as const, x: px(tl.wallStart), v: spec.startBeatA, al: 'Drag: where the blend starts' }, { k: 'end' as const, x: px(tl.wallEnd), v: spec.lengthBeats, al: 'Drag: how long the transition lasts' }]).map((h) => {
                             const cy = laneAy - 3 + frameH / 2;
-                            return <g key={h.k} opacity={spec.locked ? 0.25 : 1} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: h.k })} role="slider" aria-label={h.al} aria-valuenow={h.v}>
+                            return <g key={h.k} data-nopick opacity={spec.locked ? 0.25 : 1} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: h.k })} role="slider" aria-label={h.al} aria-valuenow={h.v}>
                                 <rect x={h.x - 5.5} y={cy - 14} width={11} height={28} rx={5.5} fill="var(--hi)" stroke="var(--sh)" strokeWidth={1} />
                                 <line x1={h.x - 1.8} y1={cy - 6.5} x2={h.x - 1.8} y2={cy + 6.5} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
                                 <line x1={h.x + 1.8} y1={cy - 6.5} x2={h.x + 1.8} y2={cy + 6.5} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
                             </g>;
                         })}
                         {/* slide handle on lane B */}
-                        <circle cx={px(tl.wallB0)} cy={laneBy + LANE_H / 2} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'slide' })} aria-label="Drag: how far track B slides under track A" role="slider" aria-valuenow={spec.slideBeats} />
+                        <circle data-nopick cx={px(tl.wallB0)} cy={laneBy + LANE_H / 2} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'slide' })} aria-label="Drag: how far track B slides under track A" role="slider" aria-valuenow={spec.slideBeats} />
                         {/* A stops here */}
                         <line x1={px(tl.wallAStop)} y1={laneAy} x2={px(tl.wallAStop)} y2={laneAy + LANE_H} stroke="var(--ink2)" strokeDasharray="3 3" opacity={0.7} />
                         {/* curve lanes (effective curves: what you see is what renders) */}
@@ -505,7 +547,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                             <VFader label="FILTER" top="HPF" bottom="LPF" value={macros.filter} onChange={setMacro('filter')} onNudge={nudgeMacro('filter')} disabled={spec.locked} />
                         </div>
                         <div className="g-btnrow">
-                            <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play())}>{playing ? 'STOP' : 'PLAY MIX'}</button>
+                            <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play(0))}>{playing ? 'STOP' : 'PLAY MIX'}</button>
                             <button type="button" className="g-btn dark" disabled={!!busy} onClick={() => void exportWav()}>{busy || 'EXPORT WAV'}</button>
                         </div>
                     </div>

@@ -1,0 +1,56 @@
+From f0ef84323af59c4b7944e0469d49de535ff9b02c Mon Sep 17 00:00:00 2001
+From: studio-ui <studio-ui@local>
+Date: Sat, 28 Nov 2026 11:35:37 +0200
+Subject: [PATCH 5/5] Phone: editor dock as a bottom sheet with a grip
+
+---
+ src/app/globals.css             | 10 ++++++++++
+ src/components/ArrangerView.tsx |  6 ++++--
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/src/app/globals.css b/src/app/globals.css
+index 80f0ff4..248594e 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -462,3 +462,13 @@ body { background: var(--bg); }
+ /* bigger waveforms (Live) */
+ @media (min-width: 821px) { .g-waverow .g-zoom { height: 118px; } .g-waverow .g-over { height: 34px; } }
+ @media (max-width: 820px) { .g-waverow .g-zoom { height: 84px; } }
++/* phone: the dock is a bottom sheet pinned to the screen, collapsible by its grip */
++.g-dockgrip { display: none; }
++@media (max-width: 900px) {
++  .g-dock { position: sticky; bottom: 0; z-index: 30; margin: 14px -6px 0; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 22px color-mix(in srgb, var(--sh) 80%, transparent); }
++  .g-dockgrip { display: grid; place-items: center; width: 100%; height: 22px; border: 0; background: none; cursor: pointer; padding: 0; }
++  .g-dockgrip i { width: 44px; height: 5px; border-radius: 9999px; background: var(--sh); }
++  .g-dock .g-dockbody { max-height: 48vh; }
++  .g-dock.collapsed .g-dockbody { display: none; }
++  .g-dock.collapsed .g-dockbar { border-bottom: 0; }
++}
+diff --git a/src/components/ArrangerView.tsx b/src/components/ArrangerView.tsx
+index c3b3564..64e9d32 100644
+--- a/src/components/ArrangerView.tsx
++++ b/src/components/ArrangerView.tsx
+@@ -144,6 +144,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+         const [showAdv, setShowAdv] = useState(false);
+     const [libOpen, setLibOpen] = useState(false);
+     const [bandMap, setBandMap] = useState<Record<string, Bands>>({});
++    const [dockOpen, setDockOpen] = useState(true);
+     const [dock, setDock] = useState<'transition' | 'auto' | 'decks'>('transition');
+     const [takes, setTakes] = useState<Record<string, TransitionSpec[]>>({});
+     const [takeIx, setTakeIx] = useState<Record<string, number>>({});
+@@ -470,9 +471,10 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+         </div>
+ 
+         {/* dock: everything you edit, inside the same screen */}
+-        <section className="g-dock" aria-label="Studio editor dock">
++        <section className={'g-dock' + (dockOpen ? '' : ' collapsed')} aria-label="Studio editor dock">
++            <button type="button" className="g-dockgrip" aria-expanded={dockOpen} aria-label={dockOpen ? 'Collapse the editor' : 'Open the editor'} onClick={() => setDockOpen((v) => !v)}><i /></button>
+             <div className="g-dockbar" role="tablist" aria-label="Editor">
+-                {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => setDock(k)}>{l}</button>)}
++                {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
+                 <span className="g-sp" />
+                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span>}
+             </div>
+-- 
+2.34.1
+

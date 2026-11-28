@@ -1,7 +1,7 @@
 From 3d90e40f2a958a02049e3104f12f6c7f890defff Mon Sep 17 00:00:00 2001
 From: studio-ui <studio-ui@local>
 Date: Sat, 28 Nov 2026 11:32:15 +0200
-Subject: [PATCH 3/3] 3-band colour waveform: bands.ts (low/mid/high columns,
+Subject: [PATCH 3/5] 3-band colour waveform: bands.ts (low/mid/high columns,
  computed at import), Studio lanes, Live deck waves linked to deck EQ/kill,
  transition editor waves with per-band crossfade/EQ-swap/filter gains, larger
  Live waves
