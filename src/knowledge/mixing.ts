@@ -30,6 +30,29 @@ export const LEVEL_NOTES: MixNote[] = [
     { id: 'judge-in-context', fromPage: 'Do not judge by soloing; solo only to find a problem, then check the balance in the whole mix.', useHere: 'A transition is judged on the blended output, never on one track alone. Tests measure the sum.' },
     { id: 'space-not-volume', fromPage: 'Volume alone cannot give balance: too many sounds in one frequency range stay unclear whatever the faders say. EQ, panning, stereo image, dynamics and automation all matter.', useHere: 'Level fades are paired with the EQ bass swap (R18 masking); a pure volume crossfade of two full-range tracks is the weakest option.' },
 ];
+// Fourth page, read in full 10:56: https://www.avid.com/pro-tools/learn/mixing/audio-panning (panning).
+export const PAN_SOURCE = 'https://www.avid.com/pro-tools/learn/mixing/audio-panning';
+export const PAN_NOTES: MixNote[] = [
+    { id: 'low-centre', fromPage: 'Pan low-frequency sounds like bass and kick to the centre: they are non-directional, and side-panned lows weaken impact, especially with separate subwoofers.', useHere: 'During a blend the low end stays centred. Check: lowEndWidth below.' },
+    { id: 'mono-check', fromPage: 'After panning, check the mix in mono so nothing is lost; this finds phase problems.', useHere: 'A blend must not lose level when summed to mono: monoLossDb below. Stereo widening effects on a transition are checked this way.' },
+    { id: 'symmetry', fromPage: 'Balance with symmetry; a lopsided mix is disorienting.', useHere: 'No effect on a transition leans the whole image to one side: left and right levels stay within about 1 dB (my DRAFT number).' },
+    { id: 'automate-sparingly', fromPage: 'Automated panning adds motion; too much is distracting, use sparingly.', useHere: 'Auto-pan is an optional effect, off by default.' },
+    { id: 'genre', fromPage: 'Electronic genres may use more extreme panning than rock.', useHere: 'Not used: the tool does not re-pan masters; it only guards the low end and mono.' },
+];
+export const MAX_LR_IMBALANCE_DB = 1; // DRAFT
+/** Mono loss in dB: how much weaker the L+R sum is than the average level of L and R. 0 = mono safe, large = phase cancellation. */
+export function monoLossDb(l: Float32Array, r: Float32Array): number {
+    let s = 0, e = 0;
+    for (let i = 0; i < l.length; i++) { const m = (l[i] + r[i]) / 2; s += m * m; e += (l[i] * l[i] + r[i] * r[i]) / 2; }
+    return e < 1e-12 ? 0 : 10 * Math.log10(e / Math.max(s, 1e-12));
+}
+/** Share of low-end energy that sits in the side channel (0 = centred, 1 = fully side). Input must already be low-passed. */
+export function lowEndWidth(l: Float32Array, r: Float32Array): number {
+    let m = 0, sd = 0;
+    for (let i = 0; i < l.length; i++) { const a = (l[i] + r[i]) / 2, b = (l[i] - r[i]) / 2; m += a * a; sd += b * b; }
+    return m + sd < 1e-12 ? 0 : sd / (m + sd);
+}
+export const lrBalanced = (lDb: number, rDb: number) => Math.abs(lDb - rDb) <= MAX_LR_IMBALANCE_DB;
 /** Gain (dB) to apply to a comparison track so it matches the mix level. */
 export const matchGainDb = (mixLufs: number, refLufs: number) => mixLufs - refLufs;
 export const MAX_LEVEL_STEP_DB = 3; // DRAFT, not from the page

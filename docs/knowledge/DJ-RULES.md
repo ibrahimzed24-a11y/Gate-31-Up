@@ -22,6 +22,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R18-mixing-basics: one track owns the low end, cuts before boosts, bass centred, blend keeps headroom (about -3 dB), transitions are automation.
 - R19-sequencing-flow: smooth shaped fades, similar loudness between tracks, no sudden level step (limit 3 dB is a draft), ramped moves, no heavy processing of finished masters.
 - R20-level-balance: balance at the summed output, main first, no clipping, comparisons at matched level, volume paired with EQ space, judged in context.
+- R21-low-centre-mono: low end centred, blend mono safe, no lopsided image (1 dB limit is a draft).
 - R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.
@@ -39,3 +40,5 @@ Source: Avid, "How to Mix Music" (read in full 10:52), https://www.avid.com/pro-
 Second Avid page (read in full 10:54): Mixing vs Mastering, https://www.avid.com/pro-tools/learn/mixing/mixing-vs-mastering. Used: sequencing and fades between songs, consistent loudness (LUFS) track to track, no sudden level changes, scope (finished masters get subtle changes), error checking (no clicks). Read, NOT used: learning paths, formal training, format conversion, DAW advice.
 
 Third Avid page (read in full 10:55): Volume Balancing, https://www.avid.com/pro-tools/learn/mixing/volume-balancing. Used: main element first with peaks -12 to -6 dB, level-matched reference comparison, no clipping, judge in context not solo, volume is not enough without EQ space. Read, NOT used: recording gain staging, session colour coding and templates, grouping, panning of unlike instruments (a DJ blend has two stereo masters).
+
+Fourth Avid page (read in full 10:56): Panning, https://www.avid.com/pro-tools/learn/mixing/audio-panning. Used: low frequencies centred, mono check, symmetry, sparing auto-pan. Read, NOT used: stage-realism panning of instruments, podcast, film, game and Dolby Atmos examples (a DJ blend has two finished stereo masters, the tool does not re-pan them).
