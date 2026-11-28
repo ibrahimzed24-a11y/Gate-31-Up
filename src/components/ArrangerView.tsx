@@ -1,4 +1,5 @@
 'use client';
+import { suggestSetBpm } from '../engine/genremap';
 import { clampParamTimes } from '@/engine/safeparam';
 import { Tip } from './Tip';
 import { keyStyle } from '../engine/keycolor';
@@ -278,7 +279,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth);
         return () => { ro.disconnect(); off(); };
     }, [items.length]);
-    const firstTrackBpm = (() => { const m = items.find((i) => i.meta.id === trackIds[0])?.meta; return m && m.bpm > 0 ? Math.round(m.bpm) : 120; })();
+    const suggested = (() => { const m = items.find((i) => i.meta.id === trackIds[0])?.meta; return m ? suggestSetBpm(m.bpm, m.genre) : { bpm: 120, family: null }; })();
+    const firstTrackBpm = suggested.bpm;
     const setBpm = joins.length ? joins[0].masterBpm : firstTrackBpm;
     const [loopsOpen, setLoopsOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.loopsOpen') === '1'; } catch { return false; } });
     useEffect(() => { engine.studioBpm = active && joins.length ? setBpm : null; return () => { engine.studioBpm = null; }; }, [active, setBpm, joins.length, engine]);
@@ -520,7 +522,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             </button>
             <div className="g-tread" aria-live="off"><span className="g-ptitle">POSITION</span><span className="g-tnum" ref={timeEl}>{fmt(playing ? playXRef.current : 0)} <i>/ {totalSec ? fmt(totalSec) : '–:––'}</i></span></div>
             <div className="g-tread"><span className="g-ptitle">SET BPM</span>
-                <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span></div>
+                <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span>
+                {suggested.family && trackIds.length > 0 && setBpm === suggested.bpm && <span className="g-bpmnote">Suggested from {suggested.family} (a guess). Change it if you like.</span>}</div>
             <span className="g-sp" />
             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 6} onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button>
                 <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>

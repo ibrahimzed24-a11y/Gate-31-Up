@@ -40,3 +40,18 @@ export function genreKindFactor(kind: Kind, bars: number, outgoing?: Genre): { f
     if (Math.abs(factor - 1) < 0.02) return { factor: 1, note: null };
     return { factor, note: `${fam} (estimate): ${factor > 1 ? 'suits' : 'less typical for'} this kind${len < 1 ? ', long blend' : ''}` };
 }
+
+/** usual tempo range per family, for suggesting a set BPM. Draft numbers from general DJ practice, not measured. */
+export const GENRE_BPM: Record<Family, [number, number]> = {
+    'house': [118, 132], 'techno': [124, 140], 'trance': [130, 145], 'drum and bass': [165, 180], 'hip-hop': [78, 100], 'dubstep': [136, 150], 'pop': [100, 130],
+};
+/** Suggested set BPM from the first track: its own tempo, moved by a factor of 2 only when that lands inside its genre's usual range (a detector halving or doubling). Never changes a set the user already tuned. */
+export function suggestSetBpm(bpm: number, genre?: Genre): { bpm: number; family: Family | null } {
+    const fam = familyOf(genre?.name); const own = Math.round(bpm);
+    if (!(bpm > 0)) return { bpm: 120, family: fam };
+    if (!fam) return { bpm: own, family: null };
+    const [lo, hi] = GENRE_BPM[fam];
+    if (bpm >= lo - 3 && bpm <= hi + 3) return { bpm: own, family: fam };
+    for (const c of [bpm * 2, bpm / 2]) if (c >= lo && c <= hi) return { bpm: Math.round(c), family: fam };
+    return { bpm: own, family: fam };
+}

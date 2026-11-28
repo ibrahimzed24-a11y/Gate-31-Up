@@ -13,3 +13,14 @@ describe('genre map', () => {
     it('low confidence pulls toward neutral', () => { expect(genreKindFactor('cue-cut', 4, g('Hip-Hop', 0.3)).factor).toBeLessThan(genreKindFactor('cue-cut', 4, g('Hip-Hop', 1)).factor); });
     it('settings read through to the map', () => { expect(settingsFor('house').effects.length).toBeGreaterThan(0); });
 });
+
+import { suggestSetBpm } from '../src/engine/genremap';
+describe('set BPM suggestion', () => {
+    it('keeps a tempo that fits its genre, fixes a halved or doubled one, falls back to the track tempo', () => {
+        expect(suggestSetBpm(128.6, { name: 'House', confidence: 0.8 } as never).bpm).toBe(129);
+        expect(suggestSetBpm(64, { name: 'House', confidence: 0.8 } as never).bpm).toBe(128);
+        expect(suggestSetBpm(87, { name: 'Drum and bass', confidence: 0.8 } as never).bpm).toBe(174);
+        expect(suggestSetBpm(97, undefined).bpm).toBe(97);
+        expect(suggestSetBpm(0, undefined).bpm).toBe(120);
+    });
+});

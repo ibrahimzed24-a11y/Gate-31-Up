@@ -776,3 +776,5 @@ body { background: var(--bg); }
 .g-wctl { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .g-wctl .g-btn { min-width: 40px; min-height: 34px; } .g-wnote { font-size: 12px; color: var(--ink2); }
 
 .g-ztype { position: absolute; left: 6px; right: 6px; bottom: 38px; background: var(--bg); border-radius: 8px; padding: 1px 4px; font-size: 10px; font-weight: 700; letter-spacing: .3px; text-align: center; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; } .g-zone { color: var(--ink2); }
+
+.g-bpmnote { display: block; font-size: 11px; color: var(--ink2); margin-top: 2px; max-width: 190px; }
