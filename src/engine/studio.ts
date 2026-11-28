@@ -16,6 +16,7 @@ import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
 import { withVocalOut, gradualBassOn } from './vocalout';
 import { applyEqRecipe } from './recipe';
+import { loudnessDb, matchTrimDb } from './loudness';
 import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
 export type { FxSlot, FxType } from './fx';
@@ -59,7 +60,10 @@ export interface TransitionSpec {
     gradualBass?: 'auto' | 'on' | 'off';
     /** default EQ recipe as the base layer (recipe.ts): lows hand off once, incoming highs open by the swap, outgoing mids ease back early. Off by default; old sets unchanged. */
     eqRecipe?: boolean;
+    /** match the incoming track's level in the blend window to the outgoing one (static trim, -9 to +6 dB, loudness.ts). Off by default. */
+    loudnessMatch?: boolean;
 }
+const chansOf = (b: AudioBuffer) => Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
 
 export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta }
 
@@ -287,6 +291,10 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0, A.meta);
+    if (spec.loudnessMatch) { // incoming track gets a static trim so its blend window is as loud as the outgoing one
+        const winS = Math.min(16, spec.lengthBeats * tl.beatLenMaster), tr = matchTrimDb(loudnessDb(chansOf(A.buf), A.buf.sampleRate, tl.tAstart, tl.tAstart + winS * tl.rateA), loudnessDb(chansOf(B.buf), B.buf.sampleRate, tl.tBin, tl.tBin + winS * tl.rateB));
+        b.out.gain.value *= Math.pow(10, tr / 20);
+    }
     const plug = buildPluginBus(ctx, withVocalOut(spec, A.meta, B.meta), t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt });
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
