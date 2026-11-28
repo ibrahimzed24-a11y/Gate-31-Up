@@ -352,7 +352,7 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
     type OutHandle = StudioHandle & { out?: GainNode };
     /** seek < 0 = handoff while playing: the new graph is built on its own gain, starts exactly on the old playhead and the old one fades out over 20 ms */
     const playSet = async (seek = 0) => {
-        const handoff = seek < 0;
+        const handoff = seek < 0 || (playing && seek > 0 && !!handleRef.current); // an edit rebuild (seek < 0) or a click-to-seek while playing: crossfade, never a hard cut
         if (playing && !seek) { stopSet(); return; }
         if (preparing || metas.length < 2 || joins.length !== metas.length - 1) return;
         engine.init(); setPreparing(true);
@@ -365,7 +365,7 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
                 const old = handleRef.current as OutHandle | null;
                 const lead = Math.min(2, Math.max(0.3, buildMsRef.current * 1.6 / 1000 + 0.1)) * tries;
                 T = ctx.currentTime + (handoff ? lead : 0.1);
-                at = handoff && old ? old.elapsed(T) : Math.max(0, seek);
+                at = seek < 0 && old ? old.elapsed(T) : Math.max(0, seek);
                 const out = ctx.createGain(); out.gain.value = 0; out.connect(engine.master);
                 const b0 = performance.now();
                 const nh = await buildSet(ctx, tracks, joins, out, engine.stretchFn, T, at) as OutHandle; nh.out = out;
@@ -445,7 +445,7 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
         if (!plan || (e.target as Element).closest('.g-zone, button')) return;
         const r = e.currentTarget.getBoundingClientRect();
         const t = Math.max(0, Math.min(plan.duration - 0.1, (e.clientX - r.left) / pps));
-        void playSet(t);
+        void playSet(Math.max(0.01, t));
     };
     // keyboard: Space play/pause, arrows nudge the open transition (Shift = bar, Alt = slide the next track)
     const kbRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
