@@ -7,6 +7,9 @@ import { fmtBarBeat, fmtLength, lengthOptions, endBeat, beatsToSeconds } from '.
 void Splitter;
 
 /** Transition plugin panel: FX lane in beats, family rack, parameter panel. Everything is editable by hand; nothing fires on its own unless the DJ left it on AUTO. */
+const AMOUNT_LABEL: Partial<Record<string, string>> = { filterSweep: 'DEPTH', bassSwap: 'BASS CUT', echoOut: 'FEEDBACK', delayThrow: 'FEEDBACK', beatRepeat: 'MIX', reverbWash: 'WET', freezeReverb: 'WET', vocalOut: 'DEPTH' };
+/** plugins whose main input has three steps in the engine: shown as three buttons, not a knob */
+const DISCRETE: Partial<Record<string, [number, string][]>> = { echoOut: [[17, '1/2'], [50, '1/4'], [83, '1/8']], delayThrow: [[17, '1 BEAT'], [50, '3/4 BEAT'], [83, '1/2 BEAT']], beatRepeat: [[17, '1/2 BEAT'], [50, '1/4 BEAT'], [83, '1/8 BEAT']] };
 export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }: {
     /** master tempo of the transition, to show the length in seconds */
     bpm?: number;
@@ -87,14 +90,17 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
             </div>
             <div className="g-pp-params">
                 {cur && fmtMain ? <>
-                    <div className="g-row"><b>{PLUGIN_DEFS[cur.plugin].label}</b><span className="g-sp" />
-                        <button type="button" className="g-btn tiny" disabled={locked} onClick={() => upd(cur.id, { on: !cur.on })}>{cur.on ? 'ON' : 'OFF'}</button>
+                    <div className="g-pp-devh" style={{ ['--pc' as string]: PLUGIN_DEFS[cur.plugin].color }}>
+                        <i className="g-pp-devdot" /><div className="g-pp-devname"><b>{PLUGIN_DEFS[cur.plugin].label}</b><small>{PLUGIN_DEFS[cur.plugin].blurb}</small></div><span className="g-sp" />
+                        <button type="button" role="switch" aria-checked={cur.on} aria-label={cur.on ? 'Plugin on' : 'Plugin off'} className={'g-switch' + (cur.on ? ' on' : '')} disabled={locked} onClick={() => upd(cur.id, { on: !cur.on })}><i /></button>
                         <button type="button" className="g-btn tiny" disabled={locked} onClick={() => { onChange(plugins.filter((q) => q.id !== cur.id)); setSel(null); }}>REMOVE</button></div>
                     {PLUGIN_DEFS[cur.plugin].legacyFx && cur.on && (fx ?? []).some((f) => f.on && f.type === PLUGIN_DEFS[cur.plugin].legacyFx) && <p className="g-pp-note warn">The old {PLUGIN_DEFS[cur.plugin].legacyFx!.toUpperCase()} effect is also on for this transition. Both will sound. Switch one off.</p>}
-                    <div className="g-pp-knobs">
-                        {Knob({ label: 'AMOUNT', value: cur.amount, shown: Math.round(cur.amount) + '%', onSet: (v) => upd(cur.id, { amount: v }) })}
-                        {Knob({ label: fmtMain.label, value: cur.main, shown: cur.plugin === 'filterSweep' && cur.mode === 'hp' ? Math.round(150 + 350 * (cur.main / 100) * (0.35 + (cur.amount / 100) * 0.65)) + ' Hz' : fmtMain.fmt(cur.main, cur.amount), onSet: (v) => upd(cur.id, { main: v }) })}
-                        <div className="g-pp-sde" role="group" aria-label="Start, duration and end">
+                    <div className="g-pp-face">
+                        <section className="g-pp-card"><span className="g-ptitle">SOUND</span><div className="g-pp-knobs">
+                        {Knob({ label: AMOUNT_LABEL[cur.plugin] ?? 'AMOUNT', value: cur.amount, shown: cur.plugin === 'bassSwap' ? '-' + Math.round(10 + 34 * cur.amount / 100) + ' dB' : Math.round(cur.amount) + '%', onSet: (v) => upd(cur.id, { amount: v }) })}
+                        {DISCRETE[cur.plugin] ? Seg<string>({ label: fmtMain.label, value: String(DISCRETE[cur.plugin]!.find(([v]) => Math.abs(v - cur.main) < 17)?.[0] ?? DISCRETE[cur.plugin]![1][0]), opts: DISCRETE[cur.plugin]!.map(([v, l]) => [String(v), l] as [string, string]), onSet: (v) => upd(cur.id, { main: +v }) }) : Knob({ label: fmtMain.label, value: cur.main, shown: cur.plugin === 'filterSweep' && cur.mode === 'hp' ? Math.round(150 + 350 * (cur.main / 100) * (0.35 + (cur.amount / 100) * 0.65)) + ' Hz' : fmtMain.fmt(cur.main, cur.amount), onSet: (v) => upd(cur.id, { main: v }) })}
+                            {cur.plugin === 'filterSweep' && Seg<'lp' | 'hp'>({ label: 'TYPE', value: cur.mode ?? 'lp', opts: [['lp', 'LOW-PASS'], ['hp', 'HIGH-PASS']], onSet: (v) => upd(cur.id, { mode: v }) })}</div></section>
+                        <section className="g-pp-card"><span className="g-ptitle">TIMING</span><div className="g-pp-sde" role="group" aria-label="Start, duration and end">
                             <span className="g-ptitle">START</span><span className="g-ptitle">DURATION</span><span className="g-ptitle">END</span>
                             <div className="g-row" style={{ gap: 4, justifyContent: 'center', flexWrap: 'nowrap' }}>
                                 <button type="button" className="g-btn tiny" disabled={locked} aria-label="Earlier" onClick={() => upd(cur.id, { startBeat: Math.max(0, cur.startBeat - 1) })}>-</button>
@@ -111,13 +117,13 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
                             <small />
                             <small>{cur.lengthBeats} {cur.lengthBeats === 1 ? 'beat' : 'beats'}{bpm ? ` · ${beatsToSeconds(cur.lengthBeats, bpm).toFixed(1)} s` : ''}</small>
                                                         <small />
-                        </div>
-                    </div>
-                    <div className="g-pp-opts">
+                        </div></section>
+                        <section className="g-pp-card"><span className="g-ptitle">BEHAVIOUR</span><div className="g-pp-opts">
                         {usesDeckSwitch(cur.plugin) && Seg<'A' | 'B'>({ label: 'DECK', value: cur.target ?? 'A', opts: [['A', 'A OUT'], ['B', 'B IN']], onSet: (v) => upd(cur.id, { target: v }) })}
-                        {cur.plugin === 'filterSweep' && Seg<'lp' | 'hp'>({ label: 'TYPE', value: cur.mode ?? 'lp', opts: [['lp', 'LOW-PASS'], ['hp', 'HIGH-PASS']], onSet: (v) => upd(cur.id, { mode: v }) })}
+                        
                         {Seg({ label: 'SYNC', value: cur.sync, opts: [['beat', 'BEAT'], ['free', 'FREE']], onSet: (v) => upd(cur.id, { sync: v }) })}
                         {Seg<PluginCurve>({ label: 'CURVE', value: cur.curve, opts: [['lin', 'LIN'], ['ease', 'EASE'], ['step', 'STEP']], onSet: (v) => upd(cur.id, { curve: v }) })}
+                    </div></section>
                     </div>
                 </> : <p className="g-libhint">Select a block to edit it.</p>}
             </div>
