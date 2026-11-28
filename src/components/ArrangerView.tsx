@@ -15,6 +15,7 @@ import {
 import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
 import { StudioView, StudioItem } from './StudioView';
 import { Bands, computeBands, drawBandColumn, transitionBandGains } from '../engine/bands';
+import { GenerateView } from './GenerateView';
 
 /** one hue per lane, aqua first (the brand accent), then warm and cool neighbours so lanes read apart at a glance */
 const LANE_COLORS = ['#19A9DC', '#E4795C', '#DDA23A', '#8C7BDB', '#3DB59A', '#D8689A'];
@@ -132,7 +133,7 @@ function RowWave({ hi, color, bands }: { hi: Float32Array; color: string; bands?
     return <canvas ref={ref} className="g-rowwave" style={{ width: 64, height: 26 }} aria-hidden />;
 }
 
-export function ArrangerView({ loops, active = true, engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled, onGridEdit }: {
+export function ArrangerView({ loops, active = true, engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled, onGridEdit, onAddGenerated }: {
     onGridEdit?: (m: TrackMeta) => void;
     /** the loop slots (owned by App, they play through the shared engine master); collapsed by default */
     loops?: ReactNode;
@@ -147,6 +148,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     assistants?: ReactNode;
     /** a library row sent to Studio from Live: add that track to the set once */
     addRequest?: { id: string; n: number } | null;
+    /** a finished master from the Generate dock, added to the library like an import */
+    onAddGenerated?: (f: File) => void;
     onAddHandled?: () => void;
 }) {
     const [trackIds, setTrackIds] = useState<string[]>([]);
@@ -156,7 +159,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const [libOpen, setLibOpen] = useState(false);
     const [bandMap, setBandMap] = useState<Record<string, Bands>>({});
     const [dockOpen, setDockOpen] = useState(true);
-    const [dock, setDock] = useState<'transition' | 'auto' | 'decks'>('transition');
+    const [dock, setDock] = useState<'transition' | 'auto' | 'decks' | 'generate'>('transition');
     const [takes, setTakes] = useState<Record<string, TransitionSpec[]>>({});
     const [takeIx, setTakeIx] = useState<Record<string, number>>({});
     const [query, setQuery] = useState('');
@@ -586,7 +589,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <Splitter axis="y" inline invert label="Resize the editor height" value={dockH || 320} min={140} max={800} def={0} onChange={(v) => setL('dockH', v)} />
             <button type="button" className="g-dockgrip" aria-expanded={dockOpen} aria-label={dockOpen ? 'Collapse the editor' : 'Open the editor'} onClick={() => setDockOpen((v) => !v)}><i /></button>
             <div className="g-dockbar" role="tablist" aria-label="Editor">
-                {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
+                {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS'], ['generate', 'GENERATE']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
                 <span className="g-sp" />
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span>}
             </div>
@@ -611,6 +614,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 
                 <button type="button" className="g-btn" disabled={openJ === null || !joins[openJ ?? 0]} onClick={() => { if (openJ === null) return; const a = items.find((i) => i.meta.id === joins[openJ].aTrackId), b = items.find((i) => i.meta.id === joins[openJ].bTrackId); if (a && b) onLoadDecks(a, b); }}>LOAD PAIR ON LIVE DECKS</button>
             </div>}
+            {dock === 'generate' && <div className="g-dockbody"><GenerateView setStatus={setStatus} onAddToLibrary={(f) => onAddGenerated ? onAddGenerated(f) : undefined} /></div>}
         </section>
         {nLanes === 1 && <p className="g-empty">One track in the set. Add one more to create a transition on the timeline.</p>}
         <div className="g-row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>

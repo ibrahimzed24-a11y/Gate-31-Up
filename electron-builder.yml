@@ -7,10 +7,14 @@ files:
   - out/**
   - electron/**
   - package.json
+extraResources:
+  - from: engine-dist/gate31-engine
+    to: engine
+    filter: ['**/*']
 asar: true
 mac:
   category: public.app-category.music
-  target: [dmg, zip]
+  target: [dmg]
   icon: build/icon.png
   identity: null
 win:

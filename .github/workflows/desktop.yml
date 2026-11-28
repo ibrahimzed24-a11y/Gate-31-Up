@@ -9,29 +9,50 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      # the generate engine, frozen so he needs no Python
+      - name: Freeze the engine
+        working-directory: generator
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --onedir --name gate31-engine --distpath ../engine-dist \
+            --collect-all diffusers --collect-all transformers --collect-all accelerate \
+            --collect-all safetensors --collect-all soundfile --collect-submodules uvicorn \
+            --hidden-import download server.py
+      - name: Engine smoke test (starts, answers /health)
+        run: |
+          export GATE31_WEIGHTS="$RUNNER_TEMP/w"
+          ./engine-dist/gate31-engine/gate31-engine > "$RUNNER_TEMP/engine.log" 2>&1 &
+          PID=$!
+          ok=0
+          for i in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:8787/health > "$RUNNER_TEMP/health.json"; then ok=1; break; fi
+            sleep 2
+          done
+          kill $PID || true
+          echo "--- engine log"; tail -30 "$RUNNER_TEMP/engine.log"
+          echo "--- health"; cat "$RUNNER_TEMP/health.json" || true
+          [ "$ok" = 1 ]
       - run: npm ci
       - run: npm run export:electron
-      - run: npx electron-builder --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      # Intel Mac build, cross-compiled on the Apple Silicon runner (macos-13 Intel runners queue indefinitely).
-      - if: matrix.os == 'macos-latest'
-        run: npx electron-builder --mac --x64 --publish never
+      - run: npx electron-builder --mac --arm64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v4
         with:
-          name: gate-31-${{ matrix.os }}
+          name: gate-31-macos-arm64
           path: |
             dist-desktop/*.dmg
-            dist-desktop/*.zip
-            dist-desktop/*.exe
           if-no-files-found: error
