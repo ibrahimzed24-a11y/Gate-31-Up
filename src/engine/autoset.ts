@@ -5,6 +5,7 @@ import { camelotDistance, candidatesFor, candidateFields } from './position';
 import { defaultSpec, type TransitionSpec } from './studio';
 import { CHAINS, applyChain, suggestChain } from './chains';
 import { tempoVerdict } from '../analysis/tempoverdict';
+import { trustedSpans, inTrusted } from '../analysis/beattrust';
 
 export interface AsTrack { id: string; bpm: number; camelot: string; bpmConf: number; /** false = the tempo is a guess: it is not used to order or to stretch (default true) */ bpmSure?: boolean; /** false = the key is a guess and is not used (default true) */ keySure?: boolean; /** loudness proxy, any scale: it is rescaled inside the set */ level: number; genre?: string }
 
@@ -101,7 +102,12 @@ export function pairReason(a: AsTrack, b: AsTrack): string {
 export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number): { spec: TransitionSpec; what: string } {
     const base: TransitionSpec = { ...defaultSpec(a, b), masterBpm };
     if (!trust(a).bpmSure || !trust(b).bpmSure) return { spec: base, what: 'basic crossfade (a tempo is not sure, so no clever position)' };
-    const cands = candidatesFor(a, b);
+    const spA = a.grid ? trustedSpans(a.grid.beat_events) : null, spB = b.grid ? trustedSpans(b.grid.beat_events) : null;
+    const lenS = (c: { bars: number }, m: TrackMeta) => c.bars * 4 * 60 / (m.bpm || 120);
+    // a position counts only where the beats of BOTH tracks are reliable for the whole blend window (measured: an unreliable stretch can sit up to 90 ms off the kick)
+    const all = candidatesFor(a, b);
+    const cands = all.filter((c) => (!spA || inTrusted(spA, c.aSec, c.aSec + lenS(c, a))) && (!spB || inTrusted(spB, c.bSec, c.bSec + lenS(c, b))));
+    if (all.length && !cands.length) return { spec: base, what: 'basic crossfade (no spot where the beats of both tracks are reliable)' };
     if (!cands.length) return { spec: base, what: 'basic crossfade (no trusted beat grid)' };
     const sid = suggestChain(a.genre?.name, b.genre?.name), ch = sid ? CHAINS.find((c) => c.id === sid) : undefined;
     const withChain = ch ? cands.find((c) => c.bars === ch.bars) : undefined;
