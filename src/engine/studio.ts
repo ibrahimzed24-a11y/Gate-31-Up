@@ -3,6 +3,7 @@
 // The same builder drives the realtime preview (AudioContext) and the offline export/measurement
 // render (OfflineAudioContext), so what the user hears is exactly what gets exported.
 
+import { LOW_KILL_DB } from './seamless';
 import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
@@ -254,7 +255,7 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
 export const BASS_COMP_MAX_DB = 6;
 export const bassCompDb = (g: number) => Math.min(BASS_COMP_MAX_DB, -20 * Math.log10(Math.max(1e-3, g)));
 function scheduleBassSwap(pa: AudioParam, pb: AudioParam, tl: StudioTimeline, spec: TransitionSpec, t0: number) {
-    const { wallStart, beatLenMaster } = tl, L = Math.max(1, Math.round(spec.lengthBeats)), S = Math.max(1, Math.min(L, spec.bassSwapBeat as number)), cut = -EQ_MAX_CUT_DB, ramp = 0.012;
+    const { wallStart, beatLenMaster } = tl, L = Math.max(1, Math.round(spec.lengthBeats)), S = Math.max(1, Math.min(L, spec.bassSwapBeat as number)), cut = LOW_KILL_DB, ramp = 0.012;
     const w = (beat: number) => t0 + wallStart + beat * beatLenMaster;
     pa.setValueAtTime(0, 0); pb.setValueAtTime(cut, 0);
     for (let i = 0; i < S; i++) pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gA), w(i));

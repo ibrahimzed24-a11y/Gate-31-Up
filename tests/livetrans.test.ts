@@ -19,8 +19,17 @@ describe('live transition lanes', () => {
             expect(evalEvents(L.xfadeA, L.blendSec)).toBeCloseTo(0, 9); expect(evalEvents(L.xfadeB, L.blendSec)).toBeCloseTo(1, 9);
         });
     }
+    it('Seamless blend: both faders open, one low band at a time, swap on a bar line, mids/highs at constant power', () => {
+        const s = builtinShapes().find((x) => x.seamless)!, L = buildLanes(s, BL), sw = s.seamless!.swapBeat * BL;
+        expect(evalEvents(L.xfadeA, 0)).toBeCloseTo(1, 9); expect(evalEvents(L.xfadeB, L.blendSec)).toBeCloseTo(1, 9);
+        const lin = (db: number) => Math.pow(10, db / 20);
+        for (let t = 0; t <= L.blendSec; t += BL / 8) { const a = lin(evalEvents(L.eqA.low, t)), b = lin(evalEvents(L.eqB.low, t)); if (Math.abs(t - sw) > BL / 8) expect(a + b).toBeLessThan(1.02); }
+        expect(lin(evalEvents(L.eqA.low, sw - 0.01))).toBeGreaterThan(0.99); expect(lin(evalEvents(L.eqB.low, sw - 0.01))).toBeLessThan(0.02);
+        expect(lin(evalEvents(L.eqA.low, sw + BL))).toBeLessThan(0.02); expect(lin(evalEvents(L.eqB.low, sw + BL))).toBeGreaterThan(0.99);
+        expect(s.seamless!.swapBeat % 4).toBe(0);
+    });
     it('lanes land on the same values Studio computes at every beat (same maths as the Studio render)', () => {
-        const s = builtinShapes()[2], L = buildLanes(s, BL);
+        const s = builtinShapes().find((x) => x.name.startsWith('Bass swap'))!, L = buildLanes(s, BL);
         for (let i = 0; i <= s.lengthBeats; i++) {
             expect(evalEvents(L.xfadeB, i * BL)).toBeCloseTo(xfadeGains(evalCurve(s.curves.xfade, i)).gB, 9);
             expect(evalEvents(L.eqA.low, i * BL)).toBeCloseTo(eqDb(evalCurve(s.curves.eqLow, i)).dBA, 9);

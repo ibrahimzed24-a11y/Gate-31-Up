@@ -1,6 +1,6 @@
 import type { TrackMeta } from './engine';
-import type { TransitionCurves } from './studio';
-import { linearBeats, flatBeats } from './studio';
+import { downbeats, shapeFor } from './seamless';
+export { shapeFor };
 // ---- Transition Position Engine, batch 1: pure analysis + candidate windows + scoring. No audio, no UI.
 // Rule: find phrase boundaries first (8-bar phrases on the measured grid), label sections from per-bar energy,
 // then build candidate windows only at phrase starts. Nothing here is applied automatically: the caller shows the
@@ -8,7 +8,8 @@ import { linearBeats, flatBeats } from './studio';
 export type Section = 'intro' | 'build' | 'main' | 'drop' | 'breakdown' | 'outro';
 export interface Phrase { bar: number; sec: number; level: number; section: Section }
 export interface TrackMap { bars: number[]; energy: number[]; phrases: Phrase[]; beatsPerBar: number; sure: boolean }
-export type Kind = 'outro-intro' | 'main-main' | 'breakdown-drop' | 'cue-cut' | 'energy-swap';
+import type { Kind } from './seamless';
+export type { Kind };
 export interface Candidate {
     kind: Kind; title: string; plugin: string; bars: number; aBar: number; bBar: number; aSec: number; bSec: number;
     score: number; reasons: string[];
@@ -17,15 +18,9 @@ export const PHRASE_BARS = 8;
 
 /** bar start times: measured downbeats when the grid is confident, else a constant grid from bpm + firstBeat, else null */
 export function barStarts(m: TrackMeta): { bars: number[]; sure: boolean } | null {
-    const g = m.grid;
-    if (g && g.overall_confidence >= 0.6) {
-        const s = g.beat_events.filter((b) => b.beat_in_bar === 1).map((b) => b.time_seconds);
-        if (s.length >= 8) return { bars: s, sure: true };
-    }
-    if (m.bpm > 0 && m.bpmConf >= 0.5) {
-        const bl = 4 * 60 / m.bpm, s: number[] = []; for (let t = m.firstBeat; t < m.duration - 0.5; t += bl) s.push(t);
-        if (s.length >= 8) return { bars: s, sure: false };
-    }
+    const d = downbeats(m); // one shared bar-line finder (seamless.ts), same for Live and Studio
+    if (d.measured && d.times.length >= 8) return { bars: d.times, sure: true };
+    if (m.bpm > 0 && m.bpmConf >= 0.5 && d.times.length >= 8) return { bars: d.times, sure: false };
     return null;
 }
 
@@ -104,20 +99,6 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
     // 5. energy swap: any 16-bar boundary where A and B are at about the same level
     { let best: { ab: number; bb: number; d: number } | null = null; for (const p of pa) { if (p.bar < 16 || p.bar + 16 > A.bars.length - 8) continue; for (const q of pb) { if (q.bar + 16 > B.bars.length) continue; const d = Math.abs(p.level - q.level); if (p.section !== 'outro' && q.section !== 'intro' && (!best || d < best.d)) best = { ab: p.bar, bb: q.bar, d }; } } if (best && best.d < 0.12) add('energy-swap', 'Energy swap', 'Bass Swap', 16, best.ab, best.bb, 0.9, ['A and B are at the same energy here']); }
     return out.sort((x, y) => y.score - x.score);
-}
-
-/** Curves and bass hand-off for a strategy. Rules (the seamless-mix concept, implemented, not advised):
- *  - volume crossfade is smooth (smoothstep, equal-power in the engine), shaped so it is exactly half-way at the bass swap beat;
- *  - mids and highs follow that crossfade, so hats, synths and vocals blend gradually;
- *  - the low band (kick + bass) does NOT blend: it hands off in one step on a bar line (bassSwapBeat), lifted by the crossfade compensation,
- *    so only one kick and one bassline are at full level at any moment and the bass level stays constant through the window. */
-export function shapeFor(kind: Kind, lengthBeats: number): { curves: TransitionCurves; bassSwapBeat: number } {
-    const L = Math.max(4, Math.round(lengthBeats));
-    const swapBeat = kind === 'breakdown-drop' ? Math.max(4, L - 4) : Math.round(L / 2 / 4) * 4;
-    const k = Math.log(0.5) / Math.log(swapBeat / L); // t^k = 0.5 at the swap beat
-    const x = Array.from({ length: L + 1 }, (_, i) => { const u = Math.pow(i / L, k); return { beat: i, v: u * u * (3 - 2 * u) }; });
-    void linearBeats;
-    return { curves: { xfade: x, eqLow: x.map((p) => ({ ...p })), eqMid: x.map((p) => ({ ...p })), eqHigh: x.map((p) => ({ ...p })), filter: flatBeats(L, 0) }, bassSwapBeat: swapBeat };
 }
 
 /** the Studio transition fields that a candidate sets. Beats are grid beats; alignErrMs is how far the integer-beat grid lands from the measured downbeat (0 for a steady track). */
