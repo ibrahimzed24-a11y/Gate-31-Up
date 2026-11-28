@@ -194,6 +194,27 @@ export function bufferAtRate(ctx: BaseAudioContext, buf: AudioBuffer): Promise<A
     return p;
 }
 
+/** Pool of stretch worklets that already hold a track's audio (realtime context only). A worklet is busy while a built graph plays through it;
+ *  the next rebuild takes a free one for the same track (no buffer copy) or loads a second one once. Capped, oldest idle one is dropped first. */
+interface PoolEntry { node: unknown; buf: AudioBuffer; busy: boolean; used: number }
+const stretchPool: PoolEntry[] = []; const STRETCH_POOL_MAX = 4; let poolTick = 0;
+const isRealtime = (c: BaseAudioContext) => typeof AudioContext !== 'undefined' && c instanceof AudioContext;
+function pooledStretch(ctx: BaseAudioContext, buf: AudioBuffer): PoolEntry | null {
+    if (!isRealtime(ctx)) return null;
+    const e = stretchPool.find((x) => x.buf === buf && !x.busy); if (!e) return null;
+    e.busy = true; e.used = ++poolTick; return e;
+}
+function registerStretch(buf: AudioBuffer, node: unknown): PoolEntry {
+    const e: PoolEntry = { node, buf, busy: true, used: ++poolTick }; stretchPool.push(e);
+    while (stretchPool.length > STRETCH_POOL_MAX) {
+        const idle = stretchPool.filter((x) => !x.busy).sort((a, b) => a.used - b.used)[0]; if (!idle) break;
+        stretchPool.splice(stretchPool.indexOf(idle), 1);
+        try { void (idle.node as { dropBuffers(): unknown }).dropBuffers(); } catch { /* */ }
+    }
+    return e;
+}
+export const stretchPoolSize = () => stretchPool.length;
+
 export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<BuiltTrack> {
     const gain = ctx.createGain(); const out = ctx.createGain();
     const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
@@ -205,13 +226,19 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
     const useStretch = !!stretchFn && Math.abs(rate - 1) > 0.002;
     if (useStretch) {
         // HQ key-locked tempo match (Signalsmith Stretch, MIT), fully preloaded through addBuffers.
-        const st = await stretchFn!(ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }) as {
-            addBuffers(b: Float32Array[], t?: ArrayBuffer[]): Promise<void> | void; dropBuffers(): Promise<void> | void;
-            schedule(o: Record<string, unknown>): void; stop(): void; connect(n: AudioNode): void; disconnect(): void;
-        };
-        const rb = await bufferAtRate(ctx, tr.buf);
-        const L = rb.getChannelData(0).slice(), R = (rb.numberOfChannels > 1 ? rb.getChannelData(1) : rb.getChannelData(0)).slice();
-        await st.addBuffers([L, R], [L.buffer, R.buffer]);
+        type Stretch = { addBuffers(b: Float32Array[], t?: ArrayBuffer[]): Promise<void> | void; dropBuffers(): Promise<void> | void; schedule(o: Record<string, unknown>): void; stop(): void; connect(n: AudioNode): void; disconnect(): void };
+        // Realtime context: reuse a stretch worklet that already holds this track (see stretchPool). Every rebuild used to copy the whole
+        // decoded track (about 140 MB for 6 minutes of stereo) into a new worklet on the main thread, which is what starved the audio on long tracks.
+        const pooled = pooledStretch(ctx, tr.buf);
+        let st: Stretch; let entry: PoolEntry | null = null;
+        if (pooled) { entry = pooled; st = pooled.node as Stretch; }
+        else {
+            st = await stretchFn!(ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }) as Stretch;
+            const rb = await bufferAtRate(ctx, tr.buf);
+            const L = rb.getChannelData(0).slice(), R = (rb.numberOfChannels > 1 ? rb.getChannelData(1) : rb.getChannelData(0)).slice();
+            await st.addBuffers([L, R], [L.buffer, R.buffer]);
+            if (isRealtime(ctx)) entry = registerStretch(tr.buf, st);
+        }
         st.connect(eqL);
         // Measured (offline render, 126->120 BPM click grid): with addBuffers preloaded, the worklet
         // anchors source position `input` AT `output` time - any pre-delay shows up as audio that far EARLY.
@@ -219,7 +246,7 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
         st.schedule({ output: Math.max(0, startWall), active: true, input: Math.max(0, startSrc), rate, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
         const left = (tr.buf.duration - startSrc) / rate;
         const timer = setTimeout(() => { try { st.stop(); } catch { /* */ } }, Math.max(0, Math.min(stopWall - startWall, left)) * 1000 + 100);
-        stop = () => { clearTimeout(timer); try { st.stop(); } catch { /* */ } try { st.disconnect(); } catch { /* */ } };
+        stop = () => { clearTimeout(timer); try { st.stop(); } catch { /* */ } try { st.disconnect(); } catch { /* */ } if (entry) entry.busy = false; };
     } else {
         const s = ctx.createBufferSource(); s.buffer = tr.buf; s.playbackRate.value = rate;
         s.connect(eqL); s.start(startWall, Math.min(startSrc, tr.buf.duration - 0.001)); s.stop(Math.max(startWall + 0.01, stopWall));

@@ -11,6 +11,7 @@ import {
     loadPresets, savePreset, deletePreset, applyPreset, TransitionPreset, newTransId, defaultCurves,
     FX_DEFS, FxSlot, FxType, applyMacros, macroF, Macros,
 } from '../engine/studio';
+import { stretchPoolSize } from '../engine/studio';
 import { buildSet, renderSetWav, planSet } from '../engine/arranger';
 
 export interface StudioItem { meta: TrackMeta; file?: File; demo?: 'house' | 'techno' }
@@ -614,5 +615,5 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 // ---- measurement hooks (used by the offline verification harness; not part of the UI) ----
 export function exposeStudioDebug(engine: Engine) {
     if (typeof window === 'undefined') return;
-    (window as unknown as { __g31studio: unknown }).__g31studio = { shapeFor, buildMix, renderMixWav, timeline, correctedTimeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, renderSetWav, planSet };
+    (window as unknown as { __g31studio: unknown }).__g31studio = { shapeFor, buildMix, renderMixWav, timeline, correctedTimeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, stretchPoolSize, renderSetWav, planSet };
 }
