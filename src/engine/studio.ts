@@ -62,6 +62,8 @@ export interface TransitionSpec {
     eqRecipe?: boolean;
     /** match the incoming track's level in the blend window to the outgoing one (static trim, -9 to +6 dB, loudness.ts). Off by default. */
     loudnessMatch?: boolean;
+    /** Echo Out checks: echo high-passed (bass stays out of the tail) and engaged one beat early. Off by default. */
+    echoChecks?: boolean;
 }
 const chansOf = (b: AudioBuffer) => Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
 
@@ -295,7 +297,7 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
         const winS = Math.min(16, spec.lengthBeats * tl.beatLenMaster), tr = matchTrimDb(loudnessDb(chansOf(A.buf), A.buf.sampleRate, tl.tAstart, tl.tAstart + winS * tl.rateA), loudnessDb(chansOf(B.buf), B.buf.sampleRate, tl.tBin, tl.tBin + winS * tl.rateB));
         b.out.gain.value *= Math.pow(10, tr / 20);
     }
-    const plug = buildPluginBus(ctx, withVocalOut(spec, A.meta, B.meta), t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt });
+    const plug = buildPluginBus(ctx, withVocalOut(spec, A.meta, B.meta), t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt }, !!spec.echoChecks);
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
         stop: () => { a.stop(); b.stop(); fxBus.stop(); plug.stop(); },

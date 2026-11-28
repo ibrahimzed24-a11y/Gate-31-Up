@@ -46,7 +46,7 @@ export function calibrateLoop(rate: number): Promise<number> {
 if (typeof window !== 'undefined') { calibrateLoop(44100); calibrateLoop(48000); }
 const loopDelay = (ctx: BaseAudioContext, t: number) => { const q = (loopExtra.get(ctx.sampleRate) ?? 128) / ctx.sampleRate; return Math.max(128 / ctx.sampleRate, t - q); };
 
-export interface PluginRun { target?: PluginTarget; plugin: PluginId; startT: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve; beat: number; mode?: 'lp' | 'hp' }
+export interface PluginRun { target?: PluginTarget; plugin: PluginId; startT: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve; beat: number; mode?: 'lp' | 'hp'; /** Echo Out checks (spec.echoChecks): echo high-passed so bass stays out of the tail, and engaged one beat before the dry deck starts to fade so there is audio to repeat */ echoChecks?: boolean }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 /** curve shape: u 0..1 -> 0..1 */
@@ -102,10 +102,12 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const d = keep(ctx.createDelay(4)); d.delayTime.value = loopDelay(ctx, time);
         const fb = keep(ctx.createGain()); const fbv = 0.35 + amt * 0.4; fb.gain.setValueAtTime(0, 0); fb.gain.setValueAtTime(fbv, T0);
         const tail = Math.min(12, 4 * time * 4); fb.gain.setValueAtTime(fbv, T1 + tail * 0.5); fb.gain.linearRampToValueAtTime(0, T1 + tail);
-        const send = keep(ctx.createGain()); send.gain.setValueAtTime(0, 0); send.gain.setValueAtTime(0, T0); send.gain.linearRampToValueAtTime(0.9, T0 + Math.min(0.05, len)); send.gain.setValueAtTime(0.9, T1); send.gain.linearRampToValueAtTime(0, T1 + 0.05);
+        const E0 = r.echoChecks ? Math.max(0, T0 - r.beat) : T0; // engage a beat early with the checks on
+        const send = keep(ctx.createGain()); send.gain.setValueAtTime(0, 0); send.gain.setValueAtTime(0, E0); send.gain.linearRampToValueAtTime(0.9, E0 + Math.min(0.05, len)); send.gain.setValueAtTime(0.9, T1); send.gain.linearRampToValueAtTime(0, T1 + 0.05);
         const wet = keep(ctx.createGain()); wet.gain.value = 0.55 + amt * 0.4;
         const lp = keep(ctx.createBiquadFilter()); lp.type = 'lowpass'; lp.frequency.value = 5200;
-        send.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet);
+        if (r.echoChecks) { const hpf = keep(ctx.createBiquadFilter()); hpf.type = 'highpass'; hpf.frequency.value = 200; send.connect(hpf); hpf.connect(d); } else send.connect(d);
+        d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet);
         if (pre) side.sendFrom(pre, send, wet); else side.send(send, wet);
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0);
         sweep(dry.gain, T0, len, r.curve, r.lengthBeats, (s) => 1 - s);
@@ -192,11 +194,11 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
 }
 
 /** Studio / export: render every audible, switched-on plugin of a transition. Positions are master beats from the blend start. */
-export function buildPluginBus(ctx: BaseAudioContext, plugins: PluginInstance[] | undefined, wallStartT: number, beat: number, ports: PluginPorts): PluginHandle {
+export function buildPluginBus(ctx: BaseAudioContext, plugins: PluginInstance[] | undefined, wallStartT: number, beat: number, ports: PluginPorts, echoChecks = false): PluginHandle {
     const hs: PluginHandle[] = [];
     for (const p of plugins || []) {
         if (!p || !p.on || !PLUGIN_DEFS[p.plugin] || !PLUGIN_DEFS[p.plugin].audio) continue;
-        hs.push(runPlugin(ctx, ports, { target: p.target, plugin: p.plugin, startT: wallStartT + p.startBeat * beat, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat, mode: p.mode }));
+        hs.push(runPlugin(ctx, ports, { target: p.target, plugin: p.plugin, startT: wallStartT + p.startBeat * beat, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat, mode: p.mode, echoChecks }));
     }
     return { stop: () => hs.forEach((h) => h.stop()) };
 }

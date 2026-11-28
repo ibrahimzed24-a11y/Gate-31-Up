@@ -274,7 +274,7 @@ export async function buildSet(
     // Vocal Out / Vocal Dip per join (same rule as the Studio's buildMix): automatic block on the outgoing track, over the overlap when the vocal maps are known
     const jp = joins.map((j, i) => withVocalOut(j, tracks[i]?.meta, tracks[i + 1]?.meta));
     const taps = nodes.some((_, i) => i < nJ && jp[i]?.length) ? nodes.map((nd) => new Tap(ctx, nd.out, fxBus.input)) : [];
-    const plugs = taps.length ? joins.map((j, i) => buildPluginBus(ctx, jp[i], t0 + plan.joinStart[i], plan.tls[i].beatLenMaster, { a: taps[i], b: taps[i + 1], aPre: nodes[i].filt })) : [];
+    const plugs = taps.length ? joins.map((j, i) => buildPluginBus(ctx, jp[i], t0 + plan.joinStart[i], plan.tls[i].beatLenMaster, { a: taps[i], b: taps[i + 1], aPre: nodes[i].filt }, !!j.echoChecks)) : [];
     return {
         duration: plan.duration, timeline: plan.tls[0], startedAt: t0,
         stop: () => { nodes.forEach((nd) => nd.stop()); fxBus.stop(); plugs.forEach((h) => h.stop()); },
