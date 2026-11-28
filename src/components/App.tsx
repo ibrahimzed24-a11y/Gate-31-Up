@@ -282,6 +282,17 @@ export function App() {
     useEffect(() => { try { localStorage.setItem('g31-sync', syncOn ? '1' : '0'); localStorage.setItem('g31-synckind', syncKind); } catch { /* storage blocked */ } }, [syncOn, syncKind]);
     const meter = useRef<HTMLDivElement>(null);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
+    // a tab that stays open keeps its old code after a new deploy: compare the page script this tab loaded with the current one and offer a reload
+    const [updateReady, setUpdateReady] = useState(false);
+    useEffect(() => {
+        if (location.protocol !== 'https:') return;
+        const mine = Array.from(document.scripts).map((x) => x.src).find((x) => /\/chunks\/app\/page-[^/]*\.js/.test(x));
+        if (!mine) return; const name = mine.split('/').pop();
+        const check = () => { fetch('/', { cache: 'no-store' }).then((r) => r.text()).then((t) => { if (name && !t.includes(name)) setUpdateReady(true); }).catch(() => undefined); };
+        const onVis = () => { if (document.visibilityState === 'visible') check(); };
+        document.addEventListener('visibilitychange', onVis); const id = window.setInterval(check, 5 * 60 * 1000); check();
+        return () => { document.removeEventListener('visibilitychange', onVis); window.clearInterval(id); };
+    }, []);
     const bump = useCallback(() => setTick((t) => t + 1), []);
     useEffect(() => { let t: Theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; try { const v = localStorage.getItem('g31-theme'); if (v === 'light' || v === 'dark') t = v; } catch { /* storage blocked */ } setTheme(t); }, []);
     useEffect(() => { document.documentElement.setAttribute('data-theme', theme); try { localStorage.setItem('g31-theme', theme); } catch { /* storage blocked */ } }, [theme]);
@@ -558,6 +569,7 @@ export function App() {
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
             <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><button type="button" className="g-btn tiny" aria-label="Quick guide" title="Quick guide" onClick={() => setGuide(0)}>?</button>{autoDj && <button type="button" className="g-btn tiny on" title="Auto-DJ is mixing the decks - tap to stop it" onClick={() => { autoDjRef.current.phase = 'idle'; setAutoDj(false); setStatus('Auto-DJ off.'); }}>AUTO-DJ ON</button>}<label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
+        {updateReady && <div className="g-status g-update" role="status">A new version of Gate 31 is ready. <button type="button" className="g-btn tiny" onClick={() => location.reload()}>Reload now</button></div>}
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
         <div style={mode === 'studio' ? undefined : { display: 'none' }} data-studio-host><ArrangerView onGridEdit={saveMeta} loops={loopsNode} active={mode === 'studio'} engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} addRequest={studioAdd} onAddHandled={() => setStudioAdd(null)} onImport={(f) => void importFiles(f)}
             onLoadDecks={(a, b) => { const ia = items.find((x) => x.meta.id === a.meta.id), ib = items.find((x) => x.meta.id === b.meta.id); setMode('live'); if (ia) void loadTo(ia, 0); if (ib) void loadTo(ib, 1); setStatus('Studio pair loaded on the decks.'); }}
