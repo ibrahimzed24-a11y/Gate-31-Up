@@ -480,10 +480,22 @@ export class Deck {
     }
     /** snap a time to the nearest beat when quantize is on */
     snapBeat(t: number): number { if (!this.e.quantize || !this.meta || !this.beatLen()) return t; const b = this.beatLen(), fb = this.meta.firstBeat; return Math.max(0, Math.min(this.buffer ? this.buffer.duration : t, fb + Math.round((t - fb) / b) * b)); }
+    // ---- SLIP: while a loop (or brake) holds the sound, a hidden playhead keeps running; releasing returns to where the track would have been ----
+    slip = false; private slipAt: { pos: number; time: number; rate: number } | null = null;
+    get slipping() { return !!this.slipAt; }
+    setSlip(on: boolean) { this.slip = on; if (!on) this.slipAt = null; }
+    slipBegin() { if (this.slip && !this.slipAt && this.playing) this.slipAt = { pos: this.pos(), time: this.e.ctx.currentTime, rate: this.rate }; }
+    /** where the track would be now; clears the slip. null when not slipping. Aimed one stretch latency ahead on the key-lock path so the beats land true. */
+    slipTake(): number | null {
+        const a = this.slipAt; if (!a || !this.buffer) { this.slipAt = null; return null; } this.slipAt = null;
+        const t = a.pos + (this.e.ctx.currentTime - a.time) * a.rate;
+        return Math.min(this.buffer.duration - 0.05, t + (this.useStretch() ? STRETCH_INPUT_LATENCY : 0));
+    }
     setLoop(beats: number | null) {
         const b = this.beatLen(); if (!this.buffer) return;
-        if (beats === null || !b) { if (this.loop.on) { this.reanchor(); this.loop.on = false; if (this.playing) { this.stopSrc(); this.startSrc(); } } return; }
+        if (beats === null || !b) { if (this.loop.on) { this.reanchor(); this.loop.on = false; const back = this.slipTake(); if (back !== null) this.anchorPos = back; if (this.playing) { this.stopSrc(); this.startSrc(); } } return; }
         const p = this.pos(), m = this.meta!, snap = Math.round((p - m.firstBeat) / b), s = Math.max(0, m.firstBeat + snap * b);
+        if (!this.loop.on) this.slipBegin();
         this.reanchor(); this.loop = { on: true, start: s, end: s + beats * b };
         if (this.playing) { if (this.anchorPos > this.loop.end) this.anchorPos = s; this.stopSrc(); this.startSrc(); }
     }

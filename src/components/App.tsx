@@ -145,12 +145,13 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
     const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
     const loopBtn = (n: number) => { const x = d(); if (!x) return; if (x.loop.on && Math.abs(x.loop.end - x.loop.start - n * x.beatLen()) < 0.001) x.setLoop(null); else x.setLoop(n); f(); };
+    const toggleSlip = () => { const x = d(); if (!x) return; x.setSlip(!x.slip); setStatus(x.slip ? `Deck ${'AB'[idx]} slip on: loops return to where the track would be.` : `Deck ${'AB'[idx]} slip off.`); f(); };
     const [jumpSize, setJumpSize] = useState(4);
     const doJump = (dir: 1 | -1) => { const x = d(); if (!x) return; const r = x.jumpBeats(dir * jumpSize); if (r) setStatus(r); f(); };
     const nudge = (dv: number) => { if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM. Unlock to change it.'); return; } const v = Math.max(-16, Math.min(16, tempo + dv)); setTempo(v); d()?.setRate(1 + v / 100); f(); };
     const db = (v: number) => (v > 0 ? '+' : '') + v.toFixed(0);
-    const fnRef = useRef({ play, doSync, loopBtn, f, doJump });
-    fnRef.current = { play, doSync, loopBtn, f, doJump };
+    const fnRef = useRef({ play, doSync, loopBtn, f, doJump, toggleSlip });
+    fnRef.current = { play, doSync, loopBtn, f, doJump, toggleSlip };
     useEffect(() => {
         const L = 'AB'[idx], on = (v: number) => v > 0;
         const loopLen = () => { const x = d(); return x && x.loop.on && x.beatLen() ? Math.round((x.loop.end - x.loop.start) / x.beatLen()) : 0; };
@@ -162,6 +163,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
             syncphase: (v) => { if (on(v)) { d()?.syncPhase(engine.decks[1 - idx]); fnRef.current.f(); } },
             jog: (v) => d()?.jog(v), jogs: (v) => d()?.jog(v * 4), jogw: (v) => d()?.jog(v, true), touch: (v) => d()?.setTouch(v > 0),
             jumpback: (v) => { if (on(v)) fnRef.current.doJump(-1); }, jumpfwd: (v) => { if (on(v)) fnRef.current.doJump(1); },
+            slip: (v) => { if (on(v)) fnRef.current.toggleSlip(); },
             loop4: (v) => { if (on(v)) fnRef.current.loopBtn(4); },
             loophalf: (v) => { const n = loopLen(); if (on(v) && n > 1) { d()?.setLoop(n / 2); fnRef.current.f(); } },
             loopdouble: (v) => { const n = loopLen(); if (on(v) && n && n < 32) { d()?.setLoop(n * 2); fnRef.current.f(); } },
@@ -185,6 +187,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
             <button type="button" className="g-btn big" disabled={!m} onClick={doSync} title="Match tempo and beat to the other deck">SYNC</button>
         </div>
         <div className="g-row g-lj">{[1, 2, 4, 8].map((n) => <button type="button" key={n} disabled={!m} className={'g-btn' + (dk && dk.loop.on && m && Math.abs(dk.loop.end - dk.loop.start - n * dk.beatLen()) < 0.001 ? ' on' : '')} onClick={() => loopBtn(n)}>Loop {n}</button>)}
+            <button type="button" disabled={!m} className={'g-btn tiny' + (dk?.slip ? ' on' : '') + (dk?.slipping ? ' armed' : '')} aria-pressed={!!dk?.slip} aria-label="Slip mode" title="Slip: while a loop holds the sound, the track keeps running underneath; when the loop ends you land where the track would be" onClick={toggleSlip}>SLIP</button>
             <span className="g-sp" /><span className="g-jump" role="group" aria-label="Beat jump">
                 <button type="button" disabled={!m} className="g-btn ghost" onClick={() => doJump(-1)} aria-label={`Jump back ${jumpSize} beats`} title="Jump back, keeps the beat phase">◀</button>
                 <select aria-label="Beat jump size" value={jumpSize} onChange={(e) => setJumpSize(parseFloat(e.target.value))}>{[0.25, 0.5, 1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={n}>{n < 1 ? (n === 0.5 ? '1/2' : '1/4') : n} beat{n > 1 ? 's' : ''}</option>)}</select>

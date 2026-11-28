@@ -548,3 +548,4 @@ body { background: var(--bg); }
 .g-lps-btn.fired { box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); } .g-lps-btn.mute { opacity: .65; }
 .g-lps-btn:active { box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); }
 .g-jump { display: inline-flex; align-items: center; gap: 6px; } .g-jump select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 32px; }
+.g-btn.armed { outline: 2px solid #1AA3DB; outline-offset: 1px; }
