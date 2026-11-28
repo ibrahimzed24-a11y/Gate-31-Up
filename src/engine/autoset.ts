@@ -1,5 +1,6 @@
 // AUTO SET: order the tracks, pick the Set BPM, pick a transition for every pair.
 // Own code, a first draft: the weights below were tuned without listening. Order = a good one, not a proven best.
+import { apply32, BEATS_32 } from './transition32';
 import type { TrackMeta } from './engine';
 import { camelotDistance, candidatesFor, candidateFields } from './position';
 import { defaultSpec, type TransitionSpec } from './studio';
@@ -119,8 +120,21 @@ export function plainOnDrums(a: TrackMeta, b: TrackMeta, base: TransitionSpec): 
     if (!inTrusted(sa.spans, aS, aS + lenA) || !inTrusted(sb.spans, bS, bS + lenB)) return null;
     return { ...base, startBeatA, bInBeat };
 }
+/** R25: the fixed 32-bar blend (128 beats) placed so the WHOLE window lies inside drum-backed (rhythm) spans of both tracks: the latest such spot in A, the earliest in B. null when either track has no span that long (golden rule: then no 32-bar blend here). */
+export function thirtyTwoBarOnDrums(a: TrackMeta, b: TrackMeta, base: TransitionSpec): TransitionSpec | null {
+    const sa = blendSpans(a), sb = blendSpans(b); if (!sa || !sb || !(a.bpm > 0) || !(b.bpm > 0)) return null;
+    const lenA = BEATS_32 * 60 / a.bpm, lenB = BEATS_32 * 60 / b.bpm;
+    let tA: number | null = null, tB: number | null = null;
+    for (let i = sa.spans.length - 1; i >= 0 && tA === null; i--) { const s = sa.spans[i]; if (s.to - s.from >= lenA + 0.5) tA = s.to - lenA - 0.25; }
+    for (let i = 0; i < sb.spans.length && tB === null; i++) { const s = sb.spans[i]; if (s.to - s.from >= lenB + 0.5) tB = s.from + 0.25; }
+    if (tA === null || tB === null) return null;
+    const startBeatA = Math.round((tA - a.firstBeat) * a.bpm / 60), bInBeat = Math.max(0, Math.round((tB - b.firstBeat) * b.bpm / 60));
+    const aS = a.firstBeat + startBeatA * 60 / a.bpm, bS = b.firstBeat + bInBeat * 60 / b.bpm;
+    if (!inTrusted(sa.spans, aS, aS + lenA) || !inTrusted(sb.spans, bS, bS + lenB)) return null;
+    return apply32({ ...base, startBeatA, bInBeat, name: '32-bar blend' });
+}
 /** the transition for one pair. Golden rule (Ibrahim): a transition happens only where BOTH tracks have drums on the beat. When no such spot exists the pair gets a plain crossfade and the text says so. */
-export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number): { spec: TransitionSpec; what: string; onDrums: boolean | null } {
+export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number, mode: '32bar' | 'classic' = '32bar'): { spec: TransitionSpec; what: string; onDrums: boolean | null } {
     const base: TransitionSpec = { ...defaultSpec(a, b), masterBpm };
     const sa = blendSpans(a), sb = blendSpans(b), plain = (why: string) => {
         const p = sa && sb ? plainOnDrums(a, b, base) : null;
@@ -128,6 +142,10 @@ export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number): {
         return { spec: base, what: sa && sb ? `basic crossfade, NOT on drums: no spot where both tracks have drums on the beat (${why}). Listen to this one.` : `basic crossfade, drums not checked (${why})`, onDrums: sa && sb ? false : null };
     };
     if (!trust(a).bpmSure || !trust(b).bpmSure) return plain('a tempo is not sure');
+    if (mode === '32bar') { // R25: 32 bars, always, inside the drum-backed parts of both tracks. No such spot: the old logic below decides, and says so.
+        const t = sa && sb ? thirtyTwoBarOnDrums(a, b, base) : null;
+        if (t) return { spec: t, what: '32-bar blend placed where both tracks have drums', onDrums: true };
+    }
     const lenS = (c: { bars: number }, m: TrackMeta) => c.bars * 4 * 60 / (m.bpm || 120);
     const all = candidatesFor(a, b);
     const cands = all.filter((c) => (!sa || inTrusted(sa.spans, c.aSec, c.aSec + lenS(c, a))) && (!sb || inTrusted(sb.spans, c.bSec, c.bSec + lenS(c, b))));

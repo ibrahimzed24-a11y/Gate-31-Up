@@ -63,6 +63,13 @@ type ParamLane = 'gain' | 'eqL' | 'eqM' | 'eqH';
 function laneEvents(role: 'A' | 'B', lane: ParamLane, spec: TransitionSpec, tl: StudioTimeline, windowStart: number): { t: number; v: number }[] {
     const out: { t: number; v: number }[] = [];
     const beat = tl.beatLenMaster, L = Math.max(1, Math.round(spec.lengthBeats));
+    const ind = spec.curves.indep;
+    if (ind) { // R25: independent deck lanes (gain 0..1, EQ in dB)
+        const e = role === 'A' ? ind.eqA : ind.eqB, pts2 = lane === 'gain' ? (role === 'A' ? ind.gainA : ind.gainB) : lane === 'eqL' ? e.low : lane === 'eqM' ? e.mid : e.high;
+        for (let b = 0; b <= L; b++) out.push({ t: windowStart + b * beat, v: evalCurve(pts2, b) });
+        out.push({ t: windowStart + L * beat + (lane === 'gain' ? 0 : beat * 0.5), v: pts2.length ? pts2[pts2.length - 1].v : 0 });
+        return out;
+    }
     const pts = lane === 'gain' ? spec.curves.xfade : lane === 'eqL' ? spec.curves.eqLow : lane === 'eqM' ? spec.curves.eqMid : spec.curves.eqHigh;
     const map = (b: number): number => {
         const x = evalCurve(pts, b);

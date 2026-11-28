@@ -25,6 +25,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R21-low-centre-mono: low end centred, blend mono safe, no lopsided image (1 dB limit is a draft).
 - R22-drum-vocal-knowledge: drum check cues (kick 60-80 Hz, rumble below 40 Hz, snare/hat 2-5 kHz) and vocal rules (one lead vocal, boost wide cut narrow). Not enforced yet.
 - R23-pulse-check: drums found by a regular 100-300 Hz pulse at the tempo (not by printed beats), with a 12%-off-tempo control that must fail; trusted beats must sit on the pulse within 12 ms.
+- R25-long-transition: Ibrahim 12:05am. Every transition is 32 bars (128 beats). Bars 1-16 track 2 in with low closed and volume rising to full; bars 17-32 track 1 mids and highs close; last beat of bar 32 the lows swap. Only inside drum-backed spans of both tracks (golden rule, tested). Judgement calls: smooth S-curves, closed = -40 dB, swap = 1/16-beat ramp starting at beat 127. Not heard by him yet. R14 (drum tail) is an optional style, not the default: both styles are selectable, 32-bar is the default (his 12:11am answer).
 - R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.

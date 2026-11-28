@@ -1,0 +1,72 @@
+import { describe, it, expect } from 'vitest';
+import { thirtyTwoBarOnDrums, pairTransition } from '../src/engine/autoset';
+import { defaultSpec, evalCurve } from '../src/engine/studio';
+import { deckCurves32, apply32, BEATS_32, CLOSED_DB, SWAP_BEAT_32 } from '../src/engine/transition32';
+import { auditSet } from '../src/knowledge/audit';
+const meta = (id: string, bpm: number, spans?: { from: number; to: number }[], dur = 300): any => ({ id, name: id, duration: dur, bpm, firstBeat: 0.1, bpmConf: 1, keyConf: 0.9, key: 'A', camelot: '8A', bands: undefined, hi: new Float32Array(1), grid: spans ? { analysis_version: 'beatgrid-v4', duration_seconds: dur, sample_rate: 44100, tempo: { global_bpm: bpm, candidates_bpm: [bpm], variable: false, max_drift_ms: 2 }, beat_events: [], tempo_segments: [], meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, overall_confidence: 0.9, low_confidence_reasons: [], user_corrections: [], drum_spans: spans } : undefined });
+const at = (pts: any, b: number) => evalCurve(pts, b);
+describe('R25 32-bar transition: the lanes (his spec, numbers are exact by construction, sound NOT heard)', () => {
+    const d = deckCurves32();
+    it('is 32 bars = 128 beats, always', () => { const a = meta('a', 120, [{ from: 0, to: 300 }]), b = meta('b', 120, [{ from: 0, to: 300 }]); expect(apply32(defaultSpec(a, b)).lengthBeats).toBe(128); expect(BEATS_32).toBe(128); });
+    it('bars 1-16: B starts silent with its low closed, rises smoothly to full at bar 16 while A stays full', () => {
+        expect(at(d.gainB, 0)).toBe(0); expect(at(d.gainB, 64)).toBe(1); expect(at(d.gainB, 32)).toBeCloseTo(0.5, 2);
+        for (let b = 1; b <= 64; b++) expect(at(d.gainB, b)).toBeGreaterThanOrEqual(at(d.gainB, b - 1));
+        for (let b = 0; b <= 128; b++) expect(at(d.gainA, b)).toBe(1);
+        for (const b of [0, 10, 64, 100, 126]) expect(at(d.eqB.low, b)).toBe(CLOSED_DB);
+        for (const b of [0, 30, 64, 120]) { expect(at(d.eqB.mid, b)).toBe(0); expect(at(d.eqB.high, b)).toBe(0); }
+        expect(at(d.eqA.low, 64)).toBe(0);
+    });
+    it('bars 17-32: A mids and highs close gradually, fully closed by the end of bar 32', () => {
+        expect(at(d.eqA.mid, 64)).toBe(0); expect(at(d.eqA.high, 64)).toBe(0);
+        for (let b = 65; b <= 128; b++) { expect(at(d.eqA.mid, b)).toBeLessThanOrEqual(at(d.eqA.mid, b - 1)); expect(at(d.eqA.high, b)).toBeLessThanOrEqual(at(d.eqA.high, b - 1)); }
+        expect(at(d.eqA.mid, 128)).toBe(CLOSED_DB); expect(at(d.eqA.high, 128)).toBe(CLOSED_DB); expect(at(d.eqA.mid, 96)).toBeGreaterThan(CLOSED_DB);
+    });
+    it('lows swap on the last beat of bar 32, not before', () => {
+        expect(SWAP_BEAT_32).toBe(127);
+        expect(at(d.eqA.low, 126.9)).toBe(0); expect(at(d.eqB.low, 126.9)).toBe(CLOSED_DB);
+        expect(at(d.eqA.low, 127.1)).toBe(CLOSED_DB); expect(at(d.eqB.low, 127.1)).toBe(0);
+    });
+});
+describe('R25 placement obeys the golden rule (SYNTHETIC metas, strict)', () => {
+    it('needs 128 beats of drums in both tracks: 60 s at 120 bpm is too short, 70 s fits', () => {
+        const base = (a: any, b: any) => defaultSpec(a, b);
+        const a1 = meta('a', 120, [{ from: 10, to: 70 }]), b1 = meta('b', 120, [{ from: 0, to: 300 }]); expect(thirtyTwoBarOnDrums(a1, b1, base(a1, b1))).toBeNull();
+        const a2 = meta('a', 120, [{ from: 10, to: 80 }]); const sp = thirtyTwoBarOnDrums(a2, b1, base(a2, b1)); expect(sp).not.toBeNull(); expect(sp!.lengthBeats).toBe(128);
+    });
+    it('a 32-bar transition never lies outside the drum-backed spans of either track (many random cases)', () => {
+        let seed = 5; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+        let placed = 0;
+        for (let n = 0; n < 300; n++) {
+            const mk = (id: string, bpm: number) => { const spans: { from: number; to: number }[] = []; let t = rnd() * 20; for (let k = 0; k < 4; k++) { const len = 15 + rnd() * 120; spans.push({ from: t, to: t + len }); t += len + 5 + rnd() * 30; } return meta(id, bpm, spans, t + 10); };
+            const a = mk('a', 110 + Math.floor(rnd() * 30)), b = mk('b', 110 + Math.floor(rnd() * 30)), r = pairTransition(a, b, a.bpm);
+            if (r.onDrums !== true || r.spec.lengthBeats !== 128) continue;
+            placed++; const sA = 0.1 + r.spec.startBeatA * 60 / a.bpm, sB = 0.1 + r.spec.bInBeat * 60 / b.bpm, lA = 128 * 60 / a.bpm, lB = 128 * 60 / b.bpm;
+            expect(a.grid.drum_spans.some((s: any) => sA >= s.from - 0.0101 && sA + lA <= s.to + 0.0101)).toBe(true);
+            expect(b.grid.drum_spans.some((s: any) => sB >= s.from - 0.0101 && sB + lB <= s.to + 0.0101)).toBe(true);
+            expect(auditSet([a, b], [r.spec], a.bpm).some((x) => x.rule === 'R1-golden-drums')).toBe(false);
+        }
+        expect(placed).toBeGreaterThan(20);
+    });
+    it('any transition AUTO SET places and calls on-drums is inside both tracks drum spans (strict golden rule, shorter fallbacks too)', () => {
+        let seed = 9; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+        for (let n = 0; n < 300; n++) {
+            const mk = (id: string) => { const spans: { from: number; to: number }[] = []; let t = rnd() * 10; for (let k = 0; k < 3; k++) { const len = 6 + rnd() * 50; spans.push({ from: t, to: t + len }); t += len + 4 + rnd() * 20; } return meta(id, 124, spans, t + 10); };
+            const a = mk('a'), b = mk('b'), r = pairTransition(a, b, 124);
+            if (r.onDrums === true) expect(auditSet([a, b], [r.spec], 124).some((x) => x.rule === 'R1-golden-drums')).toBe(false);
+        }
+    });
+});
+import { automate } from '../src/engine/studio';
+describe('R25 wiring: automate() schedules the independent lanes on the right audio parameters (fake params, SYNTHETIC)', () => {
+    const param = () => { const ev: { t: number; v: number; ramp: boolean }[] = []; return { ev, setValueAtTime(v: number, t: number) { ev.push({ t, v, ramp: false }); }, linearRampToValueAtTime(v: number, t: number) { ev.push({ t, v, ramp: true }); } } as any; };
+    const track = () => ({ out: {}, gain: { gain: param() }, eqL: { gain: param() }, eqM: { gain: param() }, eqH: { gain: param() }, filt: { frequency: param(), type: '' }, stop() {} }) as any;
+    it('B gain rises 0 to 1 over 64 beats, A stays 1, B low closed until beat 127, A mids and highs reach -40 dB at beat 128', () => {
+        const a = track(), b = track(), m = meta('a', 120, [{ from: 0, to: 300 }]), spec = apply32(defaultSpec(m, m));
+        const bl = 0.5, tl: any = { wallStart: 1, beatLenMaster: bl };
+        automate(a, b, spec, tl, 0, m);
+        const val = (p: any, beat: number) => { const t = 1 + beat * bl; const e = p.ev.filter((x: any) => Math.abs(x.t - t) < 1e-6 && x.ramp); return e.length ? e[e.length - 1].v : NaN; };
+        expect(val(b.gain.gain, 0)).toBeCloseTo(0, 3); expect(val(b.gain.gain, 64)).toBeCloseTo(1, 3); expect(val(a.gain.gain, 100)).toBeCloseTo(1, 3);
+        expect(val(b.eqL.gain, 100)).toBeCloseTo(-40, 3); expect(val(b.eqL.gain, 128)).toBeCloseTo(0, 3); expect(val(a.eqL.gain, 126)).toBeCloseTo(0, 3); expect(val(a.eqL.gain, 128)).toBeCloseTo(-40, 3);
+        expect(val(a.eqM.gain, 128)).toBeCloseTo(-40, 3); expect(val(a.eqH.gain, 128)).toBeCloseTo(-40, 3); expect(val(b.eqM.gain, 70)).toBeCloseTo(0, 3); expect(val(b.eqH.gain, 5)).toBeCloseTo(0, 3);
+    });
+});

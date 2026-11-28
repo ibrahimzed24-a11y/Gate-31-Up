@@ -33,6 +33,12 @@ export interface TransitionCurves {
     eqLow: CurvePoint[]; eqMid: CurvePoint[]; eqHigh: CurvePoint[];
     /** filter action 0..1: 0 = transparent; A sweeps low-pass down, B opens from high-pass up */
     filter: CurvePoint[];
+    /** optional, used when present INSTEAD of the coupled xfade/eq lanes above: each deck on its own (R25, the 32-bar transition). gain = 0..1 linear, EQ = dB. */
+    indep?: DeckCurves;
+}
+export interface DeckCurves {
+    gainA: CurvePoint[]; gainB: CurvePoint[];
+    eqA: { low: CurvePoint[]; mid: CurvePoint[]; high: CurvePoint[] }; eqB: { low: CurvePoint[]; mid: CurvePoint[]; high: CurvePoint[] };
 }
 export interface TransitionSpec {
     id: string; name: string;
@@ -130,7 +136,8 @@ export function defaultSpec(a: TrackMeta, b: TrackMeta): TransitionSpec {
 // ---------- macro layer: panel knobs/faders scale each curve's depth around its midpoint ----------
 // 0 = as drawn (12 o'clock), +100 = double the deviation, -100 = nearly flat. Real: applied to the
 // curves before every render (play + export) and shown live on the timeline.
-export type Macros = Record<keyof TransitionCurves, number>;
+export type LaneKey = 'xfade' | 'eqLow' | 'eqMid' | 'eqHigh' | 'filter';
+export type Macros = Record<LaneKey, number>;
 export const macroF = (k: number) => Math.max(0.05, 1 + k / 100);
 export const scaleLane = (pts: CurvePoint[], k: number): CurvePoint[] => {
     if (!k) return pts;
@@ -145,6 +152,7 @@ export const applyMacros = (spec: TransitionSpec, m: Macros): TransitionSpec => 
         eqLow: scaleLane(spec.curves.eqLow, m.eqLow),
         eqMid: scaleLane(spec.curves.eqMid, m.eqMid),
         eqHigh: scaleLane(spec.curves.eqHigh, m.eqHigh),
+        ...(spec.curves.indep ? { indep: spec.curves.indep } : {}),
     },
 });
 
@@ -375,9 +383,21 @@ export function gateHighLane(curve: CurvePoint[], L: number, gate: number): Curv
     return Array.from({ length: Math.round(L) + 1 }, (_, i) => ({ beat: i, v: i <= g ? 0 : evalCurve(curve, i) * sm((i - g) / Math.max(8, L - g)) }));
 }
 
-function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: StudioTimeline, t0: number, metaA?: TrackMeta) {
+export function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: StudioTimeline, t0: number, metaA?: TrackMeta) {
     // A: outgoing. Filter lane drives a low-pass sweep down. B: incoming, high-pass opens up.
     a.filt.type = 'lowpass'; b.filt.type = 'highpass';
+    if (spec.curves.indep) { // R25: every deck on its own lanes, no coupling, no bass-swap helper, no phrase gate
+        const d = spec.curves.indep, id = (v: number) => v, last = (pts: CurvePoint[]) => pts[pts.length - 1]?.v ?? 0, first = (pts: CurvePoint[]) => pts[0]?.v ?? 0;
+        scheduleLane(a.gain.gain, tl, spec, d.gainA, id, { pre: first(d.gainA), post: last(d.gainA), postRampBeats: 0, t0 });
+        scheduleLane(b.gain.gain, tl, spec, d.gainB, id, { pre: first(d.gainB), post: last(d.gainB), postRampBeats: 0, t0 });
+        for (const [k, key] of [['low', 'eqL'], ['mid', 'eqM'], ['high', 'eqH']] as const) {
+            scheduleLane(a[key].gain, tl, spec, d.eqA[k], id, { pre: first(d.eqA[k]), post: last(d.eqA[k]), t0 });
+            scheduleLane(b[key].gain, tl, spec, d.eqB[k], id, { pre: first(d.eqB[k]), post: last(d.eqB[k]), t0 });
+        }
+        scheduleLane(a.filt.frequency, tl, spec, spec.curves.filter, filterHzA, { pre: 0, post: 0, t0 });
+        scheduleLane(b.filt.frequency, tl, spec, spec.curves.filter, filterHzB, { pre: 0, post: 0, t0 });
+        return;
+    }
     scheduleLane(a.gain.gain, tl, spec, spec.curves.xfade, (x) => xfadeGains(x).gA, { pre: 0, post: 1, postRampBeats: 0, t0 });
     scheduleLane(b.gain.gain, tl, spec, spec.curves.xfade, (x) => xfadeGains(x).gB, { pre: 0, post: 1, postRampBeats: 0, t0 });
     // pre-state: A full, B silent (map()s above already do this with x=0 / x=1 complements)

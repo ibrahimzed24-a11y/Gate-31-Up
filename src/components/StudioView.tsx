@@ -16,7 +16,7 @@ import {
     loadPresets, savePreset, deletePreset, applyPreset, TransitionPreset, newTransId, defaultCurves,
     FX_DEFS, FxSlot, FxType, applyMacros, macroF, Macros,
 } from '../engine/studio';
-import { stretchPoolSize } from '../engine/studio';
+import { stretchPoolSize, type LaneKey } from '../engine/studio';
 import { buildSet, renderSetWav, planSet } from '../engine/arranger';
 
 export interface StudioItem { meta: TrackMeta; file?: File; demo?: 'house' | 'techno' }
@@ -27,7 +27,7 @@ const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); r
 export function resampleCurves(c: TransitionCurves, newLen: number): TransitionCurves {
     const n = Math.max(1, Math.round(newLen));
     const rs = (pts: { beat: number; v: number }[]) => Array.from({ length: n + 1 }, (_, i) => ({ beat: i, v: Math.round(evalCurve(pts, i) * 1000) / 1000 }));
-    return { xfade: rs(c.xfade), eqLow: rs(c.eqLow), eqMid: rs(c.eqMid), eqHigh: rs(c.eqHigh), filter: rs(c.filter) };
+    return { xfade: rs(c.xfade), eqLow: rs(c.eqLow), eqMid: rs(c.eqMid), eqHigh: rs(c.eqHigh), filter: rs(c.filter), ...(c.indep ? { indep: c.indep } : {}) };
 }
 
 // small unipolar knob (0..100) for FX modules; mid (50) sits at 12 o'clock, matching the approved mockup
@@ -329,6 +329,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         if (role === 'A' && beat < 0) return [1, 1, 1];
         if (role === 'B' && beat > len) return [1, 1, 1];
         const bt = Math.min(len, Math.max(0, beat));
+        if (c.indep) { const d = c.indep, e = role === 'A' ? d.eqA : d.eqB, v = evalCurve(role === 'A' ? d.gainA : d.gainB, bt); return [v * Math.pow(10, evalCurve(e.low, bt) / 20), v * Math.pow(10, evalCurve(e.mid, bt) / 20), v * Math.pow(10, evalCurve(e.high, bt) / 20)]; }
         const x = evalCurve(c.xfade, bt), vol = role === 'A' ? Math.cos(x * Math.PI / 2) : Math.sin(x * Math.PI / 2);
         const f = evalCurve(c.filter, bt), sw = [evalCurve(c.eqLow, bt), evalCurve(c.eqMid, bt), evalCurve(c.eqHigh, bt)];
         const g = sw.map((q) => Math.pow(10, (role === 'A' ? -24 * q : -24 * (1 - q)) / 20));
@@ -361,7 +362,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     // ---------- drag ----------
     type Drag =
         | { kind: 'start' } | { kind: 'end' } | { kind: 'slide' } | { kind: 'move' }
-        | { kind: 'pt'; lane: keyof TransitionCurves; beat: number };
+        | { kind: 'pt'; lane: LaneKey; beat: number };
     const dragRef = useRef<{ d: Drag; x0: number; y0: number; orig: TransitionSpec; moved?: boolean; svgX?: number } | null>(null);
     const beatPx = tl ? tl.beatLenMaster / dur * (tlw - PAD * 2) : 10;
     const barPx = tl ? (tl.beatLenMaster * 4) / dur * (tlw - PAD * 2) : 0;
@@ -418,15 +419,15 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             : { ...spec, slideBeats: Math.max(-16, Math.min(16, spec.slideBeats + beats)) });
     };
 
-    const laneTopOf = (lane: keyof TransitionCurves) => lane === 'xfade' ? curvesY : lane === 'filter' ? curvesY + CURVE_H + 6 : curvesY + CURVE_H * 2 + 12;
+    const laneTopOf = (lane: LaneKey) => lane === 'xfade' ? curvesY : lane === 'filter' ? curvesY + CURVE_H + 6 : curvesY + CURVE_H * 2 + 12;
 
-    const laneInfo: { key: keyof TransitionCurves; label: string; lines: { lane: keyof TransitionCurves; color: string; name: string }[] }[] = [
+    const laneInfo: { key: LaneKey; label: string; lines: { lane: LaneKey; color: string; name: string }[] }[] = [
         { key: 'xfade', label: 'VOLUME (crossfade)', lines: [{ lane: 'xfade', color: 'var(--accent)', name: 'A to B' }] },
         { key: 'filter', label: 'FILTER SWEEP', lines: [{ lane: 'filter', color: 'var(--accent)', name: 'LP on A / HP on B' }] },
         { key: 'eqLow', label: 'EQ SWAP (low / mid / high)', lines: [{ lane: 'eqLow', color: 'var(--accent)', name: 'LOW' }, { lane: 'eqMid', color: '#c47f00', name: 'MID' }, { lane: 'eqHigh', color: '#34d399', name: 'HIGH' }] },
     ];
 
-    const curvePts = (lane: keyof TransitionCurves, top: number): string => {
+    const curvePts = (lane: LaneKey, top: number): string => {
         if (!effSpec || !tl) return '';
         const x0 = px(tl.wallStart);
         return effSpec.curves[lane].map((p) => {
@@ -446,8 +447,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     if (!items.length) return <div className="g-panel" style={{ marginTop: 12 }}><span className="g-ptitle">STUDIO</span><p className="g-empty">Import tracks in the library first, then build transitions here.</p></div>;
 
-    const setMacro = (k: keyof TransitionCurves) => (v: number) => setMacros((m) => ({ ...m, [k]: v }));
-    const nudgeMacro = (k: keyof TransitionCurves) => (d: number) => setMacros((m) => ({ ...m, [k]: Math.max(-100, Math.min(100, m[k] + d)) }));
+    const setMacro = (k: LaneKey) => (v: number) => setMacros((m) => ({ ...m, [k]: v }));
+    const nudgeMacro = (k: LaneKey) => (d: number) => setMacros((m) => ({ ...m, [k]: Math.max(-100, Math.min(100, m[k] + d)) }));
     const frameH = LANE_H * 2 + GAP + 6;
 
     return <div ref={wrapRef} style={{ marginTop: 12 }}>

@@ -289,6 +289,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const suggested = (() => { const m = items.find((i) => i.meta.id === trackIds[0])?.meta; return m ? suggestSetBpm(m.bpm, m.genre) : { bpm: 120, family: null }; })();
     const firstTrackBpm = suggested.bpm;
     const setBpm = joins.length ? joins[0].masterBpm : firstTrackBpm;
+    const [tStyle, setTStyle] = useState<'32bar' | 'classic'>(() => { try { return localStorage.getItem('gate31.autoset.style') === 'classic' ? 'classic' : '32bar'; } catch { return '32bar'; } });
     const [loopsOpen, setLoopsOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.loopsOpen') === '1'; } catch { return false; } });
     useEffect(() => { engine.studioBpm = active && joins.length ? setBpm : null; return () => { engine.studioBpm = null; }; }, [active, setBpm, joins.length, engine]);
 
@@ -491,7 +492,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             const kept = prevJoins.find((j) => j.aTrackId === a && j.bTrackId === b && j.locked);
             const why = pairReason(tr[ord[k]], tr[ord[k + 1]]);
             if (kept) { lines.push(`${k + 1}. ${plainName(ma.name)} to ${plainName(mb.name)}: kept your locked transition (${why})`); return { ...kept, masterBpm: bpm }; }
-            const r = pairTransition(ma, mb, bpm);
+            const r = pairTransition(ma, mb, bpm, tStyle);
             lines.push(`${k + 1}. ${plainName(ma.name)} to ${plainName(mb.name)}: ${r.what} (${why})`);
             return r.spec;
         });
@@ -574,6 +575,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 80} onClick={() => setZoom((z) => Math.min(80, z * 1.5))}>+</button>
                 <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>
             {loops && <button type="button" className={'g-btn tiny' + (loopsOpen ? ' on' : '')} aria-expanded={loopsOpen} onClick={() => setLoopsOpen((v) => { try { localStorage.setItem('gate31.studio.loopsOpen', v ? '0' : '1'); } catch { /* blocked */ } return !v; })}>LOOPS</button>}
+            <button type="button" className="g-btn tiny" aria-label={tStyle === '32bar' ? 'AUTO SET transition style: 32 bars, long blend. Press for the classic short style.' : 'AUTO SET transition style: classic, short. Press for the 32-bar long blend.'} title="Transition style AUTO SET uses. 32 BARS is the default: a long blend where the new track comes in with its low closed, then the old track closes band by band. CLASSIC is the earlier shorter blend." onClick={() => setTStyle((v) => { const n = v === '32bar' ? 'classic' : '32bar'; try { localStorage.setItem('gate31.autoset.style', n); } catch { /* blocked */ } return n; })}>{tStyle === '32bar' ? '32 BARS' : 'CLASSIC'}</button>
             <button type="button" className="g-btn tiny g-autoset accent" disabled={metas.length < 2 || pendingAnalysis > 0} title={pendingAnalysis > 0 ? `Still analysing ${pendingAnalysis} track${pendingAnalysis > 1 ? 's' : ''} (tempo, beats, key). AUTO SET waits until every track is analysed.` : "Puts the tracks in a good order, sets the tempo from the first track and picks a transition for every pair. You can undo it."} onClick={autoSet}>{pendingAnalysis > 0 ? `ANALYSING ${pendingAnalysis}` : 'AUTO SET'}</button>
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
