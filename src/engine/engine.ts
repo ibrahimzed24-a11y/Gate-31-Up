@@ -1,4 +1,5 @@
 import { keyDeltaSemis } from './setkey';
+import { computeBands } from './bands';
 import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
 
@@ -10,6 +11,7 @@ export interface TrackMeta {
     crates?: string[]; // extra crates this track was added to (it also stays in the crate it was imported into)
     bpmConf: number; hi: Float32Array; // 100 peaks per second
     auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset
+    bands?: import('./bands').Bands; // 3-band (low/mid/high) waveform columns, 100 per second, computed at import (not persisted: recomputed when missing)
     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
 }
 export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
@@ -201,7 +203,7 @@ export class Engine {
         const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
         const mono = downmix(chs);
         const b = detectBpm(mono, buf.sampleRate), k = detectKey(mono, buf.sampleRate);
-        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))) };
+        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))), bands: computeBands(buf) };
     }
 
     private aw: Worker | null = null; private aseq = 0; private apend = new Map<number, (r: any) => void>();
@@ -215,7 +217,7 @@ export class Engine {
             } catch { res(null); }
         });
         if (!r || r.error) return this.analyse(buf, name);
-        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi };
+        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: computeBands(buf) };
     }
 
     /** tempo of the playing deck (or null) used to match loops */

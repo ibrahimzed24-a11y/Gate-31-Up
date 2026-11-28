@@ -1,6 +1,7 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
+import { Bands, BAND_COLORS } from '../engine/bands';
 import {
     TransitionSpec, TransitionCurves, StudioTrack, StudioHandle,
     defaultSpec, timeline, evalCurve, buildMix, renderMixWav, linearBeats, flatBeats,
@@ -146,7 +147,9 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
     </div>;
 }
 
-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded }: {
+export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf }: {
+    /** 3-band waveform data by track id (the editor falls back to the single-colour wave when missing) */
+    bandsOf?: (id: string) => Bands | undefined;
     engine: Engine;
     items: StudioItem[];
     demoBufs: Record<string, AudioBuffer>;
@@ -278,6 +281,34 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         return d;
     };
 
+    /** per-band gains the transition applies to a track at a master-beat position (crossfade, EQ swap, filter), 0..1: what the coloured wave shows */
+    const bandGainsAt = (role: 'A' | 'B', beat: number): [number, number, number] => {
+        if (!spec) return [1, 1, 1];
+        const c = spec.curves, len = Math.max(1, spec.lengthBeats);
+        if (role === 'A' && beat < 0) return [1, 1, 1];
+        if (role === 'B' && beat > len) return [1, 1, 1];
+        const bt = Math.min(len, Math.max(0, beat));
+        const x = evalCurve(c.xfade, bt), vol = role === 'A' ? Math.cos(x * Math.PI / 2) : Math.sin(x * Math.PI / 2);
+        const f = evalCurve(c.filter, bt), sw = [evalCurve(c.eqLow, bt), evalCurve(c.eqMid, bt), evalCurve(c.eqHigh, bt)];
+        const g = sw.map((q) => Math.pow(10, (role === 'A' ? -24 * q : -24 * (1 - q)) / 20));
+        const fl = role === 'A' ? [1, 1 - 0.6 * f, 1 - f] : [1 - f, 1 - 0.5 * f, 1];
+        return [vol * g[0] * fl[0], vol * g[1] * fl[1], vol * g[2] * fl[2]];
+    };
+    /** three layered paths (low, mid, high) with the transition's per-band gains baked in, so the waveform moves with the EQ swap */
+    const bandPaths = (meta: TrackMeta, bd: Bands, role: 'A' | 'B', y: number, h: number, x0: number, x1: number, wallOff: number, rate: number): string[] => {
+        const out = ['', '', ''];
+        const arrs = [bd.low, bd.mid, bd.high];
+        const n = Math.min(bd.low.length, Math.floor(meta.duration * 100));
+        const bl = tl ? tl.beatLenMaster : 0.5, ws = tl ? tl.wallStart : 0, mid = y + h / 2;
+        for (let x = Math.max(x0, PAD); x < Math.min(x1, tlw - PAD); x += 1.5) {
+            const wall = wallAt(x), t = (wall - wallOff) * rate, i = Math.floor(t * 100);
+            if (i < 0 || i >= n) continue;
+            const g = bandGainsAt(role, (wall - ws) / bl);
+            for (let k = 0; k < 3; k++) { const a = Math.max(0.5, Math.pow(arrs[k][i], 0.75) * Math.min(1.5, g[k]) * h * 0.46); out[k] += `M${x.toFixed(1)} ${(mid - a).toFixed(1)}v${(a * 2).toFixed(1)}`; }
+        }
+        return out;
+    };
+
     // ---------- drag ----------
     type Drag =
         | { kind: 'start' } | { kind: 'end' } | { kind: 'slide' }
@@ -407,11 +438,13 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         </g>)}
                         {/* lane A */}
                         <rect x={px(0)} y={laneAy} width={Math.max(0, px(aLen) - px(0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
-                        <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />
+                        {bandsOf?.(itemA.meta.id) ? bandPaths(itemA.meta, bandsOf(itemA.meta.id)!, 'A', laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA).map((d, k) => <path key={k} d={d} stroke={BAND_COLORS[k]} strokeWidth={1.3} opacity={0.92} />)
+                            : <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />}
                         <text x={px(0) + 10} y={laneAy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK A</text>
                         {/* lane B (offset by the slide) */}
                         <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
-                        <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />
+                        {bandsOf?.(itemB.meta.id) ? bandPaths(itemB.meta, bandsOf(itemB.meta.id)!, 'B', laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB).map((d, k) => <path key={k} d={d} stroke={BAND_COLORS[k]} strokeWidth={1.3} opacity={0.92} />)
+                            : <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />}
                         <text x={px(tl.wallB0) + 10} y={laneBy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK B</text>
                         {/* transition frame */}
                         <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}

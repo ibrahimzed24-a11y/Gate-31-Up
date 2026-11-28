@@ -7,6 +7,7 @@ import {
 } from '../engine/studio';
 import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
 import { StudioView, StudioItem } from './StudioView';
+import { Bands, computeBands, drawBandColumn } from '../engine/bands';
 
 /** one hue per lane, aqua first (the brand accent), then warm and cool neighbours so lanes read apart at a glance */
 const LANE_COLORS = ['#19A9DC', '#E4795C', '#DDA23A', '#8C7BDB', '#3DB59A', '#D8689A'];
@@ -37,7 +38,7 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
 
 
 /** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
-function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
+function Waveform({ hi, from, to, width, height, color, bands, gains, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; bands?: Bands; gains?: [number, number, number]; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
     const ref = useRef<HTMLCanvasElement | null>(null);
     useEffect(() => {
         const c = ref.current; if (!c) return;
@@ -60,7 +61,11 @@ function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Arr
             for (let i = a; i < b; i++) if (hi[i] > m) m = hi[i];
             const h = Math.max(1, Math.pow(m * norm, 0.8) * (c.height * 0.40));
             const bw = Math.max(1, Math.round(dpr * 1.4));
-            g.fillRect(x, mid - h, bw, h * 2);
+            if (bands) {
+                const v: [number, number, number] = [0, 0, 0];
+                for (let i = a; i < b; i++) { if (bands.low[i] > v[0]) v[0] = bands.low[i]; if (bands.mid[i] > v[1]) v[1] = bands.mid[i]; if (bands.high[i] > v[2]) v[2] = bands.high[i]; }
+                drawBandColumn(g, x, bw, mid, c.height * 0.46, v, gains ?? [1, 1, 1]);
+            } else g.fillRect(x, mid - h, bw, h * 2);
             x += bw - Math.max(1, Math.round(dpr));
         }
         // beat grid: what the analyser (and auto-quantize) decided. Downbeats are full-height bars with the bar number, other beats are short ticks.
@@ -84,7 +89,7 @@ function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Arr
                 g.fillStyle = 'rgba(30,40,60,.35)'; g.fillRect(x, c.height * 0.22, Math.max(1, Math.round(dpr * 0.6)), c.height * 0.56);
             }
         }
-    }, [hi, from, to, width, height, color, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
+    }, [hi, from, to, width, height, color, bands, gains, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
     return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
 }
 
@@ -137,6 +142,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
     const [openJoin, setOpenJoin] = useState<number | null>(null);
         const [showAdv, setShowAdv] = useState(false);
     const [libOpen, setLibOpen] = useState(false);
+    const [bandMap, setBandMap] = useState<Record<string, Bands>>({});
     const [dock, setDock] = useState<'transition' | 'auto' | 'decks'>('transition');
     const [takes, setTakes] = useState<Record<string, TransitionSpec[]>>({});
     const [takeIx, setTakeIx] = useState<Record<string, number>>({});
@@ -288,6 +294,18 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         c.set(it.meta.id, buf); return buf;
     };
 
+    // 3-band colours for every lane (decoded once, cached by track id)
+    useEffect(() => {
+        let dead = false;
+        (async () => {
+            for (const id of trackIds) {
+                const it = items.find((i) => i.meta.id === id); if (!it || it.meta.bands || bandMap[id]) continue;
+                try { const buf = await bufFor(it); if (dead) return; const bd = computeBands(buf); setBandMap((m) => ({ ...m, [id]: bd })); } catch { /* keep the single-colour wave */ }
+            }
+        })();
+        return () => { dead = true; };
+    }, [trackIds, items]); // eslint-disable-line react-hooks/exhaustive-deps
+
     const playSet = async () => {
         if (playing) { stopSet(); return; }
         if (preparing || metas.length < 2 || joins.length !== metas.length - 1) return;
@@ -321,7 +339,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         setExportPct(null);
     };
 
-    const LANE_H = 66, RULER_H = 30, HDR_W = 172;
+    const LANE_H = 78, RULER_H = 30, HDR_W = 172;
     const fitPps = Math.max(2, (boxW - 24) / Math.max(60, totalSec + 6));
     const pps = fitPps * zoom;
     const canvasW = Math.max(boxW, Math.ceil((totalSec + 6) * pps));
@@ -421,7 +439,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
                             style={{ ['--c' as string]: laneColor(ix), left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
-                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} meta={it.meta} />
+                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} bands={bandMap[it.meta.id] ?? it.meta.bands} meta={it.meta} />
                             <span className="g-clipname">{it.meta.name}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
                         </div>)}
                         {plan && joins.map((j, k) => {
@@ -461,6 +479,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                 </div>
                 <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
+                    bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
                     onLoadDecks={onLoadDecks} />
             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}

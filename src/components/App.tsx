@@ -11,6 +11,7 @@ import { autoCuePoints } from '../engine/autocue';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
 import { exposeStudioDebug } from './StudioView';
+import { drawBandColumn } from '../engine/bands';
 import { ArrangerView } from './ArrangerView';
 import { LiveTransition } from './LiveTransition';
 import { LiveTransitionRunner } from '../engine/livetrans';
@@ -42,7 +43,10 @@ function Wave({ deck }: { deck: () => Deck | null }) {
             if (!d || !m) return;
             const p = d.pos(), hi = m.hi, span = 8, W = z.width, H = z.height, mid = H / 2;
             zc.fillStyle = wave;
-            for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; const a = Math.max(1, hi[i] * mid * 0.95); zc.globalAlpha = x < W / 2 ? 0.4 : 0.9; zc.fillRect(x, mid - a, 1.6, a * 2); }
+            const bd = m.bands, kill = (d as unknown as { kill?: Record<string, boolean> }).kill || {}, eq = d.eq;
+            const gn: [number, number, number] = [kill.low ? 0 : Math.pow(10, eq.low / 20), kill.mid ? 0 : Math.pow(10, eq.mid / 20), kill.high ? 0 : Math.pow(10, eq.high / 20)];
+            for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; zc.globalAlpha = x < W / 2 ? 0.55 : 1;
+                if (bd && i < bd.low.length) drawBandColumn(zc, x, 2, mid, mid * 0.95, [bd.low[i], bd.mid[i], bd.high[i]], gn); else { const a = Math.max(1, hi[i] * mid * 0.95); zc.fillRect(x, mid - a, 1.6, a * 2); } }
             zc.globalAlpha = 1;
             const bl = d.beatLen();
             const ev = m.grid?.beat_events;
