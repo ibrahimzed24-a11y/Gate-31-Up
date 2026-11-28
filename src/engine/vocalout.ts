@@ -47,13 +47,15 @@ export function vocalPresence(chs: Float32Array[], sr: number): VocalInfo {
     for (let f = 0; f < fr; f++) {
         if (en[f] < thr) continue; let best = 0;
         for (let lag = lag0; lag <= lag1; lag++) { let xy = 0, xx = 0; for (let i = 0; i + lag < FR; i++) { const u = c[f * FR + i], v = c[f * FR + i + lag]; xy += u * v; xx += u * u + v * v; } const r = xx > 0 ? 2 * xy / xx : 0; if (r > best) best = r; }
-        voiced[f] = best > 0.7 ? 2 : 1; // 2 = voiced, 1 = loud but not pitched, 0 = quiet
+        voiced[f] = best > PITCH_THR ? 2 : 1; // 2 = voiced, 1 = loud but not pitched, 0 = quiet
     }
+    // syllabic modulation: the envelope of the band (one value per frame) band-passed at 3 to 8 Hz, relative to its mean. Singing and speech move at this rate; a held pad or lead does not.
+    const fps0 = sr2 / FR, a8 = Math.exp(-2 * Math.PI * 8 / fps0), a3 = Math.exp(-2 * Math.PI * 3 / fps0), bp = new Float32Array(fr), envA = new Float32Array(fr); { let l8 = 0, l3 = 0; for (let f = 0; f < fr; f++) { const e = Math.sqrt(en[f]); envA[f] = e; l8 += (1 - a8) * (e - l8); l3 += (1 - a3) * (e - l3); bp[f] = l8 - l3; } }
     const fps = sr2 / FR; let valid = 0, vocal = 0;
     for (let t = 0; t + WS <= dur; t += HOP) {
         const a = Math.floor(t * fps), b = Math.min(fr, Math.floor((t + WS) * fps)); let loud = 0, vc = 0;
         for (let f = a; f < b; f++) { if (voiced[f]) { loud++; if (voiced[f] === 2) vc++; } }
-        if (loud < 10) { wins.push({ t, voiced: false }); continue; } valid++; const v = vc / loud >= 0.5; if (v) vocal++; wins.push({ t, voiced: v });
+        if (loud < 10) { wins.push({ t, voiced: false }); continue; } valid++; let me = 0, mr = 0; for (let f = a; f < b; f++) { me += envA[f]; mr += bp[f] * bp[f]; } const depth = me > 0 ? Math.sqrt(mr / Math.max(1, b - a)) / (me / Math.max(1, b - a)) : 0; const v = vc / loud >= 0.5 && depth >= MOD_THR; if (v) vocal++; wins.push({ t, voiced: v });
     }
     // merge voiced windows (one unvoiced window in between is bridged), drop regions under 6 s
     const regions: VocalRegion[] = []; let cur: VocalRegion | null = null, gap = 0;
@@ -64,6 +66,7 @@ export function vocalPresence(chs: Float32Array[], sr: number): VocalInfo {
     const share = vocal / valid; if (share < 0.5) return { present: null, confidence: 0.2, regions: null }; // a map is only given for tracks the test sees as voiced most of the time
     return { present: true, confidence: +Math.min(0.6, 0.2 + share * 0.4).toFixed(2), regions: kept };
 }
+const PITCH_THR = 0.6, MOD_THR = 0.11; // PITCH_THR: pitch correlation that counts as voiced; MOD_THR: least 3-8 Hz envelope depth. Both set from 3 real tracks with sung vocals plus synthetic negatives (see the vocal presence test): NOT validated on vocal-free real music.
 export const inRegions = (regs: VocalRegion[] | null | undefined, t: number) => !!regs && regs.some((r) => t >= r[0] && t <= r[1]);
 
 /** Where A and B both sing during this blend, in beats from the blend start (A's grid for A, B's grid for B). null when either map is unknown or they never overlap. */
