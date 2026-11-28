@@ -47,6 +47,8 @@ export interface TransitionSpec {
     /** beat index on B's grid that lands on (start + slide) */
     bInBeat: number;
     curves: TransitionCurves;
+    /** name of the transition type this was built from (Classic outro mix, Mashup...), shown on the timeline card */
+    kindTitle?: string; kind?: string;
     /** mix-bus FX slots (max 3 active), rendered by the same engine path for preview and export */
     fx: FxSlot[];
     /** transition plugins (FX lane, positions in master beats from the transition start); optional so old sets and presets still load */

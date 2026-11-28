@@ -114,7 +114,13 @@ function ZoneCurve({ spec, ca, cb }: { spec: TransitionSpec; ca: string; cb: str
         }
         return d;
     };
+    // the other drawn lanes that make this transition type different: filter amount (dashed) and where the low end hands over (tick)
+    const L = Math.max(1, Math.round(spec.lengthBeats));
+    let fd = '', fmax = 0; for (let i = 0; i <= N; i++) { const v = evalCurve(spec.curves.filter, (i / N) * L); fmax = Math.max(fmax, v); fd += `${i === 0 ? 'M' : 'L'}${(i / N * 100).toFixed(1)} ${(92 - v * 84).toFixed(1)}`; }
+    let swapX = -1; { let prev = evalCurve(spec.curves.eqLow, 0); for (let i = 1; i <= 48; i++) { const v = evalCurve(spec.curves.eqLow, (i / 48) * L); if (prev < 0.5 && v >= 0.5) { swapX = (i / 48) * 100; break; } prev = v; } }
     return <svg className="g-zcurve" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+        {swapX >= 0 && <line x1={swapX} x2={swapX} y1={6} y2={94} stroke="currentColor" strokeOpacity={0.45} strokeWidth={1.4} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
+        {fmax > 0.05 && <path d={fd} fill="none" stroke="currentColor" strokeOpacity={0.6} strokeWidth={1.6} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
         <path d={mk('A')} fill="none" stroke={ca} strokeWidth={2.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
         <path d={mk('B')} fill="none" stroke={cb} strokeWidth={2.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
     </svg>;
@@ -593,6 +599,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                 onClick={() => setOpenJoin(openJ === k ? null : k)}>
                                 <ZoneCurve spec={j} ca={laneColor(k)} cb={laneColor(k + 1)} />
                                 {w > 40 && <span className="g-zlen">{takesFor(j).length > 1 ? `T${curTake(j) + 1} · ` : ''}{w > 70 ? `${j.lengthBeats} BEATS` : j.lengthBeats}</span>}
+                                {w > 110 && <span className="g-ztype">{j.kindTitle || 'Crossfade'}</span>}
                                 {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
                             </button>;
                         })}

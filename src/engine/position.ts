@@ -128,7 +128,7 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
 export function candidateFields(c: Candidate, a: TrackMeta, b: TrackMeta) {
     const beatOf = (m: TrackMeta, sec: number) => Math.max(0, (sec - m.firstBeat) * (m.bpm || 120) / 60); // fractional: lands on the measured bar line, not on the nearest constant-grid beat
     const startBeatA = beatOf(a, c.aSec), bInBeat = beatOf(b, c.bSec), sh = shapeFor(c.kind, c.bars * 4);
-    return { startBeatA, lengthBeats: c.bars * 4, slideBeats: 0, bInBeat, curves: sh.curves, bassSwapBeat: sh.bassSwapBeat };
+    return { startBeatA, lengthBeats: c.bars * 4, slideBeats: 0, bInBeat, curves: sh.curves, bassSwapBeat: sh.bassSwapBeat, kindTitle: c.title, kind: c.kind as string };
 }
 /** milliseconds between the beat the Studio will use and the measured downbeat, for A and B */
 export function alignErrorMs(c: Candidate, a: TrackMeta, b: TrackMeta): { a: number; b: number } {

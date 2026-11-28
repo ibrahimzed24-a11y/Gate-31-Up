@@ -50,12 +50,18 @@ describe('position engine', () => {
             for (const L of [32, 64]) {
                 const sh = shapeFor(kind, L); const x = sh.curves.xfade;
                 expect(sh.bassSwapBeat % 4).toBe(0);
-                expect(x[sh.bassSwapBeat].v).toBeCloseTo(0.5, 2);
+                if (kind === 'main-main') expect(x[sh.bassSwapBeat].v).toBeCloseTo(0.5, 2);
                 expect(x[0].v).toBe(0); expect(x[L].v).toBeCloseTo(1, 6);
                 for (let i = 1; i < x.length; i++) expect(x[i].v).toBeGreaterThanOrEqual(x[i - 1].v - 1e-9); // never goes back
-                expect(sh.curves.eqMid).toEqual(x); expect(sh.curves.eqHigh).toEqual(x);
+                if (kind === 'main-main') { expect(sh.curves.eqMid).toEqual(x); expect(sh.curves.eqHigh).toEqual(x); }
             }
         }
+    });
+    it('every transition type draws its own shape (xfade, filter or low-end lane differ between types)', () => {
+        const kinds = ['main-main', 'outro-intro', 'cue-cut', 'energy-swap', 'breakdown-drop', 'mashup'] as const;
+        const sig = kinds.map((k) => JSON.stringify(shapeFor(k, 32).curves));
+        expect(new Set(sig).size).toBe(kinds.length);
+        for (const k of kinds) { const c = shapeFor(k, 32).curves; for (const lane of [c.xfade, c.eqLow, c.eqMid, c.eqHigh, c.filter]) for (const q of lane) { expect(q.v).toBeGreaterThanOrEqual(0); expect(q.v).toBeLessThanOrEqual(1); } }
     });
     it('chip fields carry the shape and the bass hand-off', () => {
         const A = track('a', 120, '8A', full), B = track('b', 120, '8A', full);
