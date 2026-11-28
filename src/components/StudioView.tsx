@@ -24,7 +24,7 @@ export interface StudioItem { meta: TrackMeta; file?: File; demo?: 'house' | 'te
 const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
 
 /** re-shape curves to a new blend length: one breakpoint per integer beat, sampled from the old shape */
-function resampleCurves(c: TransitionCurves, newLen: number): TransitionCurves {
+export function resampleCurves(c: TransitionCurves, newLen: number): TransitionCurves {
     const n = Math.max(1, Math.round(newLen));
     const rs = (pts: { beat: number; v: number }[]) => Array.from({ length: n + 1 }, (_, i) => ({ beat: i, v: Math.round(evalCurve(pts, i) * 1000) / 1000 }));
     return { xfade: rs(c.xfade), eqLow: rs(c.eqLow), eqMid: rs(c.eqMid), eqHigh: rs(c.eqHigh), filter: rs(c.filter) };
@@ -527,8 +527,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
                 </section>
-                <section className="g-tcard" aria-label="Curves"><h3 className="g-tctitle">CURVES</h3>
-                <div className="g-tlwrap">
+                <section className="g-tcard" aria-label="Crossfade and EQ"><h3 className="g-tctitle">{embedded ? 'CROSSFADE AND EQ' : 'CURVES'}</h3>
+                {!embedded && <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
                         onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline"
                         onPointerDown={(e) => {
@@ -601,7 +601,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                             <polygon ref={headTri} points={`${px(playX) - 4},2 ${px(playX) + 4},2 ${px(playX)},9`} fill="var(--accent)" />
                         </>}
                     </svg>
-                </div>
+                </div>}
                 <div className="g-tcrow g-tcurves">
                 <div className="g-faderrow">
                             <VFader label="CROSSFADE" top="B" bottom="A" value={macros.xfade} onChange={setMacro('xfade')} onNudge={nudgeMacro('xfade')} disabled={spec.locked} />

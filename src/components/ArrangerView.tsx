@@ -12,10 +12,10 @@ import { Splitter, loadLayout, saveLayout } from './Splitter';
 import type { Engine, TrackMeta } from '../engine/engine';
 import type { StudioHandle } from '../engine/studio';
 import {
-    TransitionSpec, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS, newTransId, savePreset,
+    TransitionSpec, TransitionCurves, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS, newTransId, savePreset,
 } from '../engine/studio';
 import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
-import { StudioView, StudioItem } from './StudioView';
+import { StudioView, StudioItem, resampleCurves } from './StudioView';
 import { Bands, computeBands, drawBandColumn, transitionBandGains } from '../engine/bands';
 
 /** one hue per lane, aqua first (the brand accent), then warm and cool neighbours so lanes read apart at a glance */
@@ -170,6 +170,9 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const [query, setQuery] = useState('');
     const [genreSel, setGenreSel] = useState('');
     const [zoom, setZoom] = useState(1); const zoomRef = useRef(1); zoomRef.current = zoom;
+    const [curveLane, setCurveLane] = useState<'xfade' | 'filter' | 'eqLow' | 'eqMid' | 'eqHigh'>('xfade');
+    const pendScroll = useRef<number | null>(null);
+    const edRef = useRef<{ kind: 'pt' | 'start' | 'end'; beat?: number; x0: number; orig: TransitionSpec; top: number; h: number } | null>(null);
     const [boxW, setBoxW] = useState(900);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     // Follow: the view chases the playhead. Any manual scroll or zoom gesture turns it off until the Follow button is pressed.
@@ -457,6 +460,17 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const pps = fitPps * zoom;
     const canvasW = Math.max(boxW, Math.ceil((totalSec + 6) * pps));
     const nLanes = trackIds.length;
+    const zoomToJoin = (k: number) => {
+        if (!plan || plan.joinStart[k] === undefined) return;
+        const len = Math.max(4, plan.joinEnd[k] - plan.joinStart[k]);
+        const z = Math.max(0.5, Math.min(80, ((boxW - 40) * 0.7) / len / fitPps));
+        pendScroll.current = k; setZoom(z);
+    };
+    useEffect(() => {
+        const k = pendScroll.current; if (k === null || !plan) return; pendScroll.current = null;
+        const sc = scrollRef.current; if (!sc) return;
+        const mid = (plan.joinStart[k] + plan.joinEnd[k]) / 2 * pps; sc.scrollLeft = Math.max(0, mid - sc.clientWidth / 2);
+    }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
     const lanes = trackIds.map((id, ix) => {
         const it = items.find((i) => i.meta.id === id);
         if (!it) return null;
@@ -525,7 +539,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span>
                 {suggested.family && trackIds.length > 0 && setBpm === suggested.bpm && <span className="g-bpmnote">Suggested from {suggested.family} (a guess). Change it if you like.</span>}</div>
             <span className="g-sp" />
-            <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 6} onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button>
+            <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 80} onClick={() => setZoom((z) => Math.min(80, z * 1.5))}>+</button>
                 <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>
             {loops && <button type="button" className={'g-btn tiny' + (loopsOpen ? ' on' : '')} aria-expanded={loopsOpen} onClick={() => setLoopsOpen((v) => { try { localStorage.setItem('gate31.studio.loopsOpen', v ? '0' : '1'); } catch { /* blocked */ } return !v; })}>LOOPS</button>}
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
@@ -599,13 +613,49 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                             return <button type="button" key={k} className={'g-zone' + (openJ === k ? ' on' : '')} aria-expanded={openJ === k}
                                 aria-label={`Transition ${k + 1}: ${j.lengthBeats} beats, ${j.fx.filter((f) => f.on).length} effects on. Tap to open the editor.`}
                                 style={{ left: x0, width: w, top: RULER_H + k * LANE_H + 2, height: LANE_H * 2 - 4 }}
-                                onClick={() => setOpenJoin(k)}>
+                                onClick={() => { setOpenJoin(k); if (w < 150) zoomToJoin(k); }}>
                                 <ZoneCurve spec={j} ca={laneColor(k)} cb={laneColor(k + 1)} />
                                 {w > 40 && <span className="g-zlen">{takesFor(j).length > 1 ? `T${curTake(j) + 1} · ` : ''}{w > 70 ? `${j.lengthBeats} BEATS` : j.lengthBeats}</span>}
                                 {w > 110 && <span className="g-ztype">{j.kindTitle || 'Crossfade'}</span>}
                                 {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
                             </button>;
                         })}
+
+                        {plan && openJ !== null && joins[openJ] && plan.tls[openJ] && (() => {
+                            const k = openJ, j = joins[k], bl = plan.tls[k].beatLenMaster, bpx = bl * pps;
+                            const x0 = plan.joinStart[k] * pps, w = Math.max(14, (plan.joinEnd[k] - plan.joinStart[k]) * pps);
+                            const top = RULER_H + k * LANE_H + 2, H = LANE_H * 2 - 4, cT = 22, cH = H - 40;
+                            const pts = (j.curves as TransitionCurves)[curveLane];
+                            const totA = metas[k] ? Math.floor((metas[k].duration - metas[k].firstBeat) / (60 / (metas[k].bpm || 120))) : 64;
+                            const begin = (kind: 'pt' | 'start' | 'end', beat?: number) => (e: React.PointerEvent) => {
+                                if (j.locked) return; e.preventDefault(); e.stopPropagation(); (e.target as Element).setPointerCapture(e.pointerId);
+                                edRef.current = { kind, beat, x0: e.clientX, orig: j, top: (e.currentTarget as Element).closest('svg')!.getBoundingClientRect().top + cT, h: cH };
+                            };
+                            const move = (e: React.PointerEvent) => {
+                                const d = edRef.current; if (!d) return; const o = d.orig; const dB = (e.clientX - d.x0) / Math.max(1, bpx);
+                                if (d.kind === 'pt') {
+                                    const v = Math.round(Math.max(0, Math.min(1, 1 - (e.clientY - d.top) / d.h)) * 1000) / 1000;
+                                    const curves = { ...o.curves } as TransitionCurves; curves[curveLane] = curves[curveLane].map((q) => (q.beat === d.beat ? { beat: q.beat, v } : q));
+                                    editJoin(k, { ...o, curves });
+                                } else if (d.kind === 'start') {
+                                    editJoin(k, { ...o, startBeatA: Math.max(0, Math.min(totA - o.lengthBeats, Math.round(o.startBeatA + dB))) });
+                                } else {
+                                    const L = Math.min(Math.max(4, totA - o.startBeatA), Math.max(4, Math.min(64, Math.round(o.lengthBeats + dB))));
+                                    editJoin(k, { ...o, lengthBeats: L, curves: resampleCurves(o.curves, L) });
+                                }
+                            };
+                            const end = () => { edRef.current = null; };
+                            const col = curveLane === 'eqMid' ? '#c47f00' : curveLane === 'eqHigh' ? '#34d399' : 'var(--accent)';
+                            return <svg className="g-zedit" width={w + 24} height={H} style={{ left: x0 - 12, top }} onPointerMove={move} onPointerUp={end} onPointerCancel={end} aria-label="Edit the selected transition">
+                                <rect x={12} y={cT} width={w} height={cH} rx={8} fill="var(--bg)" opacity={0.55} />
+                                <polyline fill="none" stroke={col} strokeWidth={2} points={pts.map((q) => `${(12 + q.beat * bpx).toFixed(1)},${(cT + (1 - q.v) * cH).toFixed(1)}`).join(' ')} />
+                                {pts.map((q) => <circle key={q.beat} cx={12 + q.beat * bpx} cy={cT + (1 - q.v) * cH} r={6} fill="var(--bg)" stroke={col} strokeWidth={2.2} style={{ cursor: j.locked ? 'default' : 'ns-resize' }} onPointerDown={begin('pt', q.beat)} aria-label={`Curve point at beat ${q.beat}`} />)}
+                                {([['start', 12], ['end', 12 + w]] as const).map(([kd, x]) => <g key={kd} style={{ cursor: 'ew-resize' }} opacity={j.locked ? 0.3 : 1} onPointerDown={begin(kd)} role="slider" aria-label={kd === 'start' ? 'Drag: where the blend starts' : 'Drag: how long the blend lasts'} aria-valuenow={kd === 'start' ? j.startBeatA : j.lengthBeats}>
+                                    <rect x={x - 6} y={H / 2 - 15} width={12} height={30} rx={6} fill="var(--hi)" stroke="var(--sh)" />
+                                    <line x1={x - 1.8} y1={H / 2 - 7} x2={x - 1.8} y2={H / 2 + 7} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" /><line x1={x + 1.8} y1={H / 2 - 7} x2={x + 1.8} y2={H / 2 + 7} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
+                                </g>)}
+                            </svg>;
+                        })()}
                         {seekMark !== null && <div className="g-playhead g-pend" aria-hidden="true" style={{ left: seekMark * pps }} />}
                         {playing && <div className="g-playhead" ref={headEl} style={{ left: playXRef.current * pps }} />}
                         {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
@@ -622,6 +672,10 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <div className="g-dockbar" role="tablist" aria-label="Editor">
                 {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
                 <span className="g-sp" />
+                {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-curvepick" role="group" aria-label="Curve shown on the timeline">
+                    {([['xfade', 'VOLUME'], ['filter', 'FILTER'], ['eqLow', 'LOW'], ['eqMid', 'MID'], ['eqHigh', 'HIGH']] as const).map(([k, l]) => <button key={k} type="button" className={'g-btn tiny' + (curveLane === k ? ' on' : '')} aria-pressed={curveLane === k} onClick={() => setCurveLane(k)}>{l}</button>)}
+                    <button type="button" className="g-btn tiny" title="Zoom the timeline to this transition" onClick={() => zoomToJoin(openJ)}>FOCUS</button>
+                    <button type="button" className="g-btn tiny" title="Show the whole set" onClick={() => setZoom(1)}>FIT SET</button></span>}
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span>}
             </div>
             {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>

@@ -798,3 +798,8 @@ body { background: var(--bg); }
 .g-tmixfx .g-cptitle { text-align: left; }
 .g-tmix .g-cphint { flex: none; }
 .g-tmix { align-items: flex-start; }
+
+.g-zedit { position: absolute; z-index: 4; overflow: visible; pointer-events: none; touch-action: none; }
+.g-zedit circle, .g-zedit g { pointer-events: all; }
+.g-curvepick { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.g-dockbar { flex-wrap: wrap; }
