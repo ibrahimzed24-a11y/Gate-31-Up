@@ -188,9 +188,11 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             const e = h.elapsed(engine.ctx.currentTime);
             if (e >= h.duration) { stopSet(); setStatus('Set preview finished.'); return; }
             playXRef.current = e; const L = liveRef.current;
-            if (headEl.current) headEl.current.style.left = e * L.pps + 'px';
+            // layout reads first, then writes: reading scrollLeft/clientWidth after writing the playhead position forced a synchronous layout of the whole set view every frame
+            const sc = scrollRef.current, x = e * L.pps; let nl = -1; if (sc) { const sl = sc.scrollLeft, cw = sc.clientWidth; if (x < sl + 20 || x > sl + cw - 60) nl = Math.max(0, x - cw * 0.25); }
+            if (headEl.current) headEl.current.style.left = x + 'px';
             if (timeEl.current) timeEl.current.firstChild && (timeEl.current.firstChild.textContent = fmt(e));
-            const sc = scrollRef.current; if (sc) { const x = e * L.pps; if (x < sc.scrollLeft + 20 || x > sc.scrollLeft + sc.clientWidth - 60) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.25); }
+            if (sc && nl >= 0) sc.scrollLeft = nl;
             if (L.starts) { let k = 0; for (let i = 0; i < L.starts.length; i++) if (e >= L.starts[i]) k = i; setNowIx(k); }
         };
         raf = requestAnimationFrame(u);
