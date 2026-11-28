@@ -347,3 +347,11 @@ body { background: var(--bg); }
   .g-shelltabs .g-btn { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .g-shelltabs .g-btn { transition: none; } }
+.g-arrnow { display: flex; align-items: center; gap: 12px; margin: 12px 0 0; }
+.g-arrnowt { font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: 1px; min-width: 96px; }
+.g-arrbar { flex: 1; height: 8px; border-radius: 9999px; background: var(--bg); box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); overflow: hidden; }
+.g-arrbar i { display: block; height: 100%; background: var(--accent); }
+.g-artrack.now { outline: 2px solid var(--accent); }
+.g-arrlib { margin-top: 18px; }
+.g-arrpickrow { display: flex; align-items: center; justify-content: space-between; }
+.g-arrpickrow:disabled { opacity: .5; cursor: default; }

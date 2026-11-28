@@ -1,10 +1,11 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine } from '../engine/engine';
+import type { StudioHandle } from '../engine/studio';
 import {
     TransitionSpec, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS,
 } from '../engine/studio';
-import { planSet, renderSetWav, loadSet, saveSet, clearSet } from '../engine/arranger';
+import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet } from '../engine/arranger';
 import { StudioView, StudioItem } from './StudioView';
 
 const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -28,23 +29,45 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
     </svg>;
 }
 
-export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }: {
+export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, onImport }: {
     engine: Engine;
     items: StudioItem[];
     demoBufs: Record<string, AudioBuffer>;
     setStatus: (s: string) => void;
     onLoadDecks: (a: StudioItem, b: StudioItem) => void;
+    onImport?: (files: FileList) => void;
 }) {
     const [trackIds, setTrackIds] = useState<string[]>([]);
     const [joins, setJoins] = useState<TransitionSpec[]>([]);
     const [openJoin, setOpenJoin] = useState<number | null>(null);
-    const [picking, setPicking] = useState(false);
-    const [showAdv, setShowAdv] = useState(false);
+        const [showAdv, setShowAdv] = useState(false);
     const [exportPct, setExportPct] = useState<number | null>(null);
     const [hydrated, setHydrated] = useState(false);
     const bufsRef = useRef(new Map<string, AudioBuffer>());
     const rowRefs = useRef(new Map<number, HTMLElement>());
     const dragIx = useRef<number | null>(null);
+    const handleRef = useRef<StudioHandle | null>(null);
+    const [playing, setPlaying] = useState(false);
+    const [preparing, setPreparing] = useState(false);
+    const [playX, setPlayX] = useState(0);
+
+    const stopSet = () => { handleRef.current?.stop(); handleRef.current = null; setPlaying(false); setPlayX(0); };
+    useEffect(() => () => { handleRef.current?.stop(); handleRef.current = null; }, []);
+    // any edit to the set stops playback: what you hear always matches what is on screen
+    useEffect(() => { if (handleRef.current) stopSet(); }, [trackIds, joins]);
+    useEffect(() => {
+        if (!playing) return;
+        let raf = 0;
+        const u = () => {
+            raf = requestAnimationFrame(u);
+            const h = handleRef.current; if (!h) return;
+            const e = h.elapsed(engine.ctx.currentTime);
+            if (e >= h.duration) { stopSet(); setStatus('Set preview finished.'); return; }
+            setPlayX(e);
+        };
+        raf = requestAnimationFrame(u);
+        return () => cancelAnimationFrame(raf);
+    }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // hydrate the saved set once items exist (metas must be resolvable)
     useEffect(() => {
@@ -80,7 +103,6 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
         const ids = [...trackIds, id];
         setTrackIds(ids);
         setJoins((prev) => rejoin(ids, prev));
-        setPicking(false);
         const it = items.find((i) => i.meta.id === id);
         setStatus(`Arranger: "${it?.meta.name}" added to the set (${ids.length} tracks).`);
     };
@@ -129,6 +151,20 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
         c.set(it.meta.id, buf); return buf;
     };
 
+    const playSet = async () => {
+        if (playing) { stopSet(); return; }
+        if (preparing || metas.length < 2 || joins.length !== metas.length - 1) return;
+        engine.init(); setPreparing(true);
+        try {
+            const tracks: StudioTrack[] = [];
+            for (const id of trackIds) { const it = items.find((i) => i.meta.id === id)!; tracks.push({ buf: await bufFor(it), meta: it.meta }); }
+            const h = await buildSet(engine.ctx, tracks, joins, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1);
+            handleRef.current = h; setPlayX(0); setPlaying(true);
+            setStatus('Playing the whole set with its transitions and effects. This is what the export will sound like.');
+        } catch { setStatus('Could not play the set in this browser.'); }
+        setPreparing(false);
+    };
+
     const exportSet = async () => {
         if (metas.length < 2 || joins.length !== metas.length - 1 || exportPct !== null) return;
         engine.init();
@@ -150,6 +186,12 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
 
     if (!items.length) return <div className="g-panel" style={{ marginTop: 12 }}><span className="g-ptitle">ARRANGER</span><p className="g-empty">Import tracks in the library first, then build your set here.</p></div>;
 
+    const nowIx = (() => {
+        if (!playing || !plan || !('starts' in plan)) return -1;
+        const p = plan as ReturnType<typeof planSet>; let k = 0;
+        for (let i = 0; i < p.starts.length; i++) if (playX >= p.starts[i]) k = i;
+        return k;
+    })();
     const remaining = items.filter((i) => !trackIds.includes(i.meta.id));
 
     return <div style={{ marginTop: 12 }}>
@@ -183,12 +225,22 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
                     <span className="g-ptitle">TOTAL SET</span>
                     <span className="g-bpmn">{plan ? fmt(plan.duration) : '–:––'}</span>
                 </div>
+                <button type="button" className={'g-arrexport' + (playing ? ' busy' : '')} disabled={metas.length < 2 || !joins.length || preparing}
+                    aria-label={playing ? 'Stop the set preview' : 'Play the whole set from the start, with transitions and effects'}
+                    onClick={() => void playSet()}>
+                    {preparing ? 'PREPARING…' : playing ? 'STOP' : 'PLAY SET'}
+                </button>
                 <button type="button" className={'g-arrexport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
                     aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'}
                     onClick={() => void exportSet()}>
                     {exportPct !== null ? <>EXPORTING {Math.round(exportPct * 100)}%<i className="g-arrprog" style={{ width: `${Math.round(exportPct * 100)}%` }} /></> : 'EXPORT SET'}
                 </button>
             </div>
+
+            {playing && plan && <div className="g-arrnow" role="progressbar" aria-label="Set playback position" aria-valuemin={0} aria-valuemax={Math.round(plan.duration)} aria-valuenow={Math.round(playX)}>
+                <span className="g-arrnowt">{fmt(playX)} / {fmt(plan.duration)}</span>
+                <span className="g-arrbar"><i style={{ width: `${Math.min(100, (playX / Math.max(1, plan.duration)) * 100)}%` }} /></span>
+            </div>}
 
             {/* the set: track rows with a transition slot between each pair */}
             <div className="g-arrlist" onPointerMove={onHandleMove} onPointerUp={() => { dragIx.current = null; }} onPointerCancel={() => { dragIx.current = null; }}>
@@ -216,7 +268,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
                                     onLoadDecks={onLoadDecks} />
                             </div>}
                         </>}
-                        <div className="g-artrack" ref={(el) => { if (el) rowRefs.current.set(ix, el); else rowRefs.current.delete(ix); }}>
+                        <div className={'g-artrack' + (playing && nowIx === ix ? ' now' : '')} ref={(el) => { if (el) rowRefs.current.set(ix, el); else rowRefs.current.delete(ix); }}>
                             <button type="button" className="g-arrhandle" aria-label={`Track ${ix + 1} ${it.meta.name}: drag to reorder, or use arrow keys`} style={{ touchAction: 'none' }}
                                 onPointerDown={(e) => { e.preventDefault(); (e.target as Element).setPointerCapture(e.pointerId); dragIx.current = ix; }}
                                 onKeyDown={(e) => {
@@ -235,16 +287,19 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
                 })}
             </div>
 
-            {!picking && <button type="button" className="g-arradd" disabled={!remaining.length} onClick={() => setPicking(true)}>+ ADD TRACK</button>}
-            {picking && <div className="g-arrpick" role="listbox" aria-label="Add a track to the set">
-                {remaining.map((i) => <button type="button" key={i.meta.id} className="g-artrack g-arrpickrow" onClick={() => addTrack(i.meta.id)}>
-                    <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
-                </button>)}
-                {!remaining.length && <p className="g-empty">Every library track is already in the set.</p>}
-                <button type="button" className="g-btn tiny" onClick={() => setPicking(false)}>CANCEL</button>
-            </div>}
-            {!trackIds.length && !picking && <p className="g-empty">Add tracks to build your set. A transition slot appears between each pair; tap it to shape the blend, then export the whole set as one WAV.</p>}
-            {trackIds.length === 1 && !picking && <p className="g-empty">One track in the set. Add one more to create a transition slot between them, then export the set as one WAV.</p>}
+            <div className="g-arrlib">
+                <div className="g-row"><span className="g-ptitle">LIBRARY</span><span className="g-sp" />
+                    {onImport && <label className="g-btn tiny file">IMPORT<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) onImport(e.target.files); e.target.value = ''; }} /></label>}
+                </div>
+                <div className="g-arrpick" role="list" aria-label="Library tracks">
+                    {items.map((i) => { const inSet = trackIds.includes(i.meta.id); return <button type="button" role="listitem" key={i.meta.id} disabled={inSet} className="g-artrack g-arrpickrow" onClick={() => addTrack(i.meta.id)} aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
+                        <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
+                        <span className="g-arrmeta">{inSet ? 'IN SET' : '+ ADD'}</span>
+                    </button>; })}
+                </div>
+            </div>
+            {!trackIds.length && true && <p className="g-empty">Add tracks to build your set. A transition slot appears between each pair; tap it to shape the blend, then export the whole set as one WAV.</p>}
+            {trackIds.length === 1 && true && <p className="g-empty">One track in the set. Add one more to create a transition slot between them, then export the set as one WAV.</p>}
         </section>
     </div>;
 }
