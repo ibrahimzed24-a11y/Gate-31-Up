@@ -5,7 +5,7 @@ import { camelotDistance, candidatesFor, candidateFields } from './position';
 import { defaultSpec, type TransitionSpec } from './studio';
 import { CHAINS, applyChain, suggestChain } from './chains';
 import { tempoVerdict } from '../analysis/tempoverdict';
-import { trustedSpans, inTrusted } from '../analysis/beattrust';
+import { trustedSpans, inTrusted, TrustSpan } from '../analysis/beattrust';
 
 export interface AsTrack { id: string; bpm: number; camelot: string; bpmConf: number; /** false = the tempo is a guess: it is not used to order or to stretch (default true) */ bpmSure?: boolean; /** false = the key is a guess and is not used (default true) */ keySure?: boolean; /** loudness proxy, any scale: it is rescaled inside the set */ level: number; genre?: string }
 
@@ -50,10 +50,11 @@ function total(order: number[], tr: AsTrack[], e: number[], energyOn: boolean): 
 }
 
 /** Order tracks (indices into `tracks`). Greedy nearest-fit from several openers, then local improvement (reverse a stretch, move one track). No cap on size. */
-export function orderSet(tracks: AsTrack[], opts: { opener?: number } = {}): number[] {
+export function orderSet(tracks: AsTrack[], opts: { opener?: number; openers?: number[] } = {}): number[] {
     const n = tracks.length; if (n <= 2) return tracks.map((_, i) => i);
     const e = norm(tracks), energyOn = true;
-    const starts = opts.opener !== undefined ? [opts.opener] : (n <= 40 ? tracks.map((_, i) => i) : [...tracks.keys()].sort((x, y) => e[x] - e[y]).slice(0, n > 120 ? 3 : 12));
+    const fixed = opts.opener !== undefined || (opts.openers !== undefined && opts.openers.length > 0);
+    const starts = opts.opener !== undefined ? [opts.opener] : opts.openers && opts.openers.length ? opts.openers : (n <= 40 ? tracks.map((_, i) => i) : [...tracks.keys()].sort((x, y) => e[x] - e[y]).slice(0, n > 120 ? 3 : 12));
     let best: number[] = [], bestC = Infinity;
     for (const s of starts) {
         const used = new Array(n).fill(false); const o = [s]; used[s] = true;
@@ -66,12 +67,12 @@ export function orderSet(tracks: AsTrack[], opts: { opener?: number } = {}): num
         const budget = n > 120 ? 2 : 25, win = n > 120 ? 24 : n;
         while (improved && passes++ < budget) {
             improved = false;
-            for (let i = (opts.opener !== undefined ? 1 : 0); i < n - 1; i++) for (let j = i + 1; j < Math.min(n, i + 1 + win); j++) {
+            for (let i = (fixed ? 1 : 0); i < n - 1; i++) for (let j = i + 1; j < Math.min(n, i + 1 + win); j++) {
                 const r = o.slice(); for (let a = i, b = j; a < b; a++, b--) { const t = r[a]; r[a] = r[b]; r[b] = t; }
                 const c = total(r, tracks, e, energyOn); if (c < cur - 1e-9) { cur = c; for (let k = 0; k < n; k++) o[k] = r[k]; improved = true; }
             }
-            if (n <= 80) for (let i = (opts.opener !== undefined ? 1 : 0); i < n; i++) for (let j = 0; j < n; j++) {
-                if (i === j || (opts.opener !== undefined && j === 0)) continue;
+            if (n <= 80) for (let i = (fixed ? 1 : 0); i < n; i++) for (let j = 0; j < n; j++) {
+                if (i === j || (fixed && j === 0)) continue;
                 const r = o.slice(); const [x] = r.splice(i, 1); r.splice(j, 0, x);
                 const c = total(r, tracks, e, energyOn); if (c < cur - 1e-9) { cur = c; for (let k = 0; k < n; k++) o[k] = r[k]; improved = true; }
             }
@@ -99,18 +100,54 @@ export function pairReason(a: AsTrack, b: AsTrack): string {
 }
 
 /** the transition for one pair: the best-scoring position, plus the ready-made chain suggested by the two genres when one with the same length is available */
-export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number): { spec: TransitionSpec; what: string } {
+/** where a transition may sit in a track: the drum-backed spans (steady beats AND real kicks on them). Grids made before beatgrid-v4 only have the trusted beats. null = no grid at all. */
+export function blendSpans(m: TrackMeta): { spans: TrustSpan[]; drums: boolean } | null {
+    if (!m.grid) return null;
+    return m.grid.drum_spans ? { spans: m.grid.drum_spans, drums: true } : { spans: trustedSpans(m.grid.beat_events), drums: false };
+}
+/** a plain crossfade (16 beats) that starts and ends inside drum-backed spans of both tracks: the latest such spot in A, the earliest in B. null when there is none. */
+export function plainOnDrums(a: TrackMeta, b: TrackMeta, base: TransitionSpec): TransitionSpec | null {
+    const sa = blendSpans(a), sb = blendSpans(b); if (!sa || !sb) return null;
+    const beats = base.lengthBeats, lenA = beats * 60 / (a.bpm || 120), lenB = beats * 60 / (b.bpm || 120);
+    let tA: number | null = null, tB: number | null = null;
+    for (let i = sa.spans.length - 1; i >= 0 && tA === null; i--) { const s = sa.spans[i]; if (s.to - s.from >= lenA + 0.5) tA = s.to - lenA - 0.25; }
+    for (let i = 0; i < sb.spans.length && tB === null; i++) { const s = sb.spans[i]; if (s.to - s.from >= lenB + 0.5) tB = s.from + 0.25; }
+    if (tA === null || tB === null) return null;
+    const startBeatA = Math.round((tA - a.firstBeat) * (a.bpm || 120) / 60), bInBeat = Math.max(0, Math.round((tB - b.firstBeat) * (b.bpm || 120) / 60));
+    const aS = a.firstBeat + startBeatA * 60 / (a.bpm || 120), bS = b.firstBeat + bInBeat * 60 / (b.bpm || 120);
+    if (!inTrusted(sa.spans, aS, aS + lenA) || !inTrusted(sb.spans, bS, bS + lenB)) return null;
+    return { ...base, startBeatA, bInBeat };
+}
+/** the transition for one pair. Golden rule (Ibrahim): a transition happens only where BOTH tracks have drums on the beat. When no such spot exists the pair gets a plain crossfade and the text says so. */
+export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number): { spec: TransitionSpec; what: string; onDrums: boolean | null } {
     const base: TransitionSpec = { ...defaultSpec(a, b), masterBpm };
-    if (!trust(a).bpmSure || !trust(b).bpmSure) return { spec: base, what: 'basic crossfade (a tempo is not sure, so no clever position)' };
-    const spA = a.grid ? trustedSpans(a.grid.beat_events) : null, spB = b.grid ? trustedSpans(b.grid.beat_events) : null;
+    const sa = blendSpans(a), sb = blendSpans(b), plain = (why: string) => {
+        const p = sa && sb ? plainOnDrums(a, b, base) : null;
+        if (p) return { spec: p, what: `basic crossfade placed where both tracks have drums (${why})`, onDrums: true as boolean | null };
+        return { spec: base, what: sa && sb ? `basic crossfade, NOT on drums: no spot where both tracks have drums on the beat (${why}). Listen to this one.` : `basic crossfade, drums not checked (${why})`, onDrums: sa && sb ? false : null };
+    };
+    if (!trust(a).bpmSure || !trust(b).bpmSure) return plain('a tempo is not sure');
     const lenS = (c: { bars: number }, m: TrackMeta) => c.bars * 4 * 60 / (m.bpm || 120);
-    // a position counts only where the beats of BOTH tracks are reliable for the whole blend window (measured: an unreliable stretch can sit up to 90 ms off the kick)
     const all = candidatesFor(a, b);
-    const cands = all.filter((c) => (!spA || inTrusted(spA, c.aSec, c.aSec + lenS(c, a))) && (!spB || inTrusted(spB, c.bSec, c.bSec + lenS(c, b))));
-    if (all.length && !cands.length) return { spec: base, what: 'basic crossfade (no spot where the beats of both tracks are reliable)' };
-    if (!cands.length) return { spec: base, what: 'basic crossfade (no trusted beat grid)' };
+    const cands = all.filter((c) => (!sa || inTrusted(sa.spans, c.aSec, c.aSec + lenS(c, a))) && (!sb || inTrusted(sb.spans, c.bSec, c.bSec + lenS(c, b))));
+    if (all.length && !cands.length) return plain('no clever position has drums in both tracks');
+    if (!cands.length) return plain('no trusted beat grid');
     const sid = suggestChain(a.genre?.name, b.genre?.name), ch = sid ? CHAINS.find((c) => c.id === sid) : undefined;
-    const withChain = ch ? cands.find((c) => c.bars === ch.bars) : undefined;
-    if (ch && withChain) { const s = { ...base, ...candidateFields(withChain, a, b) }; return { spec: applyChain(s, ch), what: `${ch.name}, ${ch.bars} bars` }; }
-    const c0 = cands[0]; return { spec: { ...base, ...candidateFields(c0, a, b) }, what: `${c0.title}, ${c0.bars} bars` };
+    const withChain = ch ? cands.find((c) => c.bars === ch.bars) : undefined, on = sa && sb ? sa.drums && sb.drums : null;
+    if (ch && withChain) { const s = { ...base, ...candidateFields(withChain, a, b) }; return { spec: applyChain(s, ch), what: `${ch.name}, ${ch.bars} bars${on === false ? ' (beats checked, drums not confirmed yet)' : ''}`, onDrums: on }; }
+    const c0 = cands[0]; return { spec: { ...base, ...candidateFields(c0, a, b) }, what: `${c0.title}, ${c0.bars} bars${on === false ? ' (beats checked, drums not confirmed yet)' : ''}`, onDrums: on };
+}
+
+/** Largest stretch (percent) AUTO SET accepts without a warning: a track is played at Set BPM, so a track far from it is stretched a lot (draft limit, not tested by ear) */
+export const MAX_STRETCH_PCT = 8;
+/** Which tracks may open the set: only tracks whose (sure) tempo is within 6% of the median sure tempo, so one outlier cannot drag Set BPM away from the rest. Empty = no restriction. */
+export function openerChoices(tracks: { bpm: number; bpmSure?: boolean }[]): number[] {
+    const sure = tracks.map((t, i) => ({ i, b: t.bpm, ok: t.bpmSure !== false && t.bpm > 0 })).filter((x) => x.ok); if (sure.length < 3) return [];
+    const m = [...sure].map((x) => x.b).sort((x, y) => x - y)[sure.length >> 1];
+    const near = sure.filter((x) => Math.abs(x.b - m) / m <= 0.06).map((x) => x.i);
+    return near.length ? near : [];
+}
+/** tracks that would be stretched more than MAX_STRETCH_PCT at this Set BPM */
+export function bigStretches(tracks: { name: string; bpm: number; bpmSure?: boolean }[], setBpm: number): { name: string; bpm: number; pct: number }[] {
+    return tracks.filter((t) => t.bpmSure !== false && t.bpm > 0 && setBpm > 0).map((t) => ({ name: t.name, bpm: t.bpm, pct: Math.abs(setBpm - t.bpm) / t.bpm * 100 })).filter((x) => x.pct > MAX_STRETCH_PCT);
 }

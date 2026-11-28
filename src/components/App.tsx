@@ -38,6 +38,7 @@ type Theme = 'light' | 'dark';
 import { readTags, trackLabel } from '../engine/tags';
 import { genreFromTag, analyseGenre } from '../engine/genre';
 import { vocalPresence } from '../engine/vocalout';
+import { detectKey } from '../analysis/analysis';
 const Cover = ({ m }: { m: TrackMeta }) => m.art ? <img className="g-art" src={m.art} alt="" /> : <span className="g-art g-art0" aria-hidden="true">{(m.artist || m.title || m.name || '?').trim().charAt(0).toUpperCase()}</span>;
 interface Item { meta: TrackMeta; file?: File; demo?: 'house' | 'techno'; playlist: string; }
 const demoBufs: Record<string, AudioBuffer> = {};
@@ -311,9 +312,10 @@ export function App() {
                     const dk = engine.decks[di]; if (dk.meta && dk.meta.id === s0.id) { if (Math.abs(s0.rate - 1) > 1e-4) dk.setRate(s0.rate); dk.seek(Math.max(0, Math.min(s0.pos, (dk.meta.duration || s0.pos) - 0.1))); } }
                 bump(); setStatus('Restored your decks (paused). Press PLAY when ready.'); } catch { /* nothing to restore */ } })();
             // tracks saved by an older build: add the 3-band waveform and re-run the (improved) beat grid once, one track at a time in the background. Hand-corrected grids are kept.
-            void (async () => { for (const s of saved) { if (off) return; const need = !s.meta.bands || (!s.meta.grid?.user_corrections?.length && s.meta.grid?.analysis_version !== GRID_VERSION); if (!need) continue;
+            void (async () => { for (const s of saved) { if (off) return; const need = !s.meta.bands || s.meta.keyConf === undefined || (!s.meta.grid?.user_corrections?.length && s.meta.grid?.analysis_version !== GRID_VERSION); if (!need) continue;
                 try { const it: Item = { meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist }; engine.init(); const buf = await engine.decode(it.file!);
                     if (!s.meta.bands) { s.meta.bands = computeBands(buf); setItems((cur) => [...cur]); bump(); }
+                    if (s.meta.keyConf === undefined) { const k = detectKey(engine.mono(buf), buf.sampleRate); s.meta.key = k.key; s.meta.camelot = k.camelot; s.meta.keyConf = k.confidence; setItems((cur) => [...cur]); bump(); } // old import: key was never checked, do it once in the background
                     if (!s.meta.grid?.user_corrections?.length && s.meta.grid?.analysis_version !== GRID_VERSION) await gridFor(it, buf); else await persistNew([it]);
                 } catch { /* a track that cannot be decoded keeps its old analysis */ } await new Promise((r) => setTimeout(r, 50)); } })(); }
         else if (crates.length) setPlaylists((cur) => Array.from(new Set([...cur, ...crates])));
@@ -323,7 +325,8 @@ export function App() {
     const persistNew = async (arr: Item[]) => { const rows = arr.filter((x) => x.file).map((x) => ({ id: x.meta.id, meta: x.meta, blob: x.file as Blob, name: x.file!.name, type: x.file!.type, playlist: x.playlist })); if (!rows.length) return; try { await saveItems(rows); const i = await persistInfo(); setStore(`${(i.used / 1048576).toFixed(0)} MB used${i.quota ? ' of ' + (i.quota / 1048576 / 1024).toFixed(1) + ' GB' : ''}`); } catch { setStatus('Imported, but this device is out of storage space or blocks saving, so these tracks will not survive a reload.'); } };
     /** background beat analysis: runs in a worker, never blocks playback; the old BPM stays if it fails or is not confident */
     const gridFor = async (it: Item, buf: AudioBuffer) => {
-        const g = await gridAsync(engine.mono(buf), buf.sampleRate); if (!g || !g.beat_events.length) return;
+        const g = await gridAsync(engine.mono(buf), buf.sampleRate); if (!g || !g.beat_events.length) { it.meta.gridFailed = true; setItems((cur) => [...cur]); void persistNew([it]); bump(); return; }
+        delete it.meta.gridFailed;
         it.meta.grid = g;
         if (g.overall_confidence >= 0.6) { const d = g.beat_events.find((b) => b.beat_in_bar === 1) || g.beat_events[0]; it.meta.bpm = g.tempo.global_bpm; it.meta.firstBeat = d.time_seconds - Math.floor(d.time_seconds / (60 / g.tempo.global_bpm)) * (60 / g.tempo.global_bpm); it.meta.bpmConf = g.overall_confidence; }
         { const nc = buf.numberOfChannels; if (nc > 1) it.meta.vocal = vocalPresence([buf.getChannelData(0), buf.getChannelData(1)], buf.sampleRate); else delete it.meta.vocal; } // estimate, never exact

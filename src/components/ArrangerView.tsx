@@ -7,7 +7,8 @@ import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { trackLabel, plainName } from '../engine/tags';
 import { CHAINS, applyChain, suggestChain, autoChainOn } from '../engine/chains';
 import { shapeFor } from '../engine/seamless';
-import { asTrack, trust, orderSet, setBpmFromFirst, pairReason, pairTransition } from '../engine/autoset';
+import { auditSet } from '../knowledge/audit';
+import { asTrack, trust, orderSet, setBpmFromFirst, pairReason, pairTransition, openerChoices, bigStretches, MAX_STRETCH_PCT } from '../engine/autoset';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
@@ -476,11 +477,13 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         const sc = scrollRef.current; if (!sc) return;
         const mid = (plan.joinStart[k] + plan.joinEnd[k]) / 2 * pps; sc.scrollLeft = Math.max(0, mid - sc.clientWidth / 2);
     }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+    /** AUTO SET runs only after full analysis: key checked, beat grid with the drum check done (or tried and failed) */
+    const pendingAnalysis = metas.filter((m) => m.keyConf === undefined || (!m.grid && !m.gridFailed) || (!!m.grid && !m.grid.drum_spans)).length;
     const [autoRep, setAutoRep] = useState<{ lines: string[]; bpm: number } | null>(null);
     /** AUTO SET: order the tracks, set the tempo from the opener, pick a transition for every pair. One undo step. */
     const autoSet = () => {
         if (metas.length < 2) return;
-        const tr = metas.map(asTrack), ord = orderSet(tr), ordered = ord.map((i) => metas[i]), ids = ordered.map((m) => m.id), bpm = setBpmFromFirst(tr[ord[0]], tr);
+        const tr = metas.map(asTrack), ord = orderSet(tr, { openers: openerChoices(tr) }), ordered = ord.map((i) => metas[i]), ids = ordered.map((m) => m.id), bpm = setBpmFromFirst(tr[ord[0]], tr);
         const lines: string[] = [];
         const prevJoins = joins;
         const nj = ids.slice(1).map((b, k) => {
@@ -494,8 +497,10 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         });
         pushUndo();
         setTrackIds(ids); setJoins(nj); setOpenJoin(null);
+        const big = bigStretches(ordered.map((m, i) => ({ name: plainName(m.name), bpm: tr[ord[i]].bpm, bpmSure: tr[ord[i]].bpmSure })), bpm).map((x) => `${x.name} is ${Math.round(x.bpm)} BPM and would be stretched ${x.pct.toFixed(0)}% to match ${bpm}. Past ${MAX_STRETCH_PCT}% it can sound unnatural: leave it out or put it in another set`);
         const unsure = metas.map((m) => ({ n: plainName(m.name), t: trust(m) })).filter((x) => !x.t.bpmSure || !x.t.keySure).map((x) => `${x.n}: ${[!x.t.bpmSure && 'tempo not sure', !x.t.keySure && x.t.keyWhy].filter(Boolean).join(', ')}`);
-        setAutoRep({ lines: [...(unsure.length ? ['Check first, not sure about: ' + unsure.join(' | ') + '. Those values were not used to pick anything.'] : ['Check first: tempo and key are sure on every track.']), `Opens with ${plainName(ordered[0].name)} at ${bpm} BPM. Set BPM is now ${bpm}.`, ...lines], bpm });
+        const viol = auditSet(ordered, nj, bpm, (m) => plainName(m.name)).filter((x) => x.rule !== 'R6-stretch-limit').map((x) => `Rule check, ${x.where}: ${x.text}`);
+        setAutoRep({ lines: [...viol, ...big.map((x) => 'Big tempo jump: ' + x + '.'), ...(unsure.length ? ['Check first, not sure about: ' + unsure.join(' | ') + '. Those values were not used to pick anything.'] : ['Check first: tempo and key are sure on every track.']), `Opens with ${plainName(ordered[0].name)} at ${bpm} BPM. Set BPM is now ${bpm}.`, ...lines], bpm });
         setStatus(`Auto set: ${ids.length} tracks ordered, ${nj.length} transitions picked. You can undo it.`);
     };
     const lanes = trackIds.map((id, ix) => {
@@ -569,7 +574,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 80} onClick={() => setZoom((z) => Math.min(80, z * 1.5))}>+</button>
                 <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>
             {loops && <button type="button" className={'g-btn tiny' + (loopsOpen ? ' on' : '')} aria-expanded={loopsOpen} onClick={() => setLoopsOpen((v) => { try { localStorage.setItem('gate31.studio.loopsOpen', v ? '0' : '1'); } catch { /* blocked */ } return !v; })}>LOOPS</button>}
-            <button type="button" className="g-btn tiny g-autoset accent" disabled={metas.length < 2} title="Puts the tracks in a good order, sets the tempo from the first track and picks a transition for every pair. You can undo it." onClick={autoSet}>AUTO SET</button>
+            <button type="button" className="g-btn tiny g-autoset accent" disabled={metas.length < 2 || pendingAnalysis > 0} title={pendingAnalysis > 0 ? `Still analysing ${pendingAnalysis} track${pendingAnalysis > 1 ? 's' : ''} (tempo, beats, key). AUTO SET waits until every track is analysed.` : "Puts the tracks in a good order, sets the tempo from the first track and picks a transition for every pair. You can undo it."} onClick={autoSet}>{pendingAnalysis > 0 ? `ANALYSING ${pendingAnalysis}` : 'AUTO SET'}</button>
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
                 aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'} onClick={() => void exportSet()}>
