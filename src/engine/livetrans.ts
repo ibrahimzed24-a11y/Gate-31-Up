@@ -6,7 +6,7 @@ import type { Deck, Engine } from './engine';
 import { LivePlugins } from './livepl';
 import type { PluginFire } from './plugins';
 import { PhaseTracker } from './phasetrack';
-import { downbeats, snapDownbeat, incomingStart, LOW_KILL_DB } from './seamless';
+import { downbeats, snapDownbeat, incomingStart, shapeFor, LOW_KILL_DB, type Kind } from './seamless';
 import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
 
 export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; builtin: boolean; fxIgnored: boolean; /** bar-aligned start; lows hand over at swapBeat in a 1/16-note step; mids/highs cross by EQ (constant power) with both channel faders open */ seamless?: { swapBeat: number } }
@@ -135,7 +135,10 @@ export class LiveTransitionRunner {
     }
 
     /** validate everything first; returns an error string (nothing armed) or '' when armed */
-    arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1): string {
+    /** `at` = a Position Engine candidate (candidatesFor): aSrc/bSrc are source seconds on A's and B's bar lines. When given, the shape is built from shapeFor(kind, bars * 4),
+     *  A starts blending at aSrc, B starts from bSrc, and the bass hand-off sits at bassSwapBeat (default from shapeFor). `shape` and `startChoice` are then ignored. */
+    arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1, at?: { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number }): string {
+        if (at) { const L = Math.max(4, Math.round(at.bars * 4)), sh = shapeFor(at.kind, L); shape = { name: `Suggested ${at.bars}-bar blend`, lengthBeats: L, slideBeats: 0, curves: sh.curves, builtin: false, fxIgnored: false, seamless: { swapBeat: at.bassSwapBeat ?? sh.bassSwapBeat } }; }
         const e = this.e; if (!e.ready) return 'Start the audio engine first (load a track).';
         if (this.state.phase !== 'idle') return 'A transition is already armed. Cancel it first.';
         const A = e.decks[from], B = e.decks[1 - from] as Deck;
@@ -148,17 +151,17 @@ export class LiveTransitionRunner {
         // tempo: match the incoming track to the outgoing one (never touches the outgoing deck); respect a locked master BPM
         if (e.lockBpm === null) { const r = B.syncTempo(A); if (r) return r; }
         const beatSec = 60 / A.bpmNow;
-        const st = resolveStart(startChoice, { pos: A.pos(), rate: A.rate, bpm: A.meta.bpm, firstBeat: A.meta.firstBeat, duration: A.buffer.duration, cues: A.cues });
+        const st = at ? (at.aSrc < A.pos() + 0.35 * A.rate ? { error: 'The suggested start has already passed (or is under 0.35 s away). Pick another suggestion.' } : at.aSrc > A.buffer.duration - 0.5 ? { error: 'The suggested start is too close to the end of the track.' } : { src: at.aSrc }) : resolveStart(startChoice, { pos: A.pos(), rate: A.rate, bpm: A.meta.bpm, firstBeat: A.meta.firstBeat, duration: A.buffer.duration, cues: A.cues });
         if (st.error !== undefined) return st.error;
         let aSrc = st.src, bar = '';
-        if (shape.seamless) { const sd = snapDownbeat(A.meta, st.src, 0.5 * (60 / A.meta.bpm)); if (sd === null) return 'No bar line found on the playing track for a bar-aligned start.'; aSrc = sd; bar = downbeats(A.meta).measured ? '' : ' (bar lines taken from the first beat: the beat grid is not confident)'; if (aSrc < A.pos() + 0.35 * A.rate) { const n = snapDownbeat(A.meta, aSrc + 0.5 * (60 / A.meta.bpm), 0); if (n === null) return 'No later bar line on the playing track.'; aSrc = n; } }
+        if (shape.seamless && !at) { const sd = snapDownbeat(A.meta, st.src, 0.5 * (60 / A.meta.bpm)); if (sd === null) return 'No bar line found on the playing track for a bar-aligned start.'; aSrc = sd; bar = downbeats(A.meta).measured ? '' : ' (bar lines taken from the first beat: the beat grid is not confident)'; if (aSrc < A.pos() + 0.35 * A.rate) { const n = snapDownbeat(A.meta, aSrc + 0.5 * (60 / A.meta.bpm), 0); if (n === null) return 'No later bar line on the playing track.'; aSrc = n; } }
         const ctx = e.ctx, now = ctx.currentTime, startAt = now + (aSrc - A.pos()) / A.rate, endAt = startAt + shape.lengthBeats * beatSec;
         const aEndAt = now + (A.buffer.duration - A.pos()) / A.rate;
         if (endAt + 0.5 > aEndAt) return 'The transition would not finish before the outgoing track ends. Choose an earlier start or a shorter transition.';
         const lanes = buildLanes(shape, beatSec);
         this.plan = { lanes, startAt, from };
         // incoming deck: where its first transition beat sits in B's source
-        const bInSrc = shape.seamless ? incomingStart(B.meta) : B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
+        const bInSrc = at ? at.bSrc : shape.seamless ? incomingStart(B.meta) : B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
         if (bStartAt < now + 0.3) return 'The incoming deck needs at least 0.3 s to get ready. Choose a later start.';
         this.state = { phase: 'armed', from, startAt, endAt, name: shape.name };
         if (needMove) { e.setCrossfader(from); this.onProgress(from); } // only once every check has passed
