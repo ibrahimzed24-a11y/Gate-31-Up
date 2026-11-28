@@ -34,6 +34,7 @@ if (typeof window !== 'undefined') exposeStudioDebug(engine);
 type SyncMode = 'full' | 'tempo' | 'off';
 type Theme = 'light' | 'dark';
 import { readTags, trackLabel } from '../engine/tags';
+import { genreFromTag, analyseGenre } from '../engine/genre';
 const Cover = ({ m }: { m: TrackMeta }) => m.art ? <img className="g-art" src={m.art} alt="" /> : <span className="g-art g-art0" aria-hidden="true">{(m.artist || m.title || m.name || '?').trim().charAt(0).toUpperCase()}</span>;
 interface Item { meta: TrackMeta; file?: File; demo?: 'house' | 'techno'; playlist: string; }
 const demoBufs: Record<string, AudioBuffer> = {};
@@ -282,6 +283,7 @@ export function App() {
         const g = await gridAsync(engine.mono(buf), buf.sampleRate); if (!g || !g.beat_events.length) return;
         it.meta.grid = g;
         if (g.overall_confidence >= 0.6) { const d = g.beat_events.find((b) => b.beat_in_bar === 1) || g.beat_events[0]; it.meta.bpm = g.tempo.global_bpm; it.meta.firstBeat = d.time_seconds - Math.floor(d.time_seconds / (60 / g.tempo.global_bpm)) * (60 / g.tempo.global_bpm); it.meta.bpmConf = g.overall_confidence; }
+        if (it.meta.genre?.source !== 'tag' && it.meta.bpm > 0) { const ge = analyseGenre(engine.mono(buf), buf.sampleRate, it.meta.bpm, it.meta.firstBeat); if (ge) it.meta.genre = ge; else delete it.meta.genre; } // the grid may have refined the tempo: estimate again on it
         engine.decks.forEach((dk, di) => { if (dk.meta && dk.meta.id === it.meta.id) applyAutoCues(di); });
         setItems((cur) => [...cur]); void persistNew([it]); bump();
     };
@@ -316,7 +318,7 @@ export function App() {
             try {
                 const t0 = performance.now(); const buf = await engine.decode(list[i]); const t1 = performance.now();
                 const meta = await engine.analyseAsync(buf, list[i].name.replace(/\.[^.]+$/, '')); const t2 = performance.now();
-                Object.assign(meta, await readTags(list[i]));
+                const tg = await readTags(list[i]); Object.assign(meta, tg); { const gt = genreFromTag(tg.genreTag); if (gt) meta.genre = gt; } delete (meta as any).genreTag;
                 perf.recordLoad({ name: list[i].name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(t2 - t1), totalMs: Math.round(t2 - t0) });
                 const it: Item = { meta, file: list[i], playlist: name }; out.push(it); void gridFor(it, buf);
             } catch { fail++; }

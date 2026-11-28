@@ -1,6 +1,6 @@
 // Dependency-free tag reader: ID3v2 (mp3), FLAC (Vorbis comment + picture) and MP4/M4A (ilst).
 // Reads only the bytes it needs. Never throws: returns what it could find.
-export interface Tags { title?: string; artist?: string; album?: string; art?: { mime: string; bytes: Uint8Array } }
+export interface Tags { title?: string; artist?: string; album?: string; genre?: string; art?: { mime: string; bytes: Uint8Array } }
 
 const rd = async (b: Blob, off: number, len: number) => new Uint8Array(await b.slice(off, off + len).arrayBuffer());
 const be32 = (u: Uint8Array, o: number) => ((u[o] << 24) | (u[o + 1] << 16) | (u[o + 2] << 8) | u[o + 3]) >>> 0;
@@ -18,6 +18,7 @@ const sniffMime = (u: Uint8Array) => (u[0] === 0x89 && u[1] === 0x50 ? 'image/pn
 function id3Frame(id: string, f: Uint8Array, t: Tags, v22: boolean) {
     if (f.length < 2) return;
     const key = id.replace(/^(TT2)$/, 'TIT2').replace(/^TP1$/, 'TPE1').replace(/^TAL$/, 'TALB').replace(/^PIC$/, 'APIC');
+    if (key === 'TCON' || key === 'TCO') { const s = dec(f.subarray(1), f[0]).split('\0')[0]; if (s) t.genre = s; return; }
     if (key === 'TIT2' || key === 'TPE1' || key === 'TALB') {
         const s = dec(f.subarray(1), f[0]).split('\0')[0];
         if (s) { if (key === 'TIT2') t.title = s; else if (key === 'TPE1') t.artist = s; else t.album = s; }
@@ -62,7 +63,7 @@ async function readFlac(b: Blob, t: Tags) {
                 const l = le32(u, p); p += 4; const s = new TextDecoder().decode(u.subarray(p, p + l)); p += l;
                 const eq = s.indexOf('='); if (eq < 0) continue;
                 const k = s.slice(0, eq).toUpperCase(), v = s.slice(eq + 1).trim(); if (!v) continue;
-                if (k === 'TITLE') t.title = v; else if (k === 'ARTIST') t.artist = v; else if (k === 'ALBUM') t.album = v;
+                if (k === 'TITLE') t.title = v; else if (k === 'ARTIST') t.artist = v; else if (k === 'ALBUM') t.album = v; else if (k === 'GENRE') t.genre = v;
             }
         } else if (type === 6 && len < 16 * 1024 * 1024 && !t.art) {
             const u = await rd(b, off + 4, len); let p = 4; const ml = be32(u, p); p += 4; const mime = ascii(u, p, ml); p += ml;
@@ -101,13 +102,13 @@ async function readMp4(b: Blob, t: Tags) {
     });
     for (const [s, e] of ilst) {
         await mp4Atoms(b, s, e, async (ty, s2, e2) => {
-            const isTxt = ty === '\u00a9nam' || ty === '\u00a9ART' || ty === '\u00a9alb', isArt = ty === 'covr';
+            const isTxt = ty === '\u00a9nam' || ty === '\u00a9ART' || ty === '\u00a9alb' || ty === '\u00a9gen', isArt = ty === 'covr';
             if (!isTxt && !isArt) return;
             await mp4Atoms(b, s2, e2, async (t2, s3, e3) => {
                 if (t2 !== 'data' || e3 - s3 <= 8) return;
                 const u = await rd(b, s3, Math.min(e3 - s3, 16 * 1024 * 1024)); const flags = u[3];
                 const payload = u.subarray(8);
-                if (isTxt) { const v = new TextDecoder().decode(payload).trim(); if (v) { if (ty === '\u00a9nam') t.title = v; else if (ty === '\u00a9ART') t.artist = v; else t.album = v; } }
+                if (isTxt) { const v = new TextDecoder().decode(payload).trim(); if (v) { if (ty === '\u00a9nam') t.title = v; else if (ty === '\u00a9ART') t.artist = v; else if (ty === '\u00a9gen') t.genre = v; else t.album = v; } }
                 else if (!t.art && payload.length > 16) t.art = { mime: flags === 14 ? 'image/png' : 'image/jpeg', bytes: payload.slice() };
             });
         });
@@ -122,11 +123,11 @@ export async function readTagsRaw(b: Blob): Promise<Tags> {
 }
 
 /** What gets stored on TrackMeta: text + a small square thumbnail data URL (browser only). */
-export interface TagInfo { title?: string; artist?: string; album?: string; art?: string }
+export interface TagInfo { title?: string; artist?: string; album?: string; genreTag?: string; art?: string }
 
 export async function readTags(file: Blob, thumb = 96): Promise<TagInfo> {
     const t = await readTagsRaw(file); const out: TagInfo = {};
-    if (t.title) out.title = t.title.slice(0, 200); if (t.artist) out.artist = t.artist.slice(0, 200); if (t.album) out.album = t.album.slice(0, 200);
+    if (t.title) out.title = t.title.slice(0, 200); if (t.artist) out.artist = t.artist.slice(0, 200); if (t.album) out.album = t.album.slice(0, 200); if (t.genre) out.genreTag = t.genre.slice(0, 80);
     if (t.art && typeof document !== 'undefined') {
         try {
             const bmp = await createImageBitmap(new Blob([t.art.bytes as BlobPart], { type: t.art.mime }));

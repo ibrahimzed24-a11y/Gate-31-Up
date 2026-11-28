@@ -1,5 +1,6 @@
 import type { TrackMeta } from './engine';
 import { downbeats, shapeFor } from './seamless';
+import { genreFactor } from './genre';
 export { shapeFor };
 // ---- Transition Position Engine, batch 1: pure analysis + candidate windows + scoring. No audio, no UI.
 // Rule: find phrase boundaries first (8-bar phrases on the measured grid), label sections from per-bar energy,
@@ -93,7 +94,8 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
         reasons.push(`tempo gap ${(gap * 100).toFixed(1)}%`, kd === null ? 'key unknown' : kd === 0 ? 'same key' : kd === 1 ? 'keys blend' : `key ${kd} steps apart`);
         if (clash < 1) reasons.push('two drops overlap');
         if (!(A.sure && B.sure)) reasons.push('grid is from BPM only');
-        const score = Math.round(100 * (0.38 * energyFit + 0.22 * tempoFit + 0.2 * keyFit + 0.2 * grid) * clash * keyClash * jumpF * alignF * midF * (lowDb ? 0.9 : 1) * prior);
+        const gf = genreFactor(a.genre, b.genre); if (gf.note) reasons.push(gf.note);
+        const score = Math.round(100 * gf.factor * (0.38 * energyFit + 0.22 * tempoFit + 0.2 * keyFit + 0.2 * grid) * clash * keyClash * jumpF * alignF * midF * (lowDb ? 0.9 : 1) * prior);
         out.push({ kind, title, plugin, bars, aBar, bBar, aSec: A.bars[aBar], bSec: B.bars[bBar], score, reasons });
     };
     const pa = A.phrases, pb = B.phrases;

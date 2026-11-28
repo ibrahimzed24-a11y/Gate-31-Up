@@ -3,6 +3,7 @@ import { phrasePoints } from './autocue';
 import { syncGridToConstant } from './gridedit';
 import { computeBands } from './bands';
 import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
+import { analyseGenre } from './genre';
 import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
 
 /** measured output delay of the HQ Signalsmith stretch path, in seconds of SOURCE audio (wall delay = this / rate; measured 0.170-0.179 s across rates 0.9-1.3) */
@@ -17,6 +18,7 @@ export interface TrackMeta {
     bands?: import('./bands').Bands; // 3-band (low/mid/high) waveform columns, 100 per second, computed at import (not persisted: recomputed when missing)
     phraseOff?: number[]; // phrase cues the DJ hid, by bar number (the cues themselves are recomputed from the beat grid)
     hotcues?: Record<string, number | null>; // hot cues the DJ set (seconds) or cleared (null), by slot 0-3. Saved with the track; slots not listed here get auto cues
+    genre?: import('./genre').Genre; // estimate: the file's genre tag, or rules over tempo / kick pattern / balance. Never exact.
     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
 }
 export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
@@ -210,7 +212,7 @@ export class Engine {
         const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
         const mono = downmix(chs);
         const b = detectBpm(mono, buf.sampleRate), k = detectKey(mono, buf.sampleRate);
-        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))), bands: computeBands(buf) };
+        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))), bands: computeBands(buf), genre: analyseGenre(mono, buf.sampleRate, b.bpm, b.firstBeat) || undefined };
     }
 
     private aw: Worker | null = null; private aseq = 0; private apend = new Map<number, (r: any) => void>();
@@ -224,7 +226,7 @@ export class Engine {
             } catch { res(null); }
         });
         if (!r || r.error) return this.analyse(buf, name);
-        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: computeBands(buf) };
+        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: computeBands(buf), genre: r.genre || undefined };
     }
 
     /** tempo of the playing deck (or null) used to match loops */
