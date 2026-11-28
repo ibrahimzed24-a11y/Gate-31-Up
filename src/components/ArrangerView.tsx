@@ -6,6 +6,7 @@ import { keyStyle } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { trackLabel, plainName } from '../engine/tags';
 import { CHAINS, applyChain, suggestChain, autoChainOn } from '../engine/chains';
+import { shapeFor } from '../engine/seamless';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
@@ -667,6 +668,33 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             </section>
             <Splitter axis="y" label="Resize timeline height" value={bodyH || 400} min={260} max={900} def={0} onChange={(v) => setL('bodyH', v)} />
         </div>
+
+            {openJ !== null && joins[openJ] && (() => {
+                const k = openJ, j = joins[k], m = metas[k];
+                const totA = m ? Math.floor((m.duration - m.firstBeat) / (60 / (m.bpm || 120))) : 64;
+                const maxL = Math.max(4, Math.min(64, totA - Math.round(j.startBeatA)));
+                const setLen = (L0: number) => { if (j.locked) return; const L = Math.max(4, Math.min(maxL, Math.round(L0))); if (L === j.lengthBeats) return; editJoin(k, { ...j, lengthBeats: L, curves: resampleCurves(j.curves, L), bassSwapBeat: j.bassSwapBeat === undefined ? undefined : Math.max(1, Math.min(L, Math.round(j.bassSwapBeat * L / j.lengthBeats))) }); };
+                const setBass = (frac: number | null) => { if (j.locked) return; if (frac === null) { const { bassSwapBeat: _b, ...rest } = j; void _b; editJoin(k, rest as TransitionSpec); return; } const S = Math.max(1, Math.round(j.lengthBeats * frac)); const sh = shapeFor('main-main', j.lengthBeats, S); editJoin(k, { ...j, curves: sh.curves, bassSwapBeat: sh.bassSwapBeat }); };
+                const bf = j.bassSwapBeat === undefined ? null : j.bassSwapBeat / j.lengthBeats, bassOn = bf === null ? 'smooth' : bf <= 0.35 ? 'early' : bf <= 0.65 ? 'middle' : 'late';
+                const curChain = CHAINS.find((c) => c.name === j.kindTitle);
+                return <div className="g-tstrip" role="group" aria-label={`Controls for transition ${k + 1}`}>
+                    <span className="g-tsgroup"><span className="g-klabel">LENGTH</span>
+                        <button type="button" className="g-btn tiny" disabled={j.locked || j.lengthBeats <= 4} aria-label="Shorter by 4 beats" onClick={() => setLen(j.lengthBeats - 4)}>-</button>
+                        <b className="g-tsval">{j.lengthBeats} beats</b>
+                        <button type="button" className="g-btn tiny" disabled={j.locked || j.lengthBeats >= maxL} aria-label="Longer by 4 beats" onClick={() => setLen(j.lengthBeats + 4)}>+</button>
+                        {[8, 16, 32, 64].filter((n) => n <= maxL).map((n) => <button key={n} type="button" className={'g-btn tiny g-pos' + (j.lengthBeats === n ? ' on' : '')} aria-pressed={j.lengthBeats === n} disabled={j.locked} onClick={() => setLen(n)}>{n / 4} bar{n === 4 ? '' : 's'}</button>)}
+                    </span>
+                    <span className="g-tsgroup"><span className="g-klabel">STYLE</span>
+                        <select className="g-tsselect" aria-label="Ready-made style" disabled={j.locked} value={curChain?.id ?? ''} onChange={(e) => { const c = CHAINS.find((x) => x.id === e.target.value); if (c) editJoin(k, { ...applyChain(j, c), kindTitle: c.name }); }}>
+                            {!curChain && <option value="">{j.kindTitle || 'Crossfade'} (custom)</option>}
+                            {CHAINS.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.bars} bars</option>)}
+                        </select>
+                    </span>
+                    <span className="g-tsgroup"><span className="g-klabel" title="When the low end (kick and bass) moves from the old track to the new one">BASS MOVES</span>
+                        {([['smooth', 'Smooth', null], ['early', 'Early', 0.25], ['middle', 'Middle', 0.5], ['late', 'Late', 0.75]] as const).map(([id, label, f]) => <button key={id} type="button" className={'g-btn tiny g-pos' + (bassOn === id ? ' on' : '')} aria-pressed={bassOn === id} disabled={j.locked} onClick={() => setBass(f)} title={id === 'smooth' ? 'No hand-off: the low end follows the Low curve' : `The kick and bass change over ${id} in the transition`}>{label}</button>)}
+                    </span>
+                </div>;
+            })()}
 
         {/* dock: everything you edit, inside the same screen */}
         <section className={'g-dock' + (dockOpen ? '' : ' collapsed')} aria-label="Studio editor dock" style={dockH ? { ['--dock-h' as string]: dockH + 'px' } : undefined}>

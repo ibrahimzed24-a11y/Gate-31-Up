@@ -842,3 +842,9 @@ body { background: var(--bg); }
   .g-tlh .g-grip { display: none; }
   .g-tlhn b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.2; }
 }
+
+.g-tstrip { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 10px 0 0; padding: 10px 14px; border-radius: 16px; background: var(--bg); box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); }
+.g-tsgroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.g-tsval { min-width: 74px; text-align: center; font-size: 13px; color: var(--ink); }
+.g-tsselect { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 0; border-radius: 12px; padding: 8px 12px; min-height: 36px; box-shadow: 3px 3px 7px var(--sh), -3px -3px 7px var(--hi); max-width: 100%; }
+@media (max-width: 700px) { .g-tstrip { flex-direction: column; align-items: stretch; gap: 12px; } .g-tsgroup .g-btn { min-height: 40px; min-width: 40px; } .g-tsselect { min-height: 44px; width: 100%; } }
