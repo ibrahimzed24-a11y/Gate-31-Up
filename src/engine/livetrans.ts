@@ -5,9 +5,10 @@
 import type { Deck, Engine } from './engine';
 import { LivePlugins } from './livepl';
 import type { PluginFire } from './plugins';
+import { downbeats, snapDownbeat, incomingStart, LOW_KILL_DB } from './seamless';
 import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
 
-export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; builtin: boolean; fxIgnored: boolean }
+export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; builtin: boolean; fxIgnored: boolean; /** bar-aligned start; lows hand over at swapBeat in a 1/16-note step; mids/highs cross by EQ (constant power) with both channel faders open */ seamless?: { swapBeat: number } }
 
 const step = (len: number, at: number): CurvePoint[] => { const n = Math.max(1, Math.round(len)), k = Math.round(n * at); return Array.from({ length: n + 1 }, (_, i) => ({ beat: i, v: i < k ? 0 : 1 })); };
 
@@ -15,6 +16,7 @@ const step = (len: number, at: number): CurvePoint[] => { const n = Math.max(1, 
 export function builtinShapes(): LiveShape[] {
     const mk = (name: string, len: number, c: Partial<TransitionCurves>): LiveShape => ({ name, lengthBeats: len, slideBeats: 0, curves: { ...defaultCurves(len), ...c }, builtin: true, fxIgnored: false });
     return [
+        { ...mk('Seamless blend (16 beats)', 16, { eqLow: linearBeats(16, 0, 1), eqMid: linearBeats(16, 0, 1), eqHigh: linearBeats(16, 0, 1) }), seamless: { swapBeat: 8 } },
         mk('Smooth blend (16 beats)', 16, {}),
         mk('Quick blend (8 beats)', 8, {}),
         mk('Bass swap (16 beats)', 16, { eqLow: step(16, 0.5), eqMid: linearBeats(16, 0, 1), eqHigh: linearBeats(16, 0, 1) }),
@@ -57,6 +59,15 @@ const lane = (pts: CurvePoint[], len: number, bl: number, map: (v: number) => nu
 export function buildLanes(s: LiveShape, beatSec: number): LaneSet {
     const L = s.lengthBeats, c = s.curves;
     const eq = (k: 'eqLow' | 'eqMid' | 'eqHigh', who: 'dBA' | 'dBB') => lane(c[k], L, beatSec, (v) => eqDb(v)[who], 0, 1, 0.5);
+    if (s.seamless) {
+        const bl = beatSec, sw = s.seamless.swapBeat * bl, ramp = bl / 16, end = L * bl + 0.5 * bl;
+        return {
+            xfadeA: [{ t: 0, v: 1 }, { t: (L - 2) * bl, v: 1 }, { t: L * bl, v: 0 }, { t: end, v: 0 }], xfadeB: [{ t: 0, v: 0 }, { t: bl, v: 1 }, { t: end, v: 1 }],
+            eqA: { low: [{ t: 0, v: 0 }, { t: sw, v: 0 }, { t: sw + ramp, v: LOW_KILL_DB }, { t: end, v: LOW_KILL_DB }], mid: eq('eqMid', 'dBA'), high: eq('eqHigh', 'dBA') },
+            eqB: { low: [{ t: 0, v: LOW_KILL_DB }, { t: sw, v: LOW_KILL_DB }, { t: sw + ramp, v: 0 }, { t: end, v: 0 }], mid: eq('eqMid', 'dBB'), high: eq('eqHigh', 'dBB') },
+            filtA: lane(c.filter, L, beatSec, filterHzA, 0, 1, 0.5), filtB: lane(c.filter, L, beatSec, filterHzB, 0, 0, 0.5), blendSec: L * bl,
+        };
+    }
     return {
         xfadeA: lane(c.xfade, L, beatSec, (x) => xfadeGains(x).gA, 0, 1, 0, 4), xfadeB: lane(c.xfade, L, beatSec, (x) => xfadeGains(x).gB, 0, 1, 0, 4),
         eqA: { low: eq('eqLow', 'dBA'), mid: eq('eqMid', 'dBA'), high: eq('eqHigh', 'dBA') },
@@ -135,13 +146,15 @@ export class LiveTransitionRunner {
         const beatSec = 60 / A.bpmNow;
         const st = resolveStart(startChoice, { pos: A.pos(), rate: A.rate, bpm: A.meta.bpm, firstBeat: A.meta.firstBeat, duration: A.buffer.duration, cues: A.cues });
         if (st.error !== undefined) return st.error;
-        const ctx = e.ctx, now = ctx.currentTime, startAt = now + (st.src - A.pos()) / A.rate, endAt = startAt + shape.lengthBeats * beatSec;
+        let aSrc = st.src, bar = '';
+        if (shape.seamless) { const sd = snapDownbeat(A.meta, st.src, 0.5 * (60 / A.meta.bpm)); if (sd === null) return 'No bar line found on the playing track for a bar-aligned start.'; aSrc = sd; bar = downbeats(A.meta).measured ? '' : ' (bar lines taken from the first beat: the beat grid is not confident)'; if (aSrc < A.pos() + 0.35 * A.rate) { const n = snapDownbeat(A.meta, aSrc + 0.5 * (60 / A.meta.bpm), 0); if (n === null) return 'No later bar line on the playing track.'; aSrc = n; } }
+        const ctx = e.ctx, now = ctx.currentTime, startAt = now + (aSrc - A.pos()) / A.rate, endAt = startAt + shape.lengthBeats * beatSec;
         const aEndAt = now + (A.buffer.duration - A.pos()) / A.rate;
         if (endAt + 0.5 > aEndAt) return 'The transition would not finish before the outgoing track ends. Choose an earlier start or a shorter transition.';
         const lanes = buildLanes(shape, beatSec);
         this.plan = { lanes, startAt, from };
         // incoming deck: where its first transition beat sits in B's source
-        const bInSrc = B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
+        const bInSrc = shape.seamless ? incomingStart(B.meta) : B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
         if (bStartAt < now + 0.3) return 'The incoming deck needs at least 0.3 s to get ready. Choose a later start.';
         this.state = { phase: 'armed', from, startAt, endAt, name: shape.name };
         if (needMove) { e.setCrossfader(from); this.onProgress(from); } // only once every check has passed
@@ -169,7 +182,7 @@ export class LiveTransitionRunner {
         // running flag + end
         this.timers.push(setTimeout(() => { if (this.state.phase === 'armed') this.state = { ...this.state, phase: 'running' }; this.onUpdate(`Transition "${shape.name}" running.`); }, Math.max(0, (startAt - now) * 1000)));
         this.timers.push(setTimeout(() => this.finish(from, lanes), (endAt - now + 0.05) * 1000));
-        this.onUpdate(`Transition "${shape.name}" armed: starts in ${(startAt - now).toFixed(1)} s, ${shape.lengthBeats} beats.${moved}`);
+        this.onUpdate(`Transition "${shape.name}" armed: starts in ${(startAt - now).toFixed(1)} s, ${shape.lengthBeats} beats.${moved}${bar}`);
         // slider follows the real blend position (same curve the gains use)
         this.iv = setInterval(() => { const beats = (ctx.currentTime - startAt) / beatSec; if (beats < 0 || beats > shape.lengthBeats) return; const x = Math.min(1, Math.max(0, evalCurve(shape.curves.xfade, beats))); this.onProgress(from === 0 ? x : 1 - x); }, 50);
         return '';
