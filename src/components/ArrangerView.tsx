@@ -7,7 +7,7 @@ import {
 } from '../engine/studio';
 import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
 import { StudioView, StudioItem } from './StudioView';
-import { Bands, computeBands, drawBandColumn } from '../engine/bands';
+import { Bands, computeBands, drawBandColumn, transitionBandGains } from '../engine/bands';
 
 /** one hue per lane, aqua first (the brand accent), then warm and cool neighbours so lanes read apart at a glance */
 const LANE_COLORS = ['#19A9DC', '#E4795C', '#DDA23A', '#8C7BDB', '#3DB59A', '#D8689A'];
@@ -38,7 +38,7 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
 
 
 /** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
-function Waveform({ hi, from, to, width, height, color, bands, gains, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; bands?: Bands; gains?: [number, number, number]; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
+function Waveform({ hi, from, to, width, height, color, bands, gains, gainAt, gainSig, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; bands?: Bands; gains?: [number, number, number]; gainAt?: (srcSec: number) => [number, number, number]; gainSig?: string; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
     const ref = useRef<HTMLCanvasElement | null>(null);
     useEffect(() => {
         const c = ref.current; if (!c) return;
@@ -64,7 +64,7 @@ function Waveform({ hi, from, to, width, height, color, bands, gains, meta }: { 
             if (bands) {
                 const v: [number, number, number] = [0, 0, 0];
                 for (let i = a; i < b; i++) { if (bands.low[i] > v[0]) v[0] = bands.low[i]; if (bands.mid[i] > v[1]) v[1] = bands.mid[i]; if (bands.high[i] > v[2]) v[2] = bands.high[i]; }
-                drawBandColumn(g, x, bw, mid, c.height * 0.46, v, gains ?? [1, 1, 1]);
+                drawBandColumn(g, x, bw, mid, c.height * 0.46, v, gainAt ? gainAt((a + b) / 200) : gains ?? [1, 1, 1]);
             } else g.fillRect(x, mid - h, bw, h * 2);
             x += bw - Math.max(1, Math.round(dpr));
         }
@@ -89,7 +89,7 @@ function Waveform({ hi, from, to, width, height, color, bands, gains, meta }: { 
                 g.fillStyle = 'rgba(30,40,60,.35)'; g.fillRect(x, c.height * 0.22, Math.max(1, Math.round(dpr * 0.6)), c.height * 0.56);
             }
         }
-    }, [hi, from, to, width, height, color, bands, gains, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
+    }, [hi, from, to, width, height, color, bands, gains, gainSig, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
     return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
 }
 
@@ -113,14 +113,15 @@ function ZoneCurve({ spec, ca, cb }: { spec: TransitionSpec; ca: string; cb: str
 }
 
 /** tiny waveform for a library row */
-function RowWave({ hi, color }: { hi: Float32Array; color: string }) {
+function RowWave({ hi, color, bands }: { hi: Float32Array; color: string; bands?: Bands }) {
     const ref = useRef<HTMLCanvasElement | null>(null);
     useEffect(() => {
         const c = ref.current; if (!c) return; const g = c.getContext('2d'); if (!g) return;
         const W = 64, H = 26, dpr = 2; c.width = W * dpr; c.height = H * dpr; g.clearRect(0, 0, c.width, c.height);
-        g.fillStyle = color; const n = hi.length, per = n / W; let mx = 0; for (let i = 0; i < n; i += 3) if (hi[i] > mx) mx = hi[i];
+        g.fillStyle = color; const n = hi.length, per = n / W; let mx = 0;
+        if (bands) { const bn = bands.low.length, bp = bn / W; for (let x = 0; x < W; x += 2) { const v: [number, number, number] = [0, 0, 0]; for (let i = Math.floor(x * bp); i < Math.min(bn, Math.floor((x + 2) * bp)); i++) { if (bands.low[i] > v[0]) v[0] = bands.low[i]; if (bands.mid[i] > v[1]) v[1] = bands.mid[i]; if (bands.high[i] > v[2]) v[2] = bands.high[i]; } drawBandColumn(g, x * dpr, 2.2 * dpr, c.height / 2, H * 0.46 * dpr, v, [1, 1, 1]); } return; } for (let i = 0; i < n; i += 3) if (hi[i] > mx) mx = hi[i];
         for (let x = 0; x < W; x += 2) { let m = 0; for (let i = Math.floor(x * per); i < Math.min(n, Math.floor((x + 2) * per)); i += 2) if (hi[i] > m) m = hi[i]; const h = Math.max(1, (m / (mx || 1)) * H * 0.42 * dpr); g.fillRect(x * dpr, c.height / 2 - h, 2.2 * dpr, h * 2); }
-    }, [hi, color]);
+    }, [hi, color, bands]);
     return <canvas ref={ref} className="g-rowwave" style={{ width: 64, height: 26 }} aria-hidden />;
 }
 
@@ -407,7 +408,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                         onDragStart={(e) => { e.dataTransfer.setData('text/g31-track', i.meta.id); e.dataTransfer.effectAllowed = 'copy'; }}
                         disabled={inSet} onClick={() => { addTrack(i.meta.id); setLibOpen(false); }}
                         aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
-                        <RowWave hi={i.meta.hi} color={laneColor(Math.max(0, items.findIndex((x) => x.meta.id === i.meta.id)))} />
+                        <RowWave hi={i.meta.hi} bands={bandMap[i.meta.id] ?? i.meta.bands} color={laneColor(Math.max(0, items.findIndex((x) => x.meta.id === i.meta.id)))} />
                         <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
                         <span className="g-libadd" title={inSet ? 'In the set' : 'Add to the set'}>{inSet ? '✓' : '+'}</span>
                     </button>; })}
@@ -439,7 +440,14 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
                             style={{ ['--c' as string]: laneColor(ix), left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
-                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} bands={bandMap[it.meta.id] ?? it.meta.bands} meta={it.meta} />
+                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} bands={bandMap[it.meta.id] ?? it.meta.bands} meta={it.meta}
+                                gainSig={plan ? JSON.stringify([ix < joins.length ? joins[ix].curves : 0, ix > 0 ? joins[ix - 1].curves : 0, ix < joins.length ? joins[ix].lengthBeats : 0, ix > 0 ? joins[ix - 1].lengthBeats : 0, plan.joinStart[ix], plan.joinStart[ix - 1]]) : ''}
+                                gainAt={plan ? (t) => {
+                                    const setT = start + (t - srcOff) / rate; let g: [number, number, number] = [1, 1, 1];
+                                    if (ix < joins.length) { const gj = transitionBandGains(joins[ix], 'A', (setT - plan.joinStart[ix]) / plan.tls[ix].beatLenMaster); g = [g[0] * gj[0], g[1] * gj[1], g[2] * gj[2]]; }
+                                    if (ix > 0) { const gj = transitionBandGains(joins[ix - 1], 'B', (setT - plan.joinStart[ix - 1]) / plan.tls[ix - 1].beatLenMaster); g = [g[0] * gj[0], g[1] * gj[1], g[2] * gj[2]]; }
+                                    return g;
+                                } : undefined} />
                             <span className="g-clipname">{it.meta.name}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
                         </div>)}
                         {plan && joins.map((j, k) => {

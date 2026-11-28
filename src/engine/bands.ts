@@ -36,3 +36,19 @@ export function drawBandColumn(g: CanvasRenderingContext2D, x: number, w: number
     const order = [0, 1, 2].sort((p, q) => hs[q] - hs[p]);
     for (const i of order) { const h = Math.max(hs[i], gains[i] > 0 ? 0.8 : 0); if (h <= 0) continue; g.fillStyle = BAND_COLORS[i]; g.fillRect(x, mid - h, w, h * 2); }
 }
+
+import { evalCurve } from './studio';
+import type { TransitionSpec } from './studio';
+/** per-band gains (0..1) a transition applies to track A or B at a master-beat position: crossfade volume, EQ swap, filter. Same maths as the editor view. */
+export function transitionBandGains(spec: TransitionSpec, role: 'A' | 'B', beat: number): [number, number, number] {
+    const c = spec.curves, len = Math.max(1, spec.lengthBeats);
+    if (role === 'A' && beat < 0) return [1, 1, 1];
+    if (role === 'B' && beat > len) return [1, 1, 1];
+    if (role === 'A' && beat > len) return [0, 0, 0];
+    const bt = Math.min(len, Math.max(0, beat));
+    const x = evalCurve(c.xfade, bt), vol = role === 'A' ? Math.cos(x * Math.PI / 2) : Math.sin(x * Math.PI / 2);
+    const f = evalCurve(c.filter, bt), sw = [evalCurve(c.eqLow, bt), evalCurve(c.eqMid, bt), evalCurve(c.eqHigh, bt)];
+    const g = sw.map((q) => Math.pow(10, (role === 'A' ? -24 * q : -24 * (1 - q)) / 20));
+    const fl = role === 'A' ? [1, 1 - 0.6 * f, 1 - f] : [1 - f, 1 - 0.5 * f, 1];
+    return [vol * g[0] * fl[0], vol * g[1] * fl[1], vol * g[2] * fl[2]];
+}

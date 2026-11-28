@@ -1,0 +1,764 @@
+From 3d90e40f2a958a02049e3104f12f6c7f890defff Mon Sep 17 00:00:00 2001
+From: studio-ui <studio-ui@local>
+Date: Sat, 28 Nov 2026 11:32:15 +0200
+Subject: [PATCH 3/3] 3-band colour waveform: bands.ts (low/mid/high columns,
+ computed at import), Studio lanes, Live deck waves linked to deck EQ/kill,
+ transition editor waves with per-band crossfade/EQ-swap/filter gains, larger
+ Live waves
+
+---
+ ...yout-library-timeline-dock-lane-colo.patch |   2 +-
+ ...t-grid-overlay-downbeat-lines-with-b.patch | 436 ++++++++++++++++++
+ src/app/globals.css                           |   3 +
+ src/components/App.tsx                        |   6 +-
+ src/components/ArrangerView.tsx               |  29 +-
+ src/components/StudioView.tsx                 |  39 +-
+ src/engine/bands.ts                           |  38 ++
+ src/engine/engine.ts                          |   6 +-
+ 8 files changed, 547 insertions(+), 12 deletions(-)
+ create mode 100644 patches/0002-Studio-lanes-beat-grid-overlay-downbeat-lines-with-b.patch
+ create mode 100644 src/engine/bands.ts
+
+diff --git a/patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch b/patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch
+index df59b5b..3c21853 100644
+--- a/patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch
++++ b/patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch
+@@ -1,7 +1,7 @@
+ From 06c452fe72f715d01acf596faaca3f335a960327 Mon Sep 17 00:00:00 2001
+ From: studio-ui <studio-ui@local>
+ Date: Sat, 28 Nov 2026 11:22:33 +0200
+-Subject: [PATCH] Studio UI: DAW layout (library | timeline | dock), lane
++Subject: [PATCH 1/2] Studio UI: DAW layout (library | timeline | dock), lane
+  colours, gradient waveforms, zone crossfade curves, transition takes, dock
+  tabs (Transitions/Auto/Decks), Generate lane
+ 
+diff --git a/patches/0002-Studio-lanes-beat-grid-overlay-downbeat-lines-with-b.patch b/patches/0002-Studio-lanes-beat-grid-overlay-downbeat-lines-with-b.patch
+new file mode 100644
+index 0000000..d600cb5
+--- /dev/null
++++ b/patches/0002-Studio-lanes-beat-grid-overlay-downbeat-lines-with-b.patch
+@@ -0,0 +1,436 @@
++From a58154bc40f79354be6b56bc8f7b932c34b48e9c Mon Sep 17 00:00:00 2001
++From: studio-ui <studio-ui@local>
++Date: Sat, 28 Nov 2026 11:25:36 +0200
++Subject: [PATCH 2/2] Studio lanes: beat grid overlay (downbeat lines with bar
++ numbers, beat ticks) from beat_events, bpm/firstBeat fallback
++
++---
++ ...yout-library-timeline-dock-lane-colo.patch | 363 ++++++++++++++++++
++ src/components/ArrangerView.tsx               |  27 +-
++ 2 files changed, 387 insertions(+), 3 deletions(-)
++ create mode 100644 patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch
++
++diff --git a/patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch b/patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch
++new file mode 100644
++index 0000000..df59b5b
++--- /dev/null
+++++ b/patches/0001-Studio-UI-DAW-layout-library-timeline-dock-lane-colo.patch
++@@ -0,0 +1,363 @@
+++From 06c452fe72f715d01acf596faaca3f335a960327 Mon Sep 17 00:00:00 2001
+++From: studio-ui <studio-ui@local>
+++Date: Sat, 28 Nov 2026 11:22:33 +0200
+++Subject: [PATCH] Studio UI: DAW layout (library | timeline | dock), lane
+++ colours, gradient waveforms, zone crossfade curves, transition takes, dock
+++ tabs (Transitions/Auto/Decks), Generate lane
+++
+++---
+++ src/app/globals.css             |  51 +++++++++++
+++ src/components/ArrangerView.tsx | 156 ++++++++++++++++++++++++++------
+++ 2 files changed, 179 insertions(+), 28 deletions(-)
+++
+++diff --git a/src/app/globals.css b/src/app/globals.css
+++index fe3114a..d42aca7 100644
+++--- a/src/app/globals.css
++++++ b/src/app/globals.css
+++@@ -408,3 +408,54 @@ body { background: var(--bg); }
+++   .g-trans { gap: 10px; padding: 10px 12px; } .g-tnum { font-size: 20px; }
+++   .g-tlhead { width: 104px !important; } .g-tlhn b { font-size: 11px; } .g-tlhn .g-arrmeta { display: none; } .g-tlh .g-arrnum { display: none; }
+++ }
++++
++++/* ---- Studio v2: one screen, DAW layout (library | timeline | dock) ---- */
++++.g-studiobody { grid-template-columns: 280px minmax(0, 1fr); align-items: stretch; height: clamp(300px, 40vh, 430px); }
++++.g-lib { max-height: none; min-height: 0; overflow: hidden; border-radius: 20px; }
++++.g-tl { overflow-y: auto; overflow-x: hidden; border-radius: 20px; }
++++.g-tlscroll { overflow-y: visible; }
++++.g-rowwave { flex: none; opacity: .9; }
++++.g-librow { gap: 10px; justify-content: flex-start; padding: 7px 10px; } .g-librow .g-arrname { flex: 1; } .g-librow .g-arrmeta { font-size: 11px; }
++++.g-libadd { margin-left: auto; }
++++.g-tlh { gap: 8px; padding: 0 10px; border-top: 1px solid color-mix(in srgb, var(--sh) 40%, transparent); }
++++.g-tlh .g-arrnum { width: 22px; height: 22px; border-radius: 7px; display: grid !important; place-items: center; font-size: 11px; font-weight: 700; color: #fff; flex: none; box-shadow: 2px 2px 5px var(--sh); }
++++.g-tlh.gen { opacity: .6; }
++++.g-clip { border: 0; border-radius: 10px; background: color-mix(in srgb, var(--c) 13%, var(--bg)); box-shadow: 3px 4px 9px var(--sh), -2px -2px 6px var(--hi), inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); }
++++.g-clip::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--c); opacity: .9; z-index: 1; }
++++.g-clip.now { box-shadow: 3px 4px 9px var(--sh), inset 0 0 0 2px var(--c); }
++++.g-clipname { top: 6px; left: 9px; font-size: 11px; display: flex; gap: 8px; align-items: baseline; text-shadow: 0 0 5px color-mix(in srgb, var(--bg) 90%, transparent), 0 0 2px var(--bg); z-index: 1; }
++++.g-clipname i { font-style: normal; font-weight: 500; color: var(--ink2); font-size: 10px; letter-spacing: .5px; }
++++.g-ruler span { border-left-color: color-mix(in srgb, var(--ink2) 45%, transparent); }
++++.g-zone { border-width: 1.5px; border-color: color-mix(in srgb, var(--ink2) 70%, transparent); background: color-mix(in srgb, var(--bg) 55%, transparent); border-radius: 12px; gap: 2px; justify-content: flex-end; overflow: hidden; transition: background .15s, border-color .15s; }
++++.g-zone:hover { border-color: var(--accent); }
++++.g-zone.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--bg)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
++++.g-zcurve { position: absolute; inset: 14px 6px 22px; width: calc(100% - 12px); height: calc(100% - 36px); pointer-events: none; }
++++.g-zlen { position: relative; font-size: 9.5px; padding: 1px 7px; border-radius: 9999px; background: var(--bg); box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); white-space: nowrap; }
++++.g-zone .g-arrchips { position: absolute; top: 4px; left: 4px; right: 4px; display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; max-height: 16px; overflow: hidden; }
++++.g-zone .g-arrchip { font-size: 8.5px; padding: 0 5px; border-radius: 9999px; background: var(--accent); color: var(--onacc); }
++++.g-genlane { border: 1.5px dashed color-mix(in srgb, var(--ink2) 55%, transparent); background: repeating-linear-gradient(135deg, transparent 0 9px, color-mix(in srgb, var(--sh) 25%, transparent) 9px 10px); justify-content: space-between; padding: 0 14px; opacity: .95; }
++++.g-genfake { padding: 6px 14px; border-radius: 9999px; background: var(--bg); box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); color: var(--ink2); letter-spacing: .3px; font-size: 12px; }
++++.g-gensoon { font-size: 9px; letter-spacing: 2px; font-weight: 800; color: var(--accent); }
++++.g-playhead { width: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
++++.g-playhead::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 9px solid var(--accent); border-bottom: 0; }
++++
++++.g-dock { margin-top: 14px; border-radius: 20px; background: var(--bg); box-shadow: 8px 8px 18px var(--sh), -8px -8px 18px var(--hi); overflow: hidden; }
++++.g-dockbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; border-bottom: 1px solid color-mix(in srgb, var(--sh) 60%, transparent); }
++++.g-dtab { border: 0; background: none; font: inherit; font-size: 11px; font-weight: 700; letter-spacing: 1.8px; color: var(--ink2); padding: 7px 14px; border-radius: 9999px; cursor: pointer; }
++++.g-dtab.on { color: var(--accent); background: var(--bg); box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); }
++++.g-dockwho { font-size: 12px; color: var(--ink2); padding-right: 8px; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++++.g-dockbody { padding: 12px 14px 14px; max-height: 38vh; overflow: auto; }
++++.g-dockdecks { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
++++.g-takes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
++++.g-take { width: 34px; height: 34px; border-radius: 50%; border: 0; font: inherit; font-weight: 800; color: var(--ink2); background: var(--bg); cursor: pointer; box-shadow: 3px 3px 7px var(--sh), -3px -3px 7px var(--hi); }
++++.g-take.on { color: var(--onacc); background: var(--accent); }
++++@media (max-width: 900px) {
++++  .g-studiobody { grid-template-columns: 1fr; height: auto; }
++++  .g-tl { max-height: 46vh; }
++++  .g-tlhead { width: 78px !important; } .g-tlh .g-tlhb { display: none; } .g-tlh { padding: 0 6px; gap: 5px; } .g-tlhn b { font-size: 10.5px; }
++++  .g-dockbody { max-height: none; }
++++  .g-dockwho { display: none; }
++++}
++++.g-librow .g-arrmeta { white-space: nowrap; } .g-libadd { font-size: 16px; }
++++@media (max-width: 900px) { .g-dockbody { max-height: 56vh; } .g-tl { max-height: 40vh; } }
++++@media (max-width: 900px) { .g-tlcorner .g-ptitle, .g-tlh.gen .g-ptitle { font-size: 9px; letter-spacing: 1px; } .g-tlcorner { padding: 0 6px; } }
+++diff --git a/src/components/ArrangerView.tsx b/src/components/ArrangerView.tsx
+++index b938b47..ac17532 100644
+++--- a/src/components/ArrangerView.tsx
++++++ b/src/components/ArrangerView.tsx
+++@@ -3,11 +3,17 @@ import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
+++ import type { Engine } from '../engine/engine';
+++ import type { StudioHandle } from '../engine/studio';
+++ import {
+++-    TransitionSpec, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS,
++++    TransitionSpec, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS, newTransId, savePreset,
+++ } from '../engine/studio';
+++ import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
+++ import { StudioView, StudioItem } from './StudioView';
+++ 
++++/** one hue per lane, aqua first (the brand accent), then warm and cool neighbours so lanes read apart at a glance */
++++const LANE_COLORS = ['#19A9DC', '#E4795C', '#DDA23A', '#8C7BDB', '#3DB59A', '#D8689A'];
++++const laneColor = (ix: number) => LANE_COLORS[ix % LANE_COLORS.length];
++++const TAKES_KEY = 'gate31.studio.takes.v1';
++++const jk = (j: { aTrackId: string; bTrackId: string }) => j.aTrackId + '|' + j.bTrackId;
++++
+++ const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
+++ 
+++ /** mini curve preview for a transition slot: the A-out / B-in gain shape across the blend */
+++@@ -31,7 +37,7 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
+++ 
+++ 
+++ /** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
+++-function Waveform({ hi, from, to, width, height }: { hi: Float32Array; from: number; to: number; width: number; height: number }) {
++++function Waveform({ hi, from, to, width, height, color }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string }) {
+++     const ref = useRef<HTMLCanvasElement | null>(null);
+++     useEffect(() => {
+++         const c = ref.current; if (!c) return;
+++@@ -40,8 +46,11 @@ function Waveform({ hi, from, to, width, height }: { hi: Float32Array; from: num
+++         const g = c.getContext('2d'); if (!g) return;
+++         g.clearRect(0, 0, c.width, c.height);
+++         const css = getComputedStyle(c);
+++-        g.fillStyle = css.getPropertyValue('--accent').trim() || '#19A9DC';
+++-        g.globalAlpha = 0.85;
++++        void css;
++++        const grad = g.createLinearGradient(0, 0, 0, c.height);
++++        grad.addColorStop(0, color + 'AA'); grad.addColorStop(0.5, color); grad.addColorStop(1, color + 'AA');
++++        g.fillStyle = grad;
++++        g.globalAlpha = 0.92;
+++         const i0 = Math.max(0, Math.floor(from * 100)), i1 = Math.min(hi.length, Math.max(i0 + 1, Math.ceil(to * 100)));
+++         const mid = c.height / 2, per = (i1 - i0) / c.width;
+++         let mx = 0; for (let i = i0; i < i1; i++) if (hi[i] > mx) mx = hi[i];
+++@@ -49,13 +58,46 @@ function Waveform({ hi, from, to, width, height }: { hi: Float32Array; from: num
+++         for (let x = 0; x < c.width; x += Math.max(1, Math.round(dpr))) {
+++             let m = 0; const a = i0 + Math.floor(x * per), b = Math.min(i1, i0 + Math.max(Math.floor((x + 1) * per), Math.floor(x * per) + 1));
+++             for (let i = a; i < b; i++) if (hi[i] > m) m = hi[i];
+++-            const h = Math.max(1, m * norm * (c.height * 0.44));
+++-            g.fillRect(x, mid - h, Math.max(1, Math.round(dpr) - (dpr > 1 ? 0 : 0)), h * 2);
++++            const h = Math.max(1, Math.pow(m * norm, 0.8) * (c.height * 0.40));
++++            const bw = Math.max(1, Math.round(dpr * 1.4));
++++            g.fillRect(x, mid - h, bw, h * 2);
++++            x += bw - Math.max(1, Math.round(dpr));
+++         }
+++-    }, [hi, from, to, width, height, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
++++    }, [hi, from, to, width, height, color, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
+++     return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
+++ }
+++ 
++++/** the crossfade drawn across the whole transition zone: A fades out, B fades in */
++++function ZoneCurve({ spec, ca, cb }: { spec: TransitionSpec; ca: string; cb: string }) {
++++    const N = 24;
++++    const mk = (role: 'A' | 'B') => {
++++        let d = '';
++++        for (let i = 0; i <= N; i++) {
++++            const b = (i / N) * Math.max(1, Math.round(spec.lengthBeats));
++++            const x = evalCurve(spec.curves.xfade, b);
++++            const g = role === 'A' ? xfadeGains(x).gA : xfadeGains(x).gB;
++++            d += `${i === 0 ? 'M' : 'L'}${(i / N * 100).toFixed(1)} ${(92 - g * 84).toFixed(1)}`;
++++        }
++++        return d;
++++    };
++++    return <svg className="g-zcurve" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
++++        <path d={mk('A')} fill="none" stroke={ca} strokeWidth={2.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
++++        <path d={mk('B')} fill="none" stroke={cb} strokeWidth={2.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
++++    </svg>;
++++}
++++
++++/** tiny waveform for a library row */
++++function RowWave({ hi, color }: { hi: Float32Array; color: string }) {
++++    const ref = useRef<HTMLCanvasElement | null>(null);
++++    useEffect(() => {
++++        const c = ref.current; if (!c) return; const g = c.getContext('2d'); if (!g) return;
++++        const W = 64, H = 26, dpr = 2; c.width = W * dpr; c.height = H * dpr; g.clearRect(0, 0, c.width, c.height);
++++        g.fillStyle = color; const n = hi.length, per = n / W; let mx = 0; for (let i = 0; i < n; i += 3) if (hi[i] > mx) mx = hi[i];
++++        for (let x = 0; x < W; x += 2) { let m = 0; for (let i = Math.floor(x * per); i < Math.min(n, Math.floor((x + 2) * per)); i += 2) if (hi[i] > m) m = hi[i]; const h = Math.max(1, (m / (mx || 1)) * H * 0.42 * dpr); g.fillRect(x * dpr, c.height / 2 - h, 2.2 * dpr, h * 2); }
++++    }, [hi, color]);
++++    return <canvas ref={ref} className="g-rowwave" style={{ width: 64, height: 26 }} aria-hidden />;
++++}
++++
+++ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled }: {
+++     engine: Engine;
+++     items: StudioItem[];
+++@@ -74,7 +116,9 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++     const [openJoin, setOpenJoin] = useState<number | null>(null);
+++         const [showAdv, setShowAdv] = useState(false);
+++     const [libOpen, setLibOpen] = useState(false);
+++-    const [asstOpen, setAsstOpen] = useState(false);
++++    const [dock, setDock] = useState<'transition' | 'auto' | 'decks'>('transition');
++++    const [takes, setTakes] = useState<Record<string, TransitionSpec[]>>({});
++++    const [takeIx, setTakeIx] = useState<Record<string, number>>({});
+++     const [query, setQuery] = useState('');
+++     const [zoom, setZoom] = useState(1);
+++     const [boxW, setBoxW] = useState(900);
+++@@ -115,6 +159,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++             setTrackIds(ids);
+++             setJoins(js);
+++         }
++++        try { const t = JSON.parse(localStorage.getItem(TAKES_KEY) || 'null'); if (t && t.takes) { setTakes(t.takes); setTakeIx(t.ix || {}); } } catch { /* ignore */ }
+++         setHydrated(true);
+++     }, [items, hydrated]);
+++ 
+++@@ -122,6 +167,42 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++     useEffect(() => {
+++         if (hydrated) saveSet({ name: 'My set', trackIds, joins });
+++     }, [trackIds, joins, hydrated]);
++++    useEffect(() => { if (hydrated) { try { localStorage.setItem(TAKES_KEY, JSON.stringify({ takes, ix: takeIx })); } catch { /* blocked */ } } }, [takes, takeIx, hydrated]);
++++    useEffect(() => { if (openJoin === null && joins.length) setOpenJoin(0); if (openJoin !== null && openJoin >= joins.length) setOpenJoin(joins.length ? joins.length - 1 : null); }, [joins.length]); // eslint-disable-line react-hooks/exhaustive-deps
++++
++++    /** takes: several versions of one transition between the same two tracks; the active one plays and exports */
++++    const takesFor = (j: TransitionSpec): TransitionSpec[] => takes[jk(j)] ?? [j];
++++    const curTake = (j: TransitionSpec) => Math.min(takeIx[jk(j)] ?? 0, takesFor(j).length - 1);
++++    const editJoin = (k: number, ns: TransitionSpec) => {
++++        const key = jk(ns); const at = Math.min(takeIx[key] ?? 0, (takes[key] ?? [ns]).length - 1);
++++        setJoins((prev) => prev.map((x, n) => (n === k ? ns : x)));
++++        setTakes((t) => { const arr = [...(t[key] ?? [ns])]; arr[at] = ns; return { ...t, [key]: arr }; });
++++    };
++++    const switchTake = (k: number, i: number) => {
++++        const j = joins[k]; const arr = takesFor(j); if (!arr[i]) return;
++++        setTakeIx((t) => ({ ...t, [jk(j)]: i }));
++++        setJoins((prev) => prev.map((x, n) => (n === k ? { ...arr[i], masterBpm: x.masterBpm } : x)));
++++        setStatus(`Transition ${k + 1}: ${arr[i].name} is now the one in the set.`);
++++    };
++++    const addTake = (k: number) => {
++++        const j = joins[k]; const arr = takesFor(j); if (arr.length >= 6) { setStatus('Up to 6 takes per transition. Delete one first.'); return; }
++++        const clone: TransitionSpec = JSON.parse(JSON.stringify(j)); clone.id = newTransId(); clone.name = `Take ${arr.length + 1}`; clone.locked = false;
++++        setTakes((t) => ({ ...t, [jk(j)]: [...arr, clone] }));
++++        setTakeIx((t) => ({ ...t, [jk(j)]: arr.length }));
++++        setJoins((prev) => prev.map((x, n) => (n === k ? clone : x)));
++++        setStatus(`${clone.name} added. Change it, press play in the editor to hear it, then switch between takes.`);
++++    };
++++    const deleteTake = (k: number) => {
++++        const j = joins[k]; const arr = takesFor(j); if (arr.length < 2) return; const at = curTake(j);
++++        const next = arr.filter((_, n) => n !== at); const to = Math.max(0, at - 1);
++++        setTakes((t) => ({ ...t, [jk(j)]: next })); setTakeIx((t) => ({ ...t, [jk(j)]: to }));
++++        setJoins((prev) => prev.map((x, n) => (n === k ? { ...next[to], masterBpm: x.masterBpm } : x)));
++++    };
++++    const keepTake = (k: number) => {
++++        const j = joins[k]; const name = prompt('Name for this transition:', `${metas[k]?.name ?? 'A'} to ${metas[k + 1]?.name ?? 'B'}`); if (!name) return;
++++        savePreset({ name, lengthBeats: j.lengthBeats, slideBeats: j.slideBeats, curves: JSON.parse(JSON.stringify(j.curves)), fx: JSON.parse(JSON.stringify(j.fx)) });
++++        setStatus(`"${name}" saved to your transitions on this device. Find it in the Preset list of any transition.`);
++++    };
+++ 
+++         useEffect(() => {
+++         const el = scrollRef.current; if (!el) return;
+++@@ -219,7 +300,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++         setExportPct(null);
+++     };
+++ 
+++-    const LANE_H = 76, RULER_H = 30, HDR_W = 150;
++++    const LANE_H = 66, RULER_H = 30, HDR_W = 172;
+++     const fitPps = Math.max(2, (boxW - 24) / Math.max(60, totalSec + 6));
+++     const pps = fitPps * zoom;
+++     const canvasW = Math.max(boxW, Math.ceil((totalSec + 6) * pps));
+++@@ -239,7 +320,6 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++         if (!playing || !plan) return -1;
+++         let k = 0; for (let i = 0; i < plan.starts.length; i++) if (playX >= plan.starts[i]) k = i; return k;
+++     })();
+++-    useEffect(() => { if (openJoin !== null) inspRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [openJoin]);
+++     // keep the playhead in view while playing
+++     useEffect(() => {
+++         const el = scrollRef.current; if (!playing || !el) return;
+++@@ -251,7 +331,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++     const barPx = (4 * 60 / Math.max(60, setBpm)) * pps;
+++     const q = query.trim().toLowerCase();
+++     const shown = items.filter((i) => !q || i.meta.name.toLowerCase().includes(q));
+++-    const inspRef = useRef<HTMLElement | null>(null);
++++    const inspRef = useRef<HTMLDivElement | null>(null);
+++     const openJ = openJoin !== null && joins[openJoin] ? openJoin : null;
+++     const importBtn = onImport ? <label className="g-btn tiny file">IMPORT<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) onImport(e.target.files); e.target.value = ''; }} /></label> : null;
+++ 
+++@@ -271,14 +351,12 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++                 <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span></div>
+++             <span className="g-sp" />
+++             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 6} onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button></div>
+++-            {assistants && <button type="button" className={'g-btn tiny' + (asstOpen ? ' on' : '')} aria-expanded={asstOpen} onClick={() => setAsstOpen((v) => !v)}>ASSISTANTS</button>}
+++             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
+++             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
+++                 aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'} onClick={() => void exportSet()}>
+++                 {exportPct !== null ? <>EXPORTING {Math.round(exportPct * 100)}%<i className="g-arrprog" style={{ width: `${Math.round(exportPct * 100)}%` }} /></> : 'EXPORT SET'}
+++             </button>
+++         </div>
+++-        {assistants && asstOpen && <section className="g-panel g-autopanel" style={{ marginTop: 10 }}><span className="g-ptitle">ASSISTANTS</span>{assistants}</section>}
+++ 
+++         <div className="g-studiobody">
+++             {/* library: always visible on laptop, a drawer on phones */}
+++@@ -290,8 +368,9 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++                         onDragStart={(e) => { e.dataTransfer.setData('text/g31-track', i.meta.id); e.dataTransfer.effectAllowed = 'copy'; }}
+++                         disabled={inSet} onClick={() => { addTrack(i.meta.id); setLibOpen(false); }}
+++                         aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
++++                        <RowWave hi={i.meta.hi} color={laneColor(Math.max(0, items.findIndex((x) => x.meta.id === i.meta.id)))} />
+++                         <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
+++-                        <span className="g-libadd">{inSet ? 'IN SET' : '+'}</span>
++++                        <span className="g-libadd" title={inSet ? 'In the set' : 'Add to the set'}>{inSet ? '✓' : '+'}</span>
+++                     </button>; })}
+++                     {!shown.length && <p className="g-empty">No track matches "{query}".</p>}
+++                 </div>
+++@@ -305,7 +384,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++                 <div className="g-tlhead" style={{ width: HDR_W }}>
+++                     <div style={{ height: RULER_H }} className="g-tlcorner"><span className="g-ptitle">TRACKS</span></div>
+++                     {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '')} style={{ height: LANE_H }}>
+++-                        <span className="g-arrnum">{String(ix + 1).padStart(2, '0')}</span>
++++                        <span className="g-arrnum" style={{ background: laneColor(ix) }}>{ix + 1}</span>
+++                         <span className="g-tlhn"><b title={it.meta.name}>{it.meta.name}</b><span className="g-arrmeta">{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
+++                         <span className="g-tlhb">
+++                             <button type="button" aria-label={`Move ${it.meta.name} earlier`} disabled={ix === 0} onClick={() => moveTrack(ix, ix - 1)}>▲</button>
+++@@ -320,9 +399,9 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++                         <div className="g-ruler" style={{ height: RULER_H }}>{ticks.map((t) => <span key={t} style={{ left: t * pps }}>{fmt(t)}</span>)}</div>
+++                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
+++                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
+++-                            style={{ left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
+++-                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} />
+++-                            <span className="g-clipname">{it.meta.name}</span>
++++                            style={{ ['--c' as string]: laneColor(ix), left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
++++                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} />
++++                            <span className="g-clipname">{it.meta.name}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
+++                         </div>)}
+++                         {plan && joins.map((j, k) => {
+++                             const x0 = plan.joinStart[k] * pps, w = Math.max(14, (plan.joinEnd[k] - plan.joinStart[k]) * pps);
+++@@ -330,10 +409,12 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++                                 aria-label={`Transition ${k + 1}: ${j.lengthBeats} beats, ${j.fx.filter((f) => f.on).length} effects on. Tap to ${openJ === k ? 'close' : 'open'} the editor.`}
+++                                 style={{ left: x0, width: w, top: RULER_H + k * LANE_H + 2, height: LANE_H * 2 - 4 }}
+++                                 onClick={() => setOpenJoin(openJ === k ? null : k)}>
+++-                                {w > 30 && <span className="g-zlen">{w > 60 ? `${j.lengthBeats} BEATS` : j.lengthBeats}</span>}{w > 60 && <><MiniCurve spec={j} />{w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}</>}
++++                                <ZoneCurve spec={j} ca={laneColor(k)} cb={laneColor(k + 1)} />
++++                                {w > 40 && <span className="g-zlen">{takesFor(j).length > 1 ? `T${curTake(j) + 1} · ` : ''}{w > 70 ? `${j.lengthBeats} BEATS` : j.lengthBeats}</span>}
++++                                {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
+++                             </button>;
+++                         })}
+++-                        <div className="g-genlane" style={{ top: RULER_H + nLanes * LANE_H + 6, height: LANE_H - 18 }}><span>AI-generated tracks will land here</span></div>
++++                        <div className="g-genlane" style={{ top: RULER_H + nLanes * LANE_H + 6, height: LANE_H - 18 }}><span className="g-genfake">Describe a track or a loop to drop here</span><span className="g-gensoon">SOON</span></div>
+++                         {playing && <div className="g-playhead" style={{ left: playX * pps }} />}
+++                         {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
+++                     </div>
+++@@ -341,14 +422,33 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+++             </section>
+++         </div>
+++ 
+++-        {/* inspector: the selected transition, edited with the same Studio editor */}
+++-        {openJ !== null && joins[openJ] && <section className="g-panel g-inspect" aria-label="Transition editor" ref={inspRef}>
+++-            <div className="g-row"><span className="g-ptitle" style={{ margin: 0 }}>TRANSITION {openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span><span className="g-sp" /><button type="button" className="g-btn tiny" onClick={() => setOpenJoin(null)}>CLOSE</button></div>
+++-            <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
+++-                selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
+++-                specCtl={joins[openJ]} onSpecChange={(ns) => setJoins((prev) => prev.map((x, k) => (k === openJ ? ns : x)))}
+++-                onLoadDecks={onLoadDecks} />
+++-        </section>}
++++        {/* dock: everything you edit, inside the same screen */}
++++        <section className="g-dock" aria-label="Studio editor dock">
++++            <div className="g-dockbar" role="tablist" aria-label="Editor">
++++                {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => setDock(k)}>{l}</button>)}
++++                <span className="g-sp" />
++++                {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span>}
++++            </div>
++++            {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>
++++                <div className="g-takes" role="group" aria-label="Takes of this transition">
++++                    <span className="g-ptitle" style={{ margin: 0 }}>TAKES</span>
++++                    {takesFor(joins[openJ]).map((t, n) => <button key={t.id + n} type="button" className={'g-take' + (curTake(joins[openJ!]) === n ? ' on' : '')} aria-pressed={curTake(joins[openJ!]) === n} onClick={() => switchTake(openJ!, n)}>{String.fromCharCode(65 + n)}</button>)}
++++                    <button type="button" className="g-btn tiny" onClick={() => addTake(openJ!)} title="Copy this transition as a new take and change it">+ NEW TAKE</button>
++++                    <button type="button" className="g-btn tiny" disabled={takesFor(joins[openJ]).length < 2} onClick={() => deleteTake(openJ!)}>DELETE TAKE</button>
++++                    <span className="g-sp" />
++++                    <button type="button" className="g-btn tiny" onClick={() => keepTake(openJ!)} title="Save this take as a preset you can use in any set">SAVE TO MY TRANSITIONS</button>
++++                </div>
++++                <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
++++                    selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
++++                    specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
++++                    onLoadDecks={onLoadDecks} />
++++            </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
++++            {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
++++            {dock === 'decks' && <div className="g-dockbody g-dockdecks">
++++                <p className="g-hint">Put the two tracks around the selected transition on the live decks, to play them by hand.</p>
++++                <button type="button" className="g-btn" disabled={openJ === null || !joins[openJ ?? 0]} onClick={() => { if (openJ === null) return; const a = items.find((i) => i.meta.id === joins[openJ].aTrackId), b = items.find((i) => i.meta.id === joins[openJ].bTrackId); if (a && b) onLoadDecks(a, b); }}>LOAD PAIR ON LIVE DECKS</button>
++++            </div>}
++++        </section>
+++         {nLanes === 1 && <p className="g-empty">One track in the set. Add one more to create a transition on the timeline.</p>}
+++         <div className="g-row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
+++             <button type="button" className="g-btn tiny" onClick={() => { stopSet(); clearSet(); setTrackIds([]); setJoins([]); setOpenJoin(null); setStatus('Studio: set cleared on this device.'); }} disabled={!nLanes}>CLEAR SET</button>
+++-- 
+++2.34.1
+++
++diff --git a/src/components/ArrangerView.tsx b/src/components/ArrangerView.tsx
++index ac17532..5d2bc0e 100644
++--- a/src/components/ArrangerView.tsx
+++++ b/src/components/ArrangerView.tsx
++@@ -37,7 +37,7 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
++ 
++ 
++ /** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
++-function Waveform({ hi, from, to, width, height, color }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string }) {
+++function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
++     const ref = useRef<HTMLCanvasElement | null>(null);
++     useEffect(() => {
++         const c = ref.current; if (!c) return;
++@@ -63,7 +63,28 @@ function Waveform({ hi, from, to, width, height, color }: { hi: Float32Array; fr
++             g.fillRect(x, mid - h, bw, h * 2);
++             x += bw - Math.max(1, Math.round(dpr));
++         }
++-    }, [hi, from, to, width, height, color, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
+++        // beat grid: what the analyser (and auto-quantize) decided. Downbeats are full-height bars with the bar number, other beats are short ticks.
+++        const span = Math.max(0.001, to - from), ppb = c.width / (span / (60 / Math.max(60, meta.bpm)));
+++        const ev = meta.grid?.beat_events;
+++        const beats: { t: number; down: boolean; bar: number }[] = [];
+++        if (ev && ev.length) { for (const b of ev) if (b.time_seconds >= from && b.time_seconds <= to) beats.push({ t: b.time_seconds, down: b.beat_in_bar === 1, bar: b.bar_index + 1 }); }
+++        else if (meta.bpm > 0) { const bl = 60 / meta.bpm; for (let k = Math.ceil((from - meta.firstBeat) / bl); meta.firstBeat + k * bl <= to; k++) beats.push({ t: meta.firstBeat + k * bl, down: ((k % 4) + 4) % 4 === 0, bar: Math.floor(k / 4) + 1 }); }
+++        const showBeats = ppb >= 5 * dpr, barEvery = ppb * 4 >= 7 * dpr ? 1 : 4;
+++        g.globalAlpha = 1; g.font = `700 ${Math.round(9 * dpr)}px Montserrat, sans-serif`; g.textBaseline = 'top';
+++        let lastLabel = -1e9;
+++        for (const b of beats) {
+++            const x = Math.round(((b.t - from) / span) * c.width);
+++            if (b.down) {
+++                if (b.bar % barEvery !== 1 && barEvery > 1) continue;
+++                g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x - Math.round(dpr), 0, Math.round(dpr * 2.4), c.height);
+++                g.fillStyle = color; g.fillRect(x - Math.round(dpr * 0.5), 0, Math.max(1, Math.round(dpr * 1.2)), c.height);
+++                if (x - lastLabel > 26 * dpr) { const tw = g.measureText(String(b.bar)).width; g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(x + 2 * dpr, c.height - 15 * dpr, tw + 6 * dpr, 12 * dpr); g.fillStyle = '#1d2738'; g.fillText(String(b.bar), x + 5 * dpr, c.height - 14 * dpr); lastLabel = x; }
+++            } else if (showBeats) {
+++                g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(x, 0, Math.max(1, Math.round(dpr)), c.height * 0.22); g.fillRect(x, c.height * 0.78, Math.max(1, Math.round(dpr)), c.height * 0.22);
+++                g.fillStyle = 'rgba(30,40,60,.35)'; g.fillRect(x, c.height * 0.22, Math.max(1, Math.round(dpr * 0.6)), c.height * 0.56);
+++            }
+++        }
+++    }, [hi, from, to, width, height, color, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
++     return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
++ }
++ 
++@@ -400,7 +421,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
++                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
++                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
++                             style={{ ['--c' as string]: laneColor(ix), left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
++-                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} />
+++                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} meta={it.meta} />
++                             <span className="g-clipname">{it.meta.name}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
++                         </div>)}
++                         {plan && joins.map((j, k) => {
++-- 
++2.34.1
++
+diff --git a/src/app/globals.css b/src/app/globals.css
+index d42aca7..80f0ff4 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -459,3 +459,6 @@ body { background: var(--bg); }
+ .g-librow .g-arrmeta { white-space: nowrap; } .g-libadd { font-size: 16px; }
+ @media (max-width: 900px) { .g-dockbody { max-height: 56vh; } .g-tl { max-height: 40vh; } }
+ @media (max-width: 900px) { .g-tlcorner .g-ptitle, .g-tlh.gen .g-ptitle { font-size: 9px; letter-spacing: 1px; } .g-tlcorner { padding: 0 6px; } }
++/* bigger waveforms (Live) */
++@media (min-width: 821px) { .g-waverow .g-zoom { height: 118px; } .g-waverow .g-over { height: 34px; } }
++@media (max-width: 820px) { .g-waverow .g-zoom { height: 84px; } }
+diff --git a/src/components/App.tsx b/src/components/App.tsx
+index ce91490..a2ef83d 100644
+--- a/src/components/App.tsx
++++ b/src/components/App.tsx
+@@ -11,6 +11,7 @@ import { autoCuePoints } from '../engine/autocue';
+ import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
+ import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
+ import { exposeStudioDebug } from './StudioView';
++import { drawBandColumn } from '../engine/bands';
+ import { ArrangerView } from './ArrangerView';
+ 
+ const engine = new Engine();
+@@ -40,7 +41,10 @@ function Wave({ deck }: { deck: () => Deck | null }) {
+             if (!d || !m) return;
+             const p = d.pos(), hi = m.hi, span = 8, W = z.width, H = z.height, mid = H / 2;
+             zc.fillStyle = wave;
+-            for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; const a = Math.max(1, hi[i] * mid * 0.95); zc.globalAlpha = x < W / 2 ? 0.4 : 0.9; zc.fillRect(x, mid - a, 1.6, a * 2); }
++            const bd = m.bands, kill = (d as unknown as { kill?: Record<string, boolean> }).kill || {}, eq = d.eq;
++            const gn: [number, number, number] = [kill.low ? 0 : Math.pow(10, eq.low / 20), kill.mid ? 0 : Math.pow(10, eq.mid / 20), kill.high ? 0 : Math.pow(10, eq.high / 20)];
++            for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; zc.globalAlpha = x < W / 2 ? 0.55 : 1;
++                if (bd && i < bd.low.length) drawBandColumn(zc, x, 2, mid, mid * 0.95, [bd.low[i], bd.mid[i], bd.high[i]], gn); else { const a = Math.max(1, hi[i] * mid * 0.95); zc.fillRect(x, mid - a, 1.6, a * 2); } }
+             zc.globalAlpha = 1;
+             const bl = d.beatLen();
+             const ev = m.grid?.beat_events;
+diff --git a/src/components/ArrangerView.tsx b/src/components/ArrangerView.tsx
+index 5d2bc0e..200d2ad 100644
+--- a/src/components/ArrangerView.tsx
++++ b/src/components/ArrangerView.tsx
+@@ -7,6 +7,7 @@ import {
+ } from '../engine/studio';
+ import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
+ import { StudioView, StudioItem } from './StudioView';
++import { Bands, computeBands, drawBandColumn } from '../engine/bands';
+ 
+ /** one hue per lane, aqua first (the brand accent), then warm and cool neighbours so lanes read apart at a glance */
+ const LANE_COLORS = ['#19A9DC', '#E4795C', '#DDA23A', '#8C7BDB', '#3DB59A', '#D8689A'];
+@@ -37,7 +38,7 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
+ 
+ 
+ /** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
+-function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
++function Waveform({ hi, from, to, width, height, color, bands, gains, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; bands?: Bands; gains?: [number, number, number]; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
+     const ref = useRef<HTMLCanvasElement | null>(null);
+     useEffect(() => {
+         const c = ref.current; if (!c) return;
+@@ -60,7 +61,11 @@ function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Arr
+             for (let i = a; i < b; i++) if (hi[i] > m) m = hi[i];
+             const h = Math.max(1, Math.pow(m * norm, 0.8) * (c.height * 0.40));
+             const bw = Math.max(1, Math.round(dpr * 1.4));
+-            g.fillRect(x, mid - h, bw, h * 2);
++            if (bands) {
++                const v: [number, number, number] = [0, 0, 0];
++                for (let i = a; i < b; i++) { if (bands.low[i] > v[0]) v[0] = bands.low[i]; if (bands.mid[i] > v[1]) v[1] = bands.mid[i]; if (bands.high[i] > v[2]) v[2] = bands.high[i]; }
++                drawBandColumn(g, x, bw, mid, c.height * 0.46, v, gains ?? [1, 1, 1]);
++            } else g.fillRect(x, mid - h, bw, h * 2);
+             x += bw - Math.max(1, Math.round(dpr));
+         }
+         // beat grid: what the analyser (and auto-quantize) decided. Downbeats are full-height bars with the bar number, other beats are short ticks.
+@@ -84,7 +89,7 @@ function Waveform({ hi, from, to, width, height, color, meta }: { hi: Float32Arr
+                 g.fillStyle = 'rgba(30,40,60,.35)'; g.fillRect(x, c.height * 0.22, Math.max(1, Math.round(dpr * 0.6)), c.height * 0.56);
+             }
+         }
+-    }, [hi, from, to, width, height, color, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
++    }, [hi, from, to, width, height, color, bands, gains, meta.bpm, meta.firstBeat, meta.grid, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
+     return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
+ }
+ 
+@@ -137,6 +142,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+     const [openJoin, setOpenJoin] = useState<number | null>(null);
+         const [showAdv, setShowAdv] = useState(false);
+     const [libOpen, setLibOpen] = useState(false);
++    const [bandMap, setBandMap] = useState<Record<string, Bands>>({});
+     const [dock, setDock] = useState<'transition' | 'auto' | 'decks'>('transition');
+     const [takes, setTakes] = useState<Record<string, TransitionSpec[]>>({});
+     const [takeIx, setTakeIx] = useState<Record<string, number>>({});
+@@ -288,6 +294,18 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+         c.set(it.meta.id, buf); return buf;
+     };
+ 
++    // 3-band colours for every lane (decoded once, cached by track id)
++    useEffect(() => {
++        let dead = false;
++        (async () => {
++            for (const id of trackIds) {
++                const it = items.find((i) => i.meta.id === id); if (!it || it.meta.bands || bandMap[id]) continue;
++                try { const buf = await bufFor(it); if (dead) return; const bd = computeBands(buf); setBandMap((m) => ({ ...m, [id]: bd })); } catch { /* keep the single-colour wave */ }
++            }
++        })();
++        return () => { dead = true; };
++    }, [trackIds, items]); // eslint-disable-line react-hooks/exhaustive-deps
++
+     const playSet = async () => {
+         if (playing) { stopSet(); return; }
+         if (preparing || metas.length < 2 || joins.length !== metas.length - 1) return;
+@@ -321,7 +339,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+         setExportPct(null);
+     };
+ 
+-    const LANE_H = 66, RULER_H = 30, HDR_W = 172;
++    const LANE_H = 78, RULER_H = 30, HDR_W = 172;
+     const fitPps = Math.max(2, (boxW - 24) / Math.max(60, totalSec + 6));
+     const pps = fitPps * zoom;
+     const canvasW = Math.max(boxW, Math.ceil((totalSec + 6) * pps));
+@@ -421,7 +439,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
+                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
+                             style={{ ['--c' as string]: laneColor(ix), left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
+-                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} meta={it.meta} />
++                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} color={laneColor(ix)} bands={bandMap[it.meta.id] ?? it.meta.bands} meta={it.meta} />
+                             <span className="g-clipname">{it.meta.name}<i>{it.meta.bpm.toFixed(0)} · {it.meta.camelot}</i></span>
+                         </div>)}
+                         {plan && joins.map((j, k) => {
+@@ -461,6 +479,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks,
+                 </div>
+                 <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
+                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
++                    bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
+                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
+                     onLoadDecks={onLoadDecks} />
+             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
+diff --git a/src/components/StudioView.tsx b/src/components/StudioView.tsx
+index 91f086b..77cfa0a 100644
+--- a/src/components/StudioView.tsx
++++ b/src/components/StudioView.tsx
+@@ -1,6 +1,7 @@
+ 'use client';
+ import React, { useEffect, useMemo, useRef, useState } from 'react';
+ import type { Engine, TrackMeta } from '../engine/engine';
++import { Bands, BAND_COLORS } from '../engine/bands';
+ import {
+     TransitionSpec, TransitionCurves, StudioTrack, StudioHandle,
+     defaultSpec, timeline, evalCurve, buildMix, renderMixWav, linearBeats, flatBeats,
+@@ -146,7 +147,9 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
+     </div>;
+ }
+ 
+-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded }: {
++export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf }: {
++    /** 3-band waveform data by track id (the editor falls back to the single-colour wave when missing) */
++    bandsOf?: (id: string) => Bands | undefined;
+     engine: Engine;
+     items: StudioItem[];
+     demoBufs: Record<string, AudioBuffer>;
+@@ -278,6 +281,34 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
+         return d;
+     };
+ 
++    /** per-band gains the transition applies to a track at a master-beat position (crossfade, EQ swap, filter), 0..1: what the coloured wave shows */
++    const bandGainsAt = (role: 'A' | 'B', beat: number): [number, number, number] => {
++        if (!spec) return [1, 1, 1];
++        const c = spec.curves, len = Math.max(1, spec.lengthBeats);
++        if (role === 'A' && beat < 0) return [1, 1, 1];
++        if (role === 'B' && beat > len) return [1, 1, 1];
++        const bt = Math.min(len, Math.max(0, beat));
++        const x = evalCurve(c.xfade, bt), vol = role === 'A' ? Math.cos(x * Math.PI / 2) : Math.sin(x * Math.PI / 2);
++        const f = evalCurve(c.filter, bt), sw = [evalCurve(c.eqLow, bt), evalCurve(c.eqMid, bt), evalCurve(c.eqHigh, bt)];
++        const g = sw.map((q) => Math.pow(10, (role === 'A' ? -24 * q : -24 * (1 - q)) / 20));
++        const fl = role === 'A' ? [1, 1 - 0.6 * f, 1 - f] : [1 - f, 1 - 0.5 * f, 1];
++        return [vol * g[0] * fl[0], vol * g[1] * fl[1], vol * g[2] * fl[2]];
++    };
++    /** three layered paths (low, mid, high) with the transition's per-band gains baked in, so the waveform moves with the EQ swap */
++    const bandPaths = (meta: TrackMeta, bd: Bands, role: 'A' | 'B', y: number, h: number, x0: number, x1: number, wallOff: number, rate: number): string[] => {
++        const out = ['', '', ''];
++        const arrs = [bd.low, bd.mid, bd.high];
++        const n = Math.min(bd.low.length, Math.floor(meta.duration * 100));
++        const bl = tl ? tl.beatLenMaster : 0.5, ws = tl ? tl.wallStart : 0, mid = y + h / 2;
++        for (let x = Math.max(x0, PAD); x < Math.min(x1, tlw - PAD); x += 1.5) {
++            const wall = wallAt(x), t = (wall - wallOff) * rate, i = Math.floor(t * 100);
++            if (i < 0 || i >= n) continue;
++            const g = bandGainsAt(role, (wall - ws) / bl);
++            for (let k = 0; k < 3; k++) { const a = Math.max(0.5, Math.pow(arrs[k][i], 0.75) * Math.min(1.5, g[k]) * h * 0.46); out[k] += `M${x.toFixed(1)} ${(mid - a).toFixed(1)}v${(a * 2).toFixed(1)}`; }
++        }
++        return out;
++    };
++
+     // ---------- drag ----------
+     type Drag =
+         | { kind: 'start' } | { kind: 'end' } | { kind: 'slide' }
+@@ -407,11 +438,13 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
+                         </g>)}
+                         {/* lane A */}
+                         <rect x={px(0)} y={laneAy} width={Math.max(0, px(aLen) - px(0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
+-                        <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />
++                        {bandsOf?.(itemA.meta.id) ? bandPaths(itemA.meta, bandsOf(itemA.meta.id)!, 'A', laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA).map((d, k) => <path key={k} d={d} stroke={BAND_COLORS[k]} strokeWidth={1.3} opacity={0.92} />)
++                            : <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />}
+                         <text x={px(0) + 10} y={laneAy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK A</text>
+                         {/* lane B (offset by the slide) */}
+                         <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
+-                        <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />
++                        {bandsOf?.(itemB.meta.id) ? bandPaths(itemB.meta, bandsOf(itemB.meta.id)!, 'B', laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB).map((d, k) => <path key={k} d={d} stroke={BAND_COLORS[k]} strokeWidth={1.3} opacity={0.92} />)
++                            : <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />}
+                         <text x={px(tl.wallB0) + 10} y={laneBy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK B</text>
+                         {/* transition frame */}
+                         <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
+diff --git a/src/engine/bands.ts b/src/engine/bands.ts
+new file mode 100644
+index 0000000..56ca5cc
+--- /dev/null
++++ b/src/engine/bands.ts
+@@ -0,0 +1,38 @@
++// 3-band waveform data (low / mid / high), 100 columns per second, each band 0..1 after its own normalisation.
++// Cheap one-pole splits (about 200 Hz and 2.5 kHz): this is for drawing, not for audio.
++export interface Bands { low: Float32Array; mid: Float32Array; high: Float32Array }
++/** low = blue, mid = amber, high = cyan: the order DJs know from Serato / rekordbox 3-band views */
++export const BAND_COLORS = ['#3B6CF0', '#F2A431', '#3FD3EE'] as const;
++
++export function computeBands(buf: AudioBuffer): Bands {
++    const n = buf.length, sr = buf.sampleRate, ch = buf.numberOfChannels;
++    const win = Math.max(1, Math.round(sr / 100)), cols = Math.max(1, Math.floor(n / win));
++    const low = new Float32Array(cols), mid = new Float32Array(cols), high = new Float32Array(cols);
++    const a1 = Math.exp(-2 * Math.PI * 200 / sr), a2 = Math.exp(-2 * Math.PI * 2500 / sr);
++    const data: Float32Array[] = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
++    let l1 = 0, l2 = 0;
++    for (let k = 0; k < cols; k++) {
++        let pl = 0, pm = 0, ph = 0; const s0 = k * win;
++        for (let i = s0; i < s0 + win && i < n; i++) {
++            let x = 0; for (let c = 0; c < ch; c++) x += data[c][i]; x /= ch;
++            l1 = (1 - a1) * x + a1 * l1; l2 = (1 - a2) * x + a2 * l2;
++            const lo = l1, mi = l2 - l1, hi = x - l2;
++            const al = Math.abs(lo), am = Math.abs(mi), ah = Math.abs(hi);
++            if (al > pl) pl = al; if (am > pm) pm = am; if (ah > ph) ph = ah;
++        }
++        low[k] = pl; mid[k] = pm; high[k] = ph;
++    }
++    const weight = [1, 0.8, 0.6]; // highs are thin in real music: keep them from burying the low end in layered views
++    [low, mid, high].forEach((arr, bi) => {
++        const s = Float32Array.from(arr).sort(); const ref = s[Math.min(s.length - 1, Math.floor(s.length * 0.98))] || 1;
++        for (let i = 0; i < arr.length; i++) arr[i] = Math.min(1, arr[i] / ref) * weight[bi];
++    });
++    return { low, mid, high };
++}
++
++/** gains: linear 0..~2 per band (the deck EQ; 0 when a band is killed). Draws one mirrored column, tallest layer first. */
++export function drawBandColumn(g: CanvasRenderingContext2D, x: number, w: number, mid: number, maxH: number, v: [number, number, number], gains: [number, number, number]) {
++    const hs = v.map((q, i) => Math.pow(Math.min(1, q), 0.75) * Math.min(1.6, gains[i]) * maxH);
++    const order = [0, 1, 2].sort((p, q) => hs[q] - hs[p]);
++    for (const i of order) { const h = Math.max(hs[i], gains[i] > 0 ? 0.8 : 0); if (h <= 0) continue; g.fillStyle = BAND_COLORS[i]; g.fillRect(x, mid - h, w, h * 2); }
++}
+diff --git a/src/engine/engine.ts b/src/engine/engine.ts
+index b20380c..b206826 100644
+--- a/src/engine/engine.ts
++++ b/src/engine/engine.ts
+@@ -1,4 +1,5 @@
+ import { keyDeltaSemis } from './setkey';
++import { computeBands } from './bands';
+ import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
+ import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
+ 
+@@ -10,6 +11,7 @@ export interface TrackMeta {
+     crates?: string[]; // extra crates this track was added to (it also stays in the crate it was imported into)
+     bpmConf: number; hi: Float32Array; // 100 peaks per second
+     auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset
++    bands?: import('./bands').Bands; // 3-band (low/mid/high) waveform columns, 100 per second, computed at import (not persisted: recomputed when missing)
+     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
+ }
+ export type FxType = 'echo' | 'reverb' | 'flanger' | 'off';
+@@ -201,7 +203,7 @@ export class Engine {
+         const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+         const mono = downmix(chs);
+         const b = detectBpm(mono, buf.sampleRate), k = detectKey(mono, buf.sampleRate);
+-        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))) };
++        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))), bands: computeBands(buf) };
+     }
+ 
+     private aw: Worker | null = null; private aseq = 0; private apend = new Map<number, (r: any) => void>();
+@@ -215,7 +217,7 @@ export class Engine {
+             } catch { res(null); }
+         });
+         if (!r || r.error) return this.analyse(buf, name);
+-        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi };
++        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: computeBands(buf) };
+     }
+ 
+     /** tempo of the playing deck (or null) used to match loops */
+-- 
+2.34.1
+

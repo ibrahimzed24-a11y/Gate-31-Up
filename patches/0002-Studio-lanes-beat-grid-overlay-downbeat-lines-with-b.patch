@@ -1,7 +1,7 @@
 From a58154bc40f79354be6b56bc8f7b932c34b48e9c Mon Sep 17 00:00:00 2001
 From: studio-ui <studio-ui@local>
 Date: Sat, 28 Nov 2026 11:25:36 +0200
-Subject: [PATCH 2/2] Studio lanes: beat grid overlay (downbeat lines with bar
+Subject: [PATCH 2/3] Studio lanes: beat grid overlay (downbeat lines with bar
  numbers, beat ticks) from beat_events, bpm/firstBeat fallback
 
 ---
