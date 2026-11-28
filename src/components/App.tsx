@@ -231,6 +231,12 @@ export function App() {
         const [saved, crates] = await Promise.all([loadItems(), loadCrates()]);
         if (off) return;
         if (saved.length) { setItems((cur) => [...saved.map((s) => ({ meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist })), ...cur]); setPlaylists((cur) => Array.from(new Set([...cur, ...crates, ...saved.map((s) => s.playlist)]))); setStatus(`Restored ${saved.length} saved track(s) from this device.`);
+            // put the decks back as they were before the refresh (loaded track, position, tempo). Never starts playback.
+            void (async () => { try { const st = JSON.parse(localStorage.getItem('g31-decks') || 'null') as ({ id: string; pos: number; rate: number } | null)[] | null; if (!st) return;
+                for (let di = 0; di < 2; di++) { const s0 = st[di]; if (!s0 || off) continue; const row = saved.find((x) => x.meta.id === s0.id); if (!row) continue;
+                    await loadToRef.current({ meta: row.meta, file: new File([row.blob], row.name, { type: row.type }), playlist: row.playlist }, di);
+                    const dk = engine.decks[di]; if (dk.meta && dk.meta.id === s0.id) { if (Math.abs(s0.rate - 1) > 1e-4) dk.setRate(s0.rate); dk.seek(Math.max(0, Math.min(s0.pos, (dk.meta.duration || s0.pos) - 0.1))); } }
+                bump(); setStatus('Restored your decks (paused). Press PLAY when ready.'); } catch { /* nothing to restore */ } })();
             // tracks saved by an older build: add the 3-band waveform and re-run the (improved) beat grid once, one track at a time in the background. Hand-corrected grids are kept.
             void (async () => { for (const s of saved) { if (off) return; const need = !s.meta.bands || (!s.meta.grid?.user_corrections?.length && s.meta.grid?.analysis_version !== GRID_VERSION); if (!need) continue;
                 try { const it: Item = { meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist }; engine.init(); const buf = await engine.decode(it.file!);
@@ -299,6 +305,9 @@ export function App() {
         } catch { setStatus('Could not decode that file.'); }
         setBusy(''); bump();
     };
+    const loadToRef = useRef(loadTo); loadToRef.current = loadTo;
+    useEffect(() => { const save = () => { try { if (!engine.ready) return; const st = engine.decks.map((d) => d.meta && !d.meta.id.startsWith('demo') ? { id: d.meta.id, pos: d.pos(), rate: d.rate } : null); if (st.some(Boolean)) localStorage.setItem('g31-decks', JSON.stringify(st)); } catch { /* storage unavailable */ } };
+        const iv = setInterval(save, 1000); window.addEventListener('pagehide', save); return () => { clearInterval(iv); window.removeEventListener('pagehide', save); }; }, []);
     // ---- Auto-DJ: mixes through the library list on its own (harmonic next-track choice, beat-matched start, timed crossfade)
     const [autoDj, setAutoDj] = useState(false);
     const [autoDjBeats, setAutoDjBeats] = useState(16);
