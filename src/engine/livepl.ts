@@ -37,7 +37,7 @@ export class LiveTap implements TapLike {
 }
 
 interface Active { id: string; plugin: PluginFire['plugin']; handle: PluginHandle; from: 0 | 1; endT: number; leaves: boolean; startT: number; stopped: boolean }
-const TAIL: Record<string, number> = { echoOut: 6, reverbWash: 4.5, tapeStop: 0.3, filterSweep: 0.1, bassSwap: 0.1, beatRepeat: 0.1 };
+const TAIL: Record<string, number> = { delayThrow: 6, freezeReverb: 1.5, echoOut: 6, reverbWash: 4.5, tapeStop: 0.3, filterSweep: 0.1, bassSwap: 0.1, beatRepeat: 0.1 };
 
 /** does the plugin take the deck out of the mix for good? Only when the armed transition fires it (the other deck takes over). A plugin the DJ fires by hand is an effect: the deck is released again after it ends. Beat Repeat never leaves. */
 export const pluginLeaves = (plugin: string, fromRunner: 0 | 1 | null): boolean => plugin !== 'beatRepeat' && fromRunner !== null;

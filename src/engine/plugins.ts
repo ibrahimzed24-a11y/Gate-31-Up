@@ -6,7 +6,7 @@ export type PluginFamily = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export const FAMILIES: Record<PluginFamily, string> = {
     A: 'EQ & FILTER', B: 'TIME & RHYTHM', C: 'SPACE & ATMOSPHERE', D: 'BUILD-UP & ENERGY', E: 'CREATIVE & EXPERIMENTAL', F: 'INTELLIGENT',
 };
-export type PluginId = 'filterSweep' | 'bassSwap' | 'echoOut' | 'beatRepeat' | 'reverbWash' | 'tapeStop';
+export type PluginId = 'filterSweep' | 'bassSwap' | 'echoOut' | 'beatRepeat' | 'reverbWash' | 'tapeStop' | 'delayThrow' | 'freezeReverb';
 export type PluginCurve = 'lin' | 'ease' | 'step' | 'draw';
 
 export interface PluginInstance {
@@ -48,9 +48,11 @@ export const PLUGIN_DEFS: Record<PluginId, PluginDef> = {
     echoOut: { label: 'Echo Out', family: 'B', blurb: 'Tail repeats, deck leaves', color: '#e8745f', main: { label: 'DIVISION', fmt: (v) => (v < 34 ? '1/2' : v < 67 ? '1/4' : '1/8') }, defaultLength: 8, defaultMain: 50, defaultAmount: 60, audio: true, legacyFx: 'delay', guide: { start: 'Last beat or last bar of the phrase', end: 'When the echo has died away', minBeats: 4, maxBeats: 16 } },
     beatRepeat: { label: 'Beat Repeat', family: 'B', blurb: 'Loops a slice', color: '#2fae7b', main: { label: 'SLICE', fmt: (v) => (v < 34 ? '1/2 beat' : v < 67 ? '1/4 beat' : '1/8 beat') }, defaultLength: 2, defaultMain: 50, defaultAmount: 100, audio: true, guide: { start: 'Last 1 to 4 bars', end: 'On the downbeat', minBeats: 1, maxBeats: 16 } },
     reverbWash: { label: 'Reverb Wash', family: 'C', blurb: 'Washes the outgoing deck', color: '#d9a21b', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 65, defaultAmount: 55, audio: true, legacyFx: 'reverb', guide: { start: 'Last note of the phrase', end: 'When the tail has ended', minBeats: 8, maxBeats: 32 } },
+    delayThrow: { label: 'Delay Throw', family: 'B', blurb: 'One hit thrown into a long echo', color: '#e0833c', main: { label: 'TIME', fmt: (v) => (v < 34 ? '1 beat' : v < 67 ? '3/4 beat' : '1/2 beat') }, defaultLength: 4, defaultMain: 50, defaultAmount: 70, audio: true },
+    freezeReverb: { label: 'Freeze Reverb', family: 'C', blurb: 'Holds the last sound as a pad', color: '#5aa6c9', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 60, defaultAmount: 70, audio: true },
     tapeStop: { label: 'Tape Stop', family: 'E', blurb: 'Slows to a halt', color: '#c2548a', main: { label: 'STOP TIME', fmt: (v) => (0.2 + v / 100 * 1.8).toFixed(1) + ' s' }, defaultLength: 1, defaultMain: 40, defaultAmount: 100, audio: true, guide: { start: 'Last beat or last bar', end: 'At silence', minBeats: 1, maxBeats: 8 } },
 };
-export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'beatRepeat', 'reverbWash', 'tapeStop'];
+export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'delayThrow', 'beatRepeat', 'reverbWash', 'freezeReverb', 'tapeStop'];
 
 let puid = 0;
 export function newPlugin(plugin: PluginId, startBeat = 0, lengthBeats?: number): PluginInstance {

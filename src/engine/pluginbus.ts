@@ -101,6 +101,33 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0);
         sweep(dry.gain, T0, len, r.curve, r.lengthBeats, (s) => 1 - s);
         ports.a.insert(dry, dry);
+    } else if (r.plugin === 'delayThrow') {
+        // ONE hit (the first beat of the length) is sent into a long feedback echo; the echoes ring in the space after it and fade out by the end of the length.
+        // The send window is short and clickless; the dry deck dips a little during it so the thrown hit stands out. High-pass and low-pass in the loop keep the repeats out of the low end.
+        const time = clamp((main < 0.34 ? 1 : main < 0.67 ? 0.75 : 0.5) * r.beat, 0.05, 3.9), hit = Math.min(len, r.beat), fbv = 0.5 + amt * 0.3;
+        const d = keep(ctx.createDelay(4)); d.delayTime.value = loopDelay(ctx, time);
+        const hp = keep(ctx.createBiquadFilter()); hp.type = 'highpass'; hp.frequency.value = 220; const lp = keep(ctx.createBiquadFilter()); lp.type = 'lowpass'; lp.frequency.value = 4800;
+        const fb = keep(ctx.createGain()); fb.gain.setValueAtTime(0, 0); fb.gain.setValueAtTime(fbv, Math.max(0, T0 - 0.01)); fb.gain.setValueAtTime(fbv, T0 + Math.max(0.05, len - 2 * r.beat)); fb.gain.linearRampToValueAtTime(0, T1 + 0.05);
+        const send = keep(ctx.createGain()); send.gain.setValueAtTime(0, 0); send.gain.setValueAtTime(0, T0); send.gain.linearRampToValueAtTime(0.9, T0 + 0.004); send.gain.setValueAtTime(0.9, T0 + hit - 0.004); send.gain.linearRampToValueAtTime(0, T0 + hit);
+        const wet = keep(ctx.createGain()); wet.gain.value = 0.6 + amt * 0.5;
+        send.connect(d); d.connect(hp); hp.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet);
+        if (ports.aPre) ports.a.sendFrom(ports.aPre, send, wet); else ports.a.send(send, wet);
+        const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0); dry.gain.linearRampToValueAtTime(1 - amt * 0.5, T0 + 0.01); dry.gain.setValueAtTime(1 - amt * 0.5, T0 + hit); dry.gain.linearRampToValueAtTime(1, T0 + hit + 0.15);
+        ports.a.insert(dry, dry);
+    } else if (r.plugin === 'freezeReverb') {
+        // the last half beat before the start is captured into a reverb and then held: the reverb output feeds two long damped loops (loop gain just under 1) while the input is closed.
+        // Gates ramp in a few ms (no clicks); the held pad rises, sits, and fades out over the last quarter of the length. The dry deck sinks while it is held.
+        const size = 0.8 + main * 3.2, cap = Math.min(len * 0.5, r.beat * 0.5), conv = keep(ctx.createConvolver()); conv.buffer = makeIR(ctx, size);
+        const inG = keep(ctx.createGain()); inG.gain.setValueAtTime(0, 0); inG.gain.setValueAtTime(0, Math.max(0, T0 - cap)); inG.gain.linearRampToValueAtTime(1, Math.max(0, T0 - cap) + 0.005); inG.gain.setValueAtTime(1, T0 - 0.005); inG.gain.linearRampToValueAtTime(0, T0);
+        const mix = keep(ctx.createGain()); const loops: AudioNode[] = [];
+        for (const dt of [0.173, 0.251]) { const dl = keep(ctx.createDelay(1)); dl.delayTime.value = loopDelay(ctx, dt); const dp = keep(ctx.createBiquadFilter()); dp.type = 'lowpass'; dp.frequency.value = 3800; const g = keep(ctx.createGain()); g.gain.value = 0.996; mix.connect(dl); dl.connect(dp); dp.connect(g); g.connect(dl); loops.push(dp); }
+        const hold = keep(ctx.createGain()); hold.gain.setValueAtTime(0, 0); hold.gain.setValueAtTime(0, T0); hold.gain.linearRampToValueAtTime(0.5 + amt * 0.9, T0 + Math.min(0.15, len * 0.2)); hold.gain.setValueAtTime(0.5 + amt * 0.9, T0 + len * 0.75); hold.gain.linearRampToValueAtTime(0, T1);
+        inG.connect(conv); conv.connect(mix); for (const l of loops) l.connect(hold); conv.connect(hold);
+        if (ports.aPre) ports.a.sendFrom(ports.aPre, inG, hold); else ports.a.send(inG, hold);
+        const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0);
+        sweep(dry.gain, T0, Math.min(len, 1.5 * r.beat), r.curve, r.lengthBeats, (s) => 1 - amt * 0.85 * s);
+        dry.gain.setValueAtTime(1 - amt * 0.85, T0 + len * 0.75); dry.gain.linearRampToValueAtTime(1, T1);
+        ports.a.insert(dry, dry);
     } else if (r.plugin === 'beatRepeat') {
         // capture the last slice before the start, then loop it (delay line with unity feedback) in place of the live deck
         const slice = clamp((main < 0.34 ? 0.5 : main < 0.67 ? 0.25 : 0.125) * r.beat, 0.03, 2);
