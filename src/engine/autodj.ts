@@ -49,7 +49,9 @@ export function transitionSeconds(beats: number, beatLen: number, rate: number):
     return rate > 0 ? (beats * beatLen) / rate : 0;
 }
 
-/** Manual transport (play/pause/cue on a deck) always wins over auto-DJ: when the user touches the decks, auto-DJ disengages instead of fighting them. */
-export function autoDjOnManualTransport(autoDjOn: boolean): { autoDjOn: boolean; announce: string | null } {
-    return autoDjOn ? { autoDjOn: false, announce: 'Auto-DJ off: you are in control.' } : { autoDjOn: false, announce: null };
+/** Manual transport (play/pause/cue on a deck) is always the DJ's. Auto-DJ stays armed: it only ever does transitions, it never starts or stops playback.
+ *  If a Auto-DJ fade is running when the DJ touches a deck, that fade is cancelled (the crossfader stays where it is) and Auto-DJ keeps waiting for the next one. */
+export function autoDjOnManualTransport(autoDjOn: boolean, fading = false): { autoDjOn: boolean; cancelFade: boolean; announce: string | null } {
+    if (!autoDjOn) return { autoDjOn: false, cancelFade: false, announce: null };
+    return fading ? { autoDjOn: true, cancelFade: true, announce: 'Auto-DJ: you took over, transition cancelled. Auto-DJ stays on for the next one.' } : { autoDjOn: true, cancelFade: false, announce: null };
 }

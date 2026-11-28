@@ -310,7 +310,7 @@ export function App() {
     const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
-    const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current); if (r.announce === null) return; autoDjRef.current.phase = 'idle'; setAutoDj(r.autoDjOn); setStatus(r.announce); }, []);
+    const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current, autoDjRef.current.phase === 'fading'); if (r.cancelFade) autoDjRef.current.phase = 'idle'; if (r.announce !== null) setStatus(r.announce); }, []);
     const sortedRef = useRef<Item[]>([]);
     const autoDjTickRef = useRef<() => Promise<void>>(async () => {});
     const autoDjTick = async () => {
@@ -346,7 +346,7 @@ export function App() {
         Q.setRate(Math.max(0.5, Math.min(1.5, P.bpmNow / next.bpm)));
         Q.seek(Q.meta?.firstBeat || 0); Q.play(false); Q.syncPhase(P);
         st.phase = 'fading'; st.t0 = engine.ctx.currentTime; st.dur = Math.max(1, transWall); st.from = engine.xf; st.to = Qi === 0 ? 0 : 1; st.oldIdx = 1 - Qi; st.lastName = next.name;
-        setStatus(`Auto-DJ: mixing into "${next.name}" over ${autoDjBeats} beats.`); bump();
+        setStatus(`Auto-DJ: transitioning to ${'AB'[Qi]} ("${next.name}") over ${autoDjBeats} beats.`); bump();
     };
     autoDjTickRef.current = autoDjTick; // always the latest closure; the interval below must not restart on renders
     useEffect(() => {

@@ -51,14 +51,16 @@ describe('autoDjRate / transitionSeconds', () => {
 });
 
 describe('autoDjOnManualTransport', () => {
-    it('disengages auto-DJ with an announcement when it was running', () => {
+    it('stays armed when the DJ presses play/pause and no fade is running', () => {
         const r = autoDjOnManualTransport(true);
-        expect(r.autoDjOn).toBe(false);
-        expect(r.announce).toBeTruthy();
+        expect(r.autoDjOn).toBe(true); expect(r.cancelFade).toBe(false); expect(r.announce).toBeNull();
     });
-    it('is a no-op when auto-DJ was already off', () => {
-        const r = autoDjOnManualTransport(false);
-        expect(r.autoDjOn).toBe(false);
-        expect(r.announce).toBeNull();
+    it('cancels only a running fade and stays on', () => {
+        const r = autoDjOnManualTransport(true, true);
+        expect(r.autoDjOn).toBe(true); expect(r.cancelFade).toBe(true); expect(r.announce).toBeTruthy();
+    });
+    it('is a no-op when auto-DJ was off', () => {
+        const r = autoDjOnManualTransport(false, true);
+        expect(r.autoDjOn).toBe(false); expect(r.cancelFade).toBe(false); expect(r.announce).toBeNull();
     });
 });
