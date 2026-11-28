@@ -156,7 +156,7 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
     </div>;
 }
 
-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit, slotPlugins }: {
+export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit, slotPlugins, advanced = true }: {
     /** called after a track's grid was edited here (Bar +1), so the app saves it with the track */
     onGridEdit?: (m: TrackMeta) => void;
     /** 3-band waveform data by track id (the editor falls back to the single-colour wave when missing) */
@@ -174,6 +174,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     embedded?: boolean;
     /** the plugin lane and the takes bar, shown as one card of the transition panel */
     slotPlugins?: React.ReactNode;
+    /** false = calm view for beginners: one plain sentence and PLAY / EXPORT; ready-made list, positions, checks and effect cards sit behind ADVANCED */
+    advanced?: boolean;
 }) {
     const [aId, setAId] = useState(selA || ''); const [bId, setBId] = useState(selB || '');
     useEffect(() => { if (selA) setAId(selA); }, [selA]);
@@ -474,7 +476,13 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             </div>}
             {spec && effSpec && tl && itemA && itemB && <>
                 <div className="g-tpanel">
-                <section className="g-tcard" aria-label="Type and position"><h3 className="g-tctitle">TYPE AND POSITION</h3>
+                {!advanced && <section className="g-tcard g-simple" aria-label="This transition"><h3 className="g-tctitle">THIS TRANSITION</h3>
+                    <p className="g-simpletxt"><b>{spec.lengthBeats % 4 === 0 ? `${spec.lengthBeats / 4} bars` : `${spec.lengthBeats} beats`}.</b> {spec.curves.indep && spec.lengthBeats === 128
+                        ? 'The new track comes in quietly with its bass closed and gets louder over the first 16 bars. Over the last 16 bars the old track fades out, band by band. On the very last beat the bass changes hands.'
+                        : 'A blend between the two tracks, set by Gate 31 where both have drums.'}</p>
+                    <p className="g-simplefacts">Tempo {spec.masterBpm.toFixed(1)} BPM · mix length {fmt(tl.duration)}</p>
+                </section>}
+                {advanced && <section className="g-tcard" aria-label="Type and position"><h3 className="g-tctitle">TYPE AND POSITION</h3>
                 <div className="g-cardx g-cardhead">
                 <div className="g-row" style={{ fontSize: 12, color: 'var(--ink2)' }}>
                     <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{Math.round(spec.startBeatA * 10) / 10}</b> of A</span>
@@ -536,9 +544,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
-                </section>
-                <section className="g-tcard" aria-label="Plugins and takes"><h3 className="g-tctitle">PLUGINS AND TAKES</h3>{slotPlugins}
-</section>
+                </section>}
+                {advanced && <section className="g-tcard" aria-label="Plugins and takes"><h3 className="g-tctitle">PLUGINS AND TAKES</h3>{slotPlugins}
+</section>}
                 <section className="g-tcard g-tcplay" aria-label="Play and export">
                         <div className="g-btnrow">
                             <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play(0))}>{playing ? 'STOP' : 'PLAY MIX'}</button>

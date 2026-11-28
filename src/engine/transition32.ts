@@ -22,5 +22,5 @@ export function curves32(): TransitionCurves {
 }
 /** write the 32-bar rule into a transition: fixed length, own lanes, no effect blocks, no coupled bass swap, no phrase gate */
 export function apply32(spec: TransitionSpec): TransitionSpec {
-    return { ...spec, lengthBeats: BEATS_32, slideBeats: 0, plugins: [], curves: curves32(), bassSwapBeat: undefined, ...({ gateHighs: false } as object), name: spec.name };
+    return { ...spec, lengthBeats: BEATS_32, slideBeats: 0, plugins: [], curves: curves32(), bassSwapBeat: undefined, ...({ gateHighs: false } as object), name: spec.name, kindTitle: '32-bar blend' };
 }

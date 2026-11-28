@@ -289,6 +289,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const suggested = (() => { const m = items.find((i) => i.meta.id === trackIds[0])?.meta; return m ? suggestSetBpm(m.bpm, m.genre) : { bpm: 120, family: null }; })();
     const firstTrackBpm = suggested.bpm;
     const setBpm = joins.length ? joins[0].masterBpm : firstTrackBpm;
+    const [advOpen, setAdvOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.advanced') === '1'; } catch { return false; } });
+    const toggleAdv = () => setAdvOpen((v) => { try { localStorage.setItem('gate31.studio.advanced', v ? '0' : '1'); } catch { /* blocked */ } return !v; });
     const [tStyle, setTStyle] = useState<'32bar' | 'classic'>(() => { try { return localStorage.getItem('gate31.autoset.style') === 'classic' ? 'classic' : '32bar'; } catch { return '32bar'; } });
     const [loopsOpen, setLoopsOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.loopsOpen') === '1'; } catch { return false; } });
     useEffect(() => { engine.studioBpm = active && joins.length ? setBpm : null; return () => { engine.studioBpm = null; }; }, [active, setBpm, joins.length, engine]);
@@ -730,6 +732,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 const setBass = (frac: number | null) => { if (j.locked) return; if (frac === null) { const { bassSwapBeat: _b, ...rest } = j; void _b; editJoin(k, rest as TransitionSpec); return; } const S = Math.max(1, Math.round(j.lengthBeats * frac)); const sh = shapeFor('main-main', j.lengthBeats, S); editJoin(k, { ...j, curves: sh.curves, bassSwapBeat: sh.bassSwapBeat }); };
                 const bf = j.bassSwapBeat === undefined ? null : j.bassSwapBeat / j.lengthBeats, bassOn = bf === null ? 'smooth' : bf <= 0.35 ? 'early' : bf <= 0.65 ? 'middle' : 'late';
                 const curChain = CHAINS.find((c) => c.name === j.kindTitle);
+                if (!advOpen) return null;
                 return <div className="g-tstrip" role="group" aria-label={`Controls for transition ${k + 1}`}>
                     <span className="g-tsgroup"><span className="g-klabel">LENGTH</span>
                         <button type="button" className="g-btn tiny" disabled={j.locked || j.lengthBeats <= 4} aria-label="Shorter by 4 beats" onClick={() => setLen(j.lengthBeats - 4)}>-</button>
@@ -756,15 +759,16 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <div className="g-dockbar" role="tablist" aria-label="Editor">
                 {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
                 <span className="g-sp" />
-                {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-curvepick" role="group" aria-label="Curve shown on the timeline">
+                {dock === 'transition' && advOpen && openJ !== null && joins[openJ] && <span className="g-curvepick" role="group" aria-label="Curve shown on the timeline">
                     {([['xfade', 'VOLUME'], ['filter', 'FILTER'], ['eqLow', 'LOW'], ['eqMid', 'MID'], ['eqHigh', 'HIGH']] as const).map(([k, l]) => <button key={k} type="button" className={'g-btn tiny' + (curveLane === k ? ' on' : '')} aria-pressed={curveLane === k} onClick={() => setCurveLane(k)}>{l}</button>)}
                     <button type="button" className="g-btn tiny" title="Zoom the timeline to this transition" onClick={() => zoomToJoin(openJ)}>FOCUS</button>
                     <button type="button" className="g-btn tiny" title="Show the whole set" onClick={() => setZoom(1)}>FIT SET</button></span>}
+                {dock === 'transition' && <button type="button" className={'g-btn tiny' + (advOpen ? ' on' : '')} aria-expanded={advOpen} title="Shows the extra tools: length, styles, bass timing, curves, effects. Not needed for a good result: Gate 31 sets the blend by itself." onClick={toggleAdv}>{advOpen ? 'HIDE ADVANCED' : 'ADVANCED'}</button>}
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {plainName(metas[openJ]?.name ?? "")} → {plainName(metas[openJ + 1]?.name ?? "")}</span>}
             </div>
             {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>
                 <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
-                    selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
+                    selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded advanced={advOpen}
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
                     onLoadDecks={onLoadDecks} onGridEdit={onGridEdit}
