@@ -37,7 +37,7 @@ export class LiveTap implements TapLike {
 }
 
 interface Active { id: string; plugin: PluginFire['plugin']; handle: PluginHandle; from: 0 | 1; endT: number; leaves: boolean; startT: number; stopped: boolean }
-const TAIL: Record<string, number> = { delayThrow: 6, freezeReverb: 1.5, echoOut: 6, reverbWash: 4.5, tapeStop: 0.3, filterSweep: 0.1, bassSwap: 0.1, beatRepeat: 0.1 };
+const TAIL: Record<string, number> = { delayThrow: 6, freezeReverb: 1.5, echoOut: 6, reverbWash: 4.5, tapeStop: 0.3, filterSweep: 0.1, bassSwap: 0.1, beatRepeat: 0.1, vocalOut: 0.5 };
 
 /** does the plugin take the deck out of the mix for good? Only when the armed transition fires it (the other deck takes over). A plugin the DJ fires by hand is an effect: the deck is released again after it ends. Beat Repeat never leaves. */
 export const pluginLeaves = (plugin: string, fromRunner: 0 | 1 | null): boolean => plugin !== 'beatRepeat' && fromRunner !== null;
@@ -74,6 +74,14 @@ export class LivePlugins {
         if (f.plugin === 'tapeStop' && f.amount > 90 && !onB) { const stopT = 0.2 + (f.main / 100) * 1.8; setTimeout(() => { if (A.playing) A.pause(); }, Math.max(0, (startT + stopT - now) * 1000)); } // the deck really stops when the tape does
         this.watch();
         return { startsInSec: startT - now, endsInSec: endT - now };
+    }
+    /** run a plugin on the outgoing deck at an exact time (not beat-quantised): used for the automatic Vocal Out of an armed transition */
+    schedule(from: 0 | 1, plugin: PluginFire['plugin'], startT: number, lengthBeats: number, beat: number, amount = 100, main = 50) {
+        const e = this.e, ctx = e.ctx, A = e.decks[from], B = e.decks[1 - from], now = ctx.currentTime, taps = this.tap(), ta = taps[from], tb = taps[1 - from];
+        const handle = runPlugin(ctx, { a: ta, b: tb, aPre: A.plIn, bPre: B.plIn }, { target: 'A', plugin, startT, lengthBeats, amount, main, curve: 'lin', beat });
+        ta.engage(now + 0.04); tb.engage(now + 0.04);
+        this.active.push({ id: 'auto-' + plugin, plugin, handle, from, endT: startT + lengthBeats * beat + (TAIL[plugin] ?? 0.1) + beat, leaves: false, startT, stopped: false });
+        this.watch();
     }
     private watch() { if (!this.iv) this.iv = setInterval(() => this.sweep(), 40); }
     /** when every plugin is over and (for ones that leave the deck) the deck has stopped, take the plugins out. Their end state (closed filter, faded deck) holds until then. */

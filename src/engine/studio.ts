@@ -14,6 +14,7 @@ export function correctedTimeline(spec: TransitionSpec, A: StudioTrack, B: Studi
 import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
+import { withVocalOut } from './vocalout';
 import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
 export type { FxSlot, FxType } from './fx';
@@ -49,6 +50,8 @@ export interface TransitionSpec {
     locked: boolean;
     /** bass hand-off: beat (from the blend start) where A's low band leaves and B's arrives, in one step, so only one kick and one bassline are at full level at any time. Absent = the low EQ lane decides. */
     bassSwapBeat?: number;
+    /** Vocal Out for this transition: take the outgoing track's centred vocal out while the blend runs. 'auto' (default, also for old sets) = only when both tracks are estimated to have vocals. */
+    vocalOut?: 'auto' | 'on' | 'off';
 }
 
 export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta }
@@ -276,7 +279,7 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0);
-    const plug = buildPluginBus(ctx, spec.plugins, t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt });
+    const plug = buildPluginBus(ctx, withVocalOut(spec, A.meta, B.meta), t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt });
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
         stop: () => { a.stop(); b.stop(); fxBus.stop(); plug.stop(); },

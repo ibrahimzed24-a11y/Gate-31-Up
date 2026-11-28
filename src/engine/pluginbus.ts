@@ -160,6 +160,17 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0);
         sweep(dry.gain, T0, len, r.curve, r.lengthBeats, (s) => 1 - amt * 0.85 * s);
         side.insert(dry, dry);
+    } else if (r.plugin === 'vocalOut') {
+        // Vocal Out: take the centre-panned mid-range out of the deck. out = in - depth * (M - M_outside_band), M = (L + R) / 2, where M_outside_band = lowpass(M) + highpass(M) (Linkwitz-Riley 4th order,
+        // so the two add up to an allpass: the kick/bass below the band and the hats above it keep their level). Inside the band only the side signal is left. A wide stereo part (pads) stays,
+        // a mono track loses its whole mid-range (see vocalout.ts). No model, no latency beyond the filters.
+        const lo = 320 - 140 * main, hi = 3400 + 2800 * main, fade = Math.min(r.beat, len * 0.25);
+        const inp = keep(ctx.createGain()), out = keep(ctx.createGain()); inp.connect(out);
+        const mono = keep(ctx.createGain()); mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'speakers'; inp.connect(mono);
+        const lane = (sign: number) => { const g = keep(ctx.createGain()); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0, T0); g.gain.linearRampToValueAtTime(sign * amt, T0 + fade); g.gain.setValueAtTime(sign * amt, T1); g.gain.linearRampToValueAtTime(0, T1 + fade); g.connect(out); return g; };
+        const chain = (type: 'lowpass' | 'highpass', hz: number, into: AudioNode) => { let last: AudioNode = mono; for (let i = 0; i < 2; i++) { const f = keep(ctx.createBiquadFilter()); f.type = type; f.frequency.value = hz; f.Q.value = -3.0103; last.connect(f); last = f; } last.connect(into); };
+        mono.connect(lane(-1)); chain('lowpass', lo, lane(1)); chain('highpass', hi, lane(1));
+        side.insert(inp, out);
     } else if (r.plugin === 'tapeStop') {
         // a delay whose time grows makes the pitch fall: 1 - k*u over the stop time, then silence
         const stopT = 0.2 + main * 1.8, k = clamp(amt, 0.2, 1);

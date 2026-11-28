@@ -18,6 +18,7 @@ export interface TrackMeta {
     bands?: import('./bands').Bands; // 3-band (low/mid/high) waveform columns, 100 per second, computed at import (not persisted: recomputed when missing)
     phraseOff?: number[]; // phrase cues the DJ hid, by bar number (the cues themselves are recomputed from the beat grid)
     hotcues?: Record<string, number | null>; // hot cues the DJ set (seconds) or cleared (null), by slot 0-3. Saved with the track; slots not listed here get auto cues
+    vocal?: import('./vocalout').VocalInfo; // estimate: is there a centred, pitched vocal-range line (null = unsure)
     genre?: import('./genre').Genre; // estimate: the file's genre tag, or rules over tempo / kick pattern / balance. Never exact.
     grid?: import('./beatgrid').BeatGrid; // beatgrid-v1 analysis (Appendix A schema), filled in by the background analyzer
 }

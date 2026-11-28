@@ -36,6 +36,7 @@ type SyncMode = 'full' | 'tempo' | 'off';
 type Theme = 'light' | 'dark';
 import { readTags, trackLabel } from '../engine/tags';
 import { genreFromTag, analyseGenre } from '../engine/genre';
+import { vocalPresence } from '../engine/vocalout';
 const Cover = ({ m }: { m: TrackMeta }) => m.art ? <img className="g-art" src={m.art} alt="" /> : <span className="g-art g-art0" aria-hidden="true">{(m.artist || m.title || m.name || '?').trim().charAt(0).toUpperCase()}</span>;
 interface Item { meta: TrackMeta; file?: File; demo?: 'house' | 'techno'; playlist: string; }
 const demoBufs: Record<string, AudioBuffer> = {};
@@ -284,6 +285,7 @@ export function App() {
         const g = await gridAsync(engine.mono(buf), buf.sampleRate); if (!g || !g.beat_events.length) return;
         it.meta.grid = g;
         if (g.overall_confidence >= 0.6) { const d = g.beat_events.find((b) => b.beat_in_bar === 1) || g.beat_events[0]; it.meta.bpm = g.tempo.global_bpm; it.meta.firstBeat = d.time_seconds - Math.floor(d.time_seconds / (60 / g.tempo.global_bpm)) * (60 / g.tempo.global_bpm); it.meta.bpmConf = g.overall_confidence; }
+        { const nc = buf.numberOfChannels; if (nc > 1) it.meta.vocal = vocalPresence([buf.getChannelData(0), buf.getChannelData(1)], buf.sampleRate); else delete it.meta.vocal; } // estimate, never exact
         if (it.meta.genre?.source !== 'tag' && it.meta.bpm > 0) { const ge = analyseGenre(engine.mono(buf), buf.sampleRate, it.meta.bpm, it.meta.firstBeat); if (ge) it.meta.genre = ge; else delete it.meta.genre; } // the grid may have refined the tempo: estimate again on it
         engine.decks.forEach((dk, di) => { if (dk.meta && dk.meta.id === it.meta.id) applyAutoCues(di); });
         setItems((cur) => [...cur]); void persistNew([it]); bump();

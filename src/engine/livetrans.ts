@@ -5,6 +5,7 @@
 import type { Deck, Engine } from './engine';
 import { LivePlugins } from './livepl';
 import type { PluginFire } from './plugins';
+import { vocalOutActive } from './vocalout';
 import { PhaseTracker } from './phasetrack';
 import { downbeats, snapDownbeat, incomingStart, shapeFor, LOW_KILL_DB, type Kind } from './seamless';
 import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
@@ -121,6 +122,8 @@ export class LiveTransitionRunner {
     private tracker: PhaseTracker | null = null;
     /** diagnostics of the last blend's phase tracking */
     get trackLog() { return this.tracker ? this.tracker.log : []; }
+    /** what the last armed transition decided about Vocal Out (for the indicator) */
+    vocalOut: { active: boolean; reason: string } = { active: false, reason: 'unsure' };
     private plan: { lanes: LaneSet; startAt: number; from: 0 | 1 } | null = null;
     /** For the waveform drawing: what the running transition is doing to each deck RIGHT NOW (planned values at the current audio time).
      *  null when nothing is armed. Index = deck (0 = A, 1 = B). Cheap: safe to call every animation frame. */
@@ -137,7 +140,7 @@ export class LiveTransitionRunner {
     /** validate everything first; returns an error string (nothing armed) or '' when armed */
     /** `at` = a Position Engine candidate (candidatesFor): aSrc/bSrc are source seconds on A's and B's bar lines. When given, the shape is built from shapeFor(kind, bars * 4),
      *  A starts blending at aSrc, B starts from bSrc, and the bass hand-off sits at bassSwapBeat (default from shapeFor). `shape` and `startChoice` are then ignored. */
-    arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1, at?: { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number }): string {
+    arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1, at?: { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number }, opts?: { vocalOut?: 'auto' | 'on' | 'off' }): string {
         if (at) { const L = Math.max(4, Math.round(at.bars * 4)), sh = shapeFor(at.kind, L); shape = { name: `Suggested ${at.bars}-bar blend`, lengthBeats: L, slideBeats: 0, curves: sh.curves, builtin: false, fxIgnored: false, seamless: { swapBeat: at.bassSwapBeat ?? sh.bassSwapBeat } }; }
         const e = this.e; if (!e.ready) return 'Start the audio engine first (load a track).';
         if (this.state.phase !== 'idle') return 'A transition is already armed. Cancel it first.';
@@ -165,6 +168,9 @@ export class LiveTransitionRunner {
         const bInSrc = at ? at.bSrc : shape.seamless ? incomingStart(B.meta) : B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
         if (bStartAt < now + 0.3) return 'The incoming deck needs at least 0.3 s to get ready. Choose a later start.';
         this.state = { phase: 'armed', from, startAt, endAt, name: shape.name };
+        // Vocal Out: the outgoing track's centred vocal leaves while the blend runs (automatic when both tracks are estimated to have vocals; the spec/UI switch can force it)
+        this.vocalOut = vocalOutActive({ vocalOut: opts?.vocalOut }, A.meta, B.meta);
+        if (this.vocalOut.active) (this.pl ||= new LivePlugins(e)).schedule(from, 'vocalOut', startAt, shape.lengthBeats, beatSec);
         if (needMove) { e.setCrossfader(from); this.onProgress(from); } // only once every check has passed
         // B muted and EQ-cut BEFORE it starts moving (lane values at t=0 for B: xfade 0 or whatever the curve says)
         const mute = (d: Deck, g: Ev[], eq: Record<Band, Ev[]>, w: number) => { applyEvents(d.xfade.gain, g, w); for (const b of BANDS) if (!d.kill[b]) applyEvents(d[b].gain, eq[b], w, d.eq[b]); };
@@ -210,7 +216,7 @@ export class LiveTransitionRunner {
     cancel() {
         this.tracker?.stop();
         if (this.state.phase === 'idle') return; const e = this.e, t = e.ctx.currentTime;
-        this.clear();
+        this.clear(); if (this.vocalOut.active) { this.pl?.killAll(); this.vocalOut = { active: false, reason: 'unsure' }; }
         for (const d of e.decks) { d.xfade.gain.cancelScheduledValues(t); for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); } d.setFilter(0); }
         e.setCrossfader(e.xf); this.state = { phase: 'idle' }; this.plan = null; this.onFinish(e.xf); this.onUpdate('Transition cancelled.');
     }

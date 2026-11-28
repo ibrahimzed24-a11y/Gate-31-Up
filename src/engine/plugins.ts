@@ -6,7 +6,7 @@ export type PluginFamily = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export const FAMILIES: Record<PluginFamily, string> = {
     A: 'EQ & FILTER', B: 'TIME & RHYTHM', C: 'SPACE & ATMOSPHERE', D: 'BUILD-UP & ENERGY', E: 'CREATIVE & EXPERIMENTAL', F: 'INTELLIGENT',
 };
-export type PluginId = 'filterSweep' | 'bassSwap' | 'echoOut' | 'beatRepeat' | 'reverbWash' | 'tapeStop' | 'delayThrow' | 'freezeReverb';
+export type PluginId = 'filterSweep' | 'bassSwap' | 'echoOut' | 'beatRepeat' | 'reverbWash' | 'tapeStop' | 'delayThrow' | 'freezeReverb' | 'vocalOut';
 /** the deck an effect acts on: A = the outgoing track, B = the incoming track. (Master-bus effects are not routed yet.) */
 export type PluginTarget = 'A' | 'B';
 export type PluginCurve = 'lin' | 'ease' | 'step' | 'draw';
@@ -56,12 +56,13 @@ export const PLUGIN_DEFS: Record<PluginId, PluginDef> = {
     reverbWash: { label: 'Reverb Wash', family: 'C', blurb: 'Washes the outgoing deck', color: '#d9a21b', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 65, defaultAmount: 55, audio: true, legacyFx: 'reverb', guide: { start: 'Last note of the phrase', end: 'When the tail has ended', minBeats: 8, maxBeats: 32 } },
     delayThrow: { label: 'Delay Throw', family: 'B', blurb: 'One hit thrown into a long echo', color: '#e0833c', main: { label: 'TIME', fmt: (v) => (v < 34 ? '1 beat' : v < 67 ? '3/4 beat' : '1/2 beat') }, defaultLength: 4, defaultMain: 50, defaultAmount: 70, audio: true },
     freezeReverb: { label: 'Freeze Reverb', family: 'C', blurb: 'Holds the last sound as a pad', color: '#5aa6c9', main: { label: 'SIZE', fmt: pct }, defaultLength: 8, defaultMain: 60, defaultAmount: 70, audio: true },
+    vocalOut: { label: 'Vocal Out', family: 'A', blurb: 'Takes the centred vocal out of the outgoing deck', color: '#c75a8a', main: { label: 'RANGE', fmt: (v) => Math.round(320 - 140 * v / 100) + ' Hz to ' + (3.4 + 2.8 * v / 100).toFixed(1) + ' kHz' }, defaultLength: 8, defaultMain: 50, defaultAmount: 100, audio: true },
     tapeStop: { label: 'Tape Stop', family: 'E', blurb: 'Slows to a halt', color: '#c2548a', main: { label: 'STOP TIME', fmt: (v) => (0.2 + v / 100 * 1.8).toFixed(1) + ' s' }, defaultLength: 1, defaultMain: 40, defaultAmount: 100, audio: true, guide: { start: 'Last beat or last bar', end: 'At silence', minBeats: 1, maxBeats: 8 } },
 };
-export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'delayThrow', 'beatRepeat', 'reverbWash', 'freezeReverb', 'tapeStop'];
+export const PLUGIN_ORDER: PluginId[] = ['filterSweep', 'bassSwap', 'echoOut', 'delayThrow', 'beatRepeat', 'reverbWash', 'freezeReverb', 'vocalOut', 'tapeStop'];
 
 /** the deck each effect usually goes on (guide "per deck"): exits and tails on A, entries and builds on B. Bass Swap works on both decks, so it has no switch. */
-export const DEFAULT_TARGET: Partial<Record<PluginId, PluginTarget>> = { filterSweep: 'A', echoOut: 'A', reverbWash: 'A', tapeStop: 'A', beatRepeat: 'A', delayThrow: 'A', freezeReverb: 'A' };
+export const DEFAULT_TARGET: Partial<Record<PluginId, PluginTarget>> = { filterSweep: 'A', echoOut: 'A', reverbWash: 'A', tapeStop: 'A', beatRepeat: 'A', delayThrow: 'A', freezeReverb: 'A', vocalOut: 'A' };
 export const usesDeckSwitch = (id: PluginId) => id !== 'bassSwap';
 let puid = 0;
 export function newPlugin(plugin: PluginId, startBeat = 0, lengthBeats?: number): PluginInstance {
