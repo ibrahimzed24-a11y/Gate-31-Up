@@ -4,6 +4,13 @@
 // render (OfflineAudioContext), so what the user hears is exactly what gets exported.
 
 import { LOW_KILL_DB } from './seamless';
+import { measurePhase, NO_CORR, type PhaseCorr } from './phaseoffline';
+
+/** the grid timeline plus the measured phase correction for this pair (Studio preview and export both call this) */
+export function correctedTimeline(spec: TransitionSpec, A: StudioTrack, B: StudioTrack): StudioTimeline & { phase: PhaseCorr } {
+    const plain = timeline(spec, A.meta, B.meta), phase = (globalThis as { __g31nophase?: boolean }).__g31nophase ? NO_CORR : measurePhase(A.buf, B.buf, plain);
+    return { ...timeline(spec, A.meta, B.meta, phase), phase };
+}
 import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
@@ -126,10 +133,10 @@ export interface StudioTimeline {
 }
 
 /** map a transition spec onto wall-clock seconds. Beats of both tracks land on the master grid by construction. */
-export function timeline(spec: TransitionSpec, a: TrackMeta, b: TrackMeta): StudioTimeline {
+export function timeline(spec: TransitionSpec, a: TrackMeta, b: TrackMeta, corr?: PhaseCorr): StudioTimeline {
     const beatLenMaster = 60 / spec.masterBpm;
     const rateA = a.bpm > 0 ? spec.masterBpm / a.bpm : 1;
-    const rateB = b.bpm > 0 ? spec.masterBpm / b.bpm : 1;
+    const rateB = (b.bpm > 0 ? spec.masterBpm / b.bpm : 1) * (corr ? corr.rateMul : 1);
     const beatLenA = a.bpm > 0 ? 60 / a.bpm : beatLenMaster;
     const beatLenB = b.bpm > 0 ? 60 / b.bpm : beatLenMaster;
     const tAstart = Math.max(0, Math.min(a.firstBeat + spec.startBeatA * beatLenA, a.duration - 0.05));
@@ -137,7 +144,7 @@ export function timeline(spec: TransitionSpec, a: TrackMeta, b: TrackMeta): Stud
     const wallLen = spec.lengthBeats * beatLenMaster;
     const wallEnd = wallStart + wallLen;
     let wallB0 = wallStart + spec.slideBeats * beatLenMaster;
-    let tBin = Math.max(0, Math.min(b.firstBeat + spec.bInBeat * beatLenB, b.duration - 0.05));
+    let tBin = Math.max(0, Math.min(b.firstBeat + spec.bInBeat * beatLenB + (corr ? corr.dBin : 0), b.duration - 0.05));
     if (wallB0 < 0) { tBin = Math.min(b.duration - 0.05, tBin + (-wallB0) * rateB); wallB0 = 0; } // B cannot start before the mix does
     const wallAStop = Math.min(wallEnd, a.duration / rateA); // A is stopped at the end of the blend (or its own end)
     const bEnd = wallB0 + (b.duration - tBin) / rateB;
@@ -235,7 +242,7 @@ export interface StudioHandle {
 export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0Real = 0.05, seek = 0): Promise<StudioHandle> {
     // seek: begin `seek` seconds into the mix; the origin moves back, running tracks start now at the right source offset
     const t0 = t0Real - seek;
-    const tl = timeline(spec, A.meta, B.meta);
+    const tl = correctedTimeline(spec, A, B);
     const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
     const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;
     const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + tl.wallAStop), fxBus.input, stretchFn);
@@ -282,7 +289,7 @@ function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: Studio
 
 /** render the whole mix offline and return it as a 16-bit WAV blob (this is the export path) */
 export async function renderMixWav(sampleRate: number, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer }> {
-    const tl = timeline(spec, A.meta, B.meta);
+    const tl = correctedTimeline(spec, A, B);
     const padStart = 0.05, padEnd = 0.25;
     const seconds = padStart + tl.duration + padEnd;
     const OC: typeof OfflineAudioContext | undefined = typeof OfflineAudioContext !== 'undefined' ? OfflineAudioContext : undefined;

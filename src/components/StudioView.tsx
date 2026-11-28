@@ -7,7 +7,7 @@ import type { Engine, TrackMeta } from '../engine/engine';
 import { Bands, BAND_COLORS } from '../engine/bands';
 import {
     TransitionSpec, TransitionCurves, StudioTrack, StudioHandle,
-    defaultSpec, timeline, evalCurve, buildMix, renderMixWav, linearBeats, flatBeats,
+    defaultSpec, timeline, correctedTimeline, evalCurve, buildMix, renderMixWav, linearBeats, flatBeats,
     loadPresets, savePreset, deletePreset, applyPreset, TransitionPreset, newTransId, defaultCurves,
     FX_DEFS, FxSlot, FxType, applyMacros, macroF, Macros,
 } from '../engine/studio';
@@ -614,5 +614,5 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 // ---- measurement hooks (used by the offline verification harness; not part of the UI) ----
 export function exposeStudioDebug(engine: Engine) {
     if (typeof window === 'undefined') return;
-    (window as unknown as { __g31studio: unknown }).__g31studio = { shapeFor, buildMix, renderMixWav, timeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, renderSetWav, planSet };
+    (window as unknown as { __g31studio: unknown }).__g31studio = { shapeFor, buildMix, renderMixWav, timeline, correctedTimeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, renderSetWav, planSet };
 }
