@@ -1,4 +1,5 @@
 'use client';
+import { clampParamTimes } from '@/engine/safeparam';
 import { Tip } from './Tip';
 import { keyStyle } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
@@ -169,7 +170,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const bufsRef = useRef(new Map<string, AudioBuffer>());
     const handleRef = useRef<StudioHandle | null>(null);
     const [playing, setPlaying] = useState(false);
-    const [preparing, setPreparing] = useState(false);
+    const [preparing, setPreparing] = useState(false); const [seekMark, setSeekMark] = useState<number | null>(null); // where the last click asked to play from, shown until the new graph is running
     // playback position lives in refs and is written straight to the DOM each frame; only a change of the sounding track re-renders
     const playXRef = useRef(0), headEl = useRef<HTMLDivElement>(null), timeEl = useRef<HTMLSpanElement>(null), liveRef = useRef<{ pps: number; starts: number[] | null; total: number }>({ pps: 1, starts: null, total: 0 });
     const [nowIxS, setNowIx] = useState(-1);
@@ -369,11 +370,14 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const buildMsRef = useRef(250);
     type OutHandle = StudioHandle & { out?: GainNode };
     /** seek < 0 = handoff while playing: the new graph is built on its own gain, starts exactly on the old playhead and the old one fades out over 20 ms */
+    const busyRef = useRef(false), pendingSeekRef = useRef(0);
     const playSet = async (seek = 0) => {
         const handoff = seek < 0 || (playing && seek > 0 && !!handleRef.current); // an edit rebuild (seek < 0) or a click-to-seek while playing: crossfade, never a hard cut
         if (playing && !seek) { stopSet(); return; }
-        if (preparing || metas.length < 2 || joins.length !== metas.length - 1) return;
-        engine.init(); setPreparing(true);
+        if (metas.length < 2 || joins.length !== metas.length - 1) return;
+        if (preparing || busyRef.current) { if (seek > 0) pendingSeekRef.current = seek; return; } // a click during a build is kept (the last one wins) and runs when the build ends, never dropped
+        busyRef.current = true;
+        clampParamTimes(); engine.init(); setPreparing(true);
         try {
             const tracks: StudioTrack[] = [];
             for (const id of trackIds) { const it = items.find((i) => i.meta.id === id)!; tracks.push({ buf: await bufFor(it), meta: it.meta }); }
@@ -388,7 +392,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 const b0 = performance.now();
                 const nh = await buildSet(ctx, tracks, joins, out, engine.stretchFn, T, at) as OutHandle; nh.out = out;
                 buildMsRef.current = performance.now() - b0;
-                if (handoff && ctx.currentTime > T - 0.01) { nh.stop(); try { out.disconnect(); } catch { /* */ } continue; } // built too late to land on the playhead: retry with more lead
+                if (handoff && seek < 0 && ctx.currentTime > T - 0.01) { nh.stop(); try { out.disconnect(); } catch { /* */ } continue; } // built too late to land on the playhead: retry with more lead
                 out.gain.setValueAtTime(0, T); out.gain.linearRampToValueAtTime(1, T + 0.02);
                 h = nh;
             }
@@ -400,10 +404,13 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             }
             handleRef.current = h; if (!handoff) { setPlayX(at); } setPlaying(true);
             setStatus('Playing the whole set with its transitions and effects. This is what the export will sound like.');
-        } catch { setStatus('Could not play the set in this browser.'); }
-        setPreparing(false);
-        if (dirtyRef.current) { dirtyRef.current = false; void liveRebuild(); }
+        } catch (err) { console.error('G31 playSet failed', err); setStatus('Could not play the set in this browser.'); }
+        busyRef.current = false; setPreparing(false); if (!pendingSeekRef.current) setSeekMark(null);
+        const ps = pendingSeekRef.current; pendingSeekRef.current = 0;
+        if (ps > 0) setTimeout(() => { void playSetRef.current(ps); }, 30);
+        else if (dirtyRef.current) { dirtyRef.current = false; void liveRebuild(); }
     };
+    const playSetRef = useRef(playSet); playSetRef.current = playSet;
 
     const exportSet = async () => {
         if (metas.length < 2 || joins.length !== metas.length - 1 || exportPct !== null) return;
@@ -455,7 +462,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         if (!plan || (e.target as Element).closest('.g-zone, button')) return;
         const r = e.currentTarget.getBoundingClientRect();
         const t = Math.max(0, Math.min(plan.duration - 0.1, (e.clientX - r.left) / pps));
-        void playSet(Math.max(0.01, t));
+        setSeekMark(Math.max(0.01, t)); void playSet(Math.max(0.01, t));
     };
     // keyboard: Space play/pause, arrows nudge the open transition (Shift = bar, Alt = slide the next track)
     const kbRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -575,6 +582,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                 {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
                             </button>;
                         })}
+                        {seekMark !== null && <div className="g-playhead g-pend" aria-hidden="true" style={{ left: seekMark * pps }} />}
                         {playing && <div className="g-playhead" ref={headEl} style={{ left: playXRef.current * pps }} />}
                         {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
                     </div>
