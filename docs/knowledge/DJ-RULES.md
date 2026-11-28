@@ -16,6 +16,8 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R11-genre-flow: not built yet.
 - R12-plain-ui: plain words, hover hints for technical names, no clutter, nothing unwired.
 - R13-kick-delay: calibration of the kick detector.
+- R15-flat-filters: transition filters are flat, 12 dB/oct per stage, resonance only on purpose and capped. Sources S1.
+- R16-minimum-phase: blends use only minimum-phase EQ (no linear-phase delay). Source S3.
 - R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.
@@ -23,3 +25,5 @@ Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-en
 ## EQ notes (src/knowledge/eq.ts)
 
 Source: Sonarworks, "EQ Curves Defined" (13 Feb 2020), https://www.sonarworks.com/blog/learn/eq-curves-defined. A general mixing article: filter types, gain, cut-off, Q, bell shapes, shelf shapes, flat vs resonant pass filters. It has no DJ transition rules. The "use here" lines in the code are drafts by the agent, not from the article and not listened to.
+
+Sources read in full (10:31): S1 EQ Curves Defined, S2 Types of Equalizers and How to Use Them, S3 Should You Be Using Linear Phase EQ?. All general mixing articles, no DJ rules. Code: src/knowledge/eqmoves.ts (designs, filter maths) and tests/eqmoves.test.ts. Used in code: flat pass filters, slopes, shelf for the bass swap, resonance cap, minimum phase. Read but NOT used: graphic, dynamic, passive and transient EQs, console EQ history, Pultec/Baxandall shapes (the Web Audio shelf has a fixed shape), proportional-Q (Web Audio peaking is constant-Q), brickwall 24 to 48 dB/oct (kept out on purpose: steep filters can hurt phase, S3).

@@ -11,6 +11,7 @@
 // that join's absolute blend window. Outside every window the bus is transparent.
 
 import type { TrackMeta } from './engine';
+import { FLAT_Q } from '../knowledge/eqmoves';
 import { helperOn, getHelpers } from './helpers';
 import { buildPluginBus, Tap } from './pluginbus';
 import { withVocalOut } from './vocalout';
@@ -269,7 +270,7 @@ export async function buildSet(
         const lp = i < nJ && helperOn(joins[i].loopExtend, 'loopExtend') ? loopFor(joins[i], tracks[i].meta, plan.tls[i]) : null;
         const nd = await buildTrack(ctx, tracks[i], rate, startWall, src, stopWall, fxBus.input, stretchFn, lp || undefined);
         // insert the entrance HP between the Studio chain's LP and the track gain
-        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = filterHzB(0); hp.Q.value = 1;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = filterHzB(0); hp.Q.value = FLAT_Q;
         nd.filt.disconnect(); nd.filt.connect(hp); hp.connect(nd.gain);
         nodes.push(nd); hps.push(hp);
     }

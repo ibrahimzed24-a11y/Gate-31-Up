@@ -1,6 +1,7 @@
 // Transition plugin audio. One code path for Studio preview, offline export and (through firePlugin) Live.
 // Each plugin is inserted into a deck's output path (Tap) or the mix bus. Times are AudioContext seconds, lengths in master beats.
 import type { PluginCurve, PluginId, PluginInstance, PluginTarget } from './plugins';
+import { FLAT_Q, BASS_SHELF_HZ } from '../knowledge/eqmoves';
 import { PLUGIN_DEFS, filterEndHz } from './plugins';
 import { makeIR } from './fx';
 
@@ -75,15 +76,15 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
 
     if (r.plugin === 'filterSweep' && r.mode === 'hp') {
         // guide 4.2: outgoing deck high-pass rises from 20 Hz to 150-500 Hz (main), the kick and bass thin out and B can bring its own low end. Log sweep, low resonance.
-        const f = keep(ctx.createBiquadFilter()); f.type = 'highpass'; f.Q.value = 0.7;
-        const f2 = keep(ctx.createBiquadFilter()); f2.type = 'highpass'; f2.Q.value = 0.7; f.connect(f2);
+        const f = keep(ctx.createBiquadFilter()); f.type = 'highpass'; f.Q.value = FLAT_Q;
+        const f2 = keep(ctx.createBiquadFilter()); f2.type = 'highpass'; f2.Q.value = FLAT_Q; f.connect(f2);
         const endHz = 150 + 350 * main * (0.35 + amt * 0.65);
         for (const x of [f, f2]) { x.frequency.setValueAtTime(20, 0); x.frequency.setValueAtTime(20, T0); sweep(x.frequency, T0, len, r.curve, r.lengthBeats, (u) => 20 * Math.pow(endHz / 20, u)); }
         ports.a.insert(f, f2);
     } else if (r.plugin === 'filterSweep') {
         // outgoing deck low-pass closes from open to the cutoff, resonance rises with amount; stays closed while the deck leaves
-        const f = keep(ctx.createBiquadFilter()); f.type = 'lowpass'; f.Q.value = 0.7 + amt * 0.5;  // dB; capped so the cascade peaks near +3 dB
-        const f2 = keep(ctx.createBiquadFilter()); f2.type = 'lowpass'; f2.Q.value = 0.7; f.connect(f2);
+        const f = keep(ctx.createBiquadFilter()); f.type = 'lowpass'; f.Q.value = FLAT_Q + amt * 0.5;  // dB; capped so the cascade peaks near +3 dB
+        const f2 = keep(ctx.createBiquadFilter()); f2.type = 'lowpass'; f2.Q.value = FLAT_Q; f.connect(f2);
         const endHz = filterEndHz(main, amt);
         f.frequency.setValueAtTime(20000, 0); f.frequency.setValueAtTime(20000, T0);
         f2.frequency.setValueAtTime(20000, 0); f2.frequency.setValueAtTime(20000, T0);
@@ -93,8 +94,8 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
     } else if (r.plugin === 'bassSwap') {
         // A's low end leaves and B's low end arrives at the swap point (main = where inside the length)
         const cut = -10 - amt * 34, sw = T0 + len * main, ramp = Math.min(8 * r.beat, Math.max(0.12, len * 0.4)), r0 = Math.max(T0, sw - ramp / 2); // gradual: up to two bars wide, centred on the swap (was a 0.12 s step)
-        const la = keep(ctx.createBiquadFilter()); la.type = 'lowshelf'; la.frequency.value = 200; la.gain.setValueAtTime(0, 0); la.gain.setValueAtTime(0, r0); la.gain.linearRampToValueAtTime(cut, r0 + ramp);
-        const lb = keep(ctx.createBiquadFilter()); lb.type = 'lowshelf'; lb.frequency.value = 200; lb.gain.setValueAtTime(0, 0); lb.gain.setValueAtTime(0, Math.max(0, T0 - ramp)); lb.gain.linearRampToValueAtTime(cut, T0); lb.gain.setValueAtTime(cut, r0); lb.gain.linearRampToValueAtTime(0, r0 + ramp);
+        const la = keep(ctx.createBiquadFilter()); la.type = 'lowshelf'; la.frequency.value = BASS_SHELF_HZ; la.gain.setValueAtTime(0, 0); la.gain.setValueAtTime(0, r0); la.gain.linearRampToValueAtTime(cut, r0 + ramp);
+        const lb = keep(ctx.createBiquadFilter()); lb.type = 'lowshelf'; lb.frequency.value = BASS_SHELF_HZ; lb.gain.setValueAtTime(0, 0); lb.gain.setValueAtTime(0, Math.max(0, T0 - ramp)); lb.gain.linearRampToValueAtTime(cut, T0); lb.gain.setValueAtTime(cut, r0); lb.gain.linearRampToValueAtTime(0, r0 + ramp);
         ports.a.insert(la, la); ports.b.insert(lb, lb);
     } else if (r.plugin === 'echoOut') {
         // outgoing deck feeds a beat-synced echo, the dry deck fades out, the repeats ring out after it

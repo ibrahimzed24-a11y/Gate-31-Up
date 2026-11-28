@@ -6,6 +6,7 @@ import { BEAT_TRUST } from '../analysis/beattrust';
 import { KICK_DELAY_MS } from '../analysis/drumlock';
 import { BPM_SURE, KEY_SURE, MAX_STRETCH_PCT } from '../engine/autoset';
 import { PHRASE_BARS } from '../engine/position';
+import { FLAT_Q, RESONANCE_CAP_DB, EQ_PHASE } from './eqmoves';
 
 export type RuleStatus = 'enforced' | 'partial' | 'not built';
 export interface DjRule { id: string; owner: string; /** every rule is mandatory: Ibrahim 10:21 */ mandatory: true; /** why the rule exists, in plain words */ why: string; statement: string; values?: Record<string, number | string>; source?: string; test?: string; status: RuleStatus; gap?: string }
@@ -32,6 +33,8 @@ const WHY: Record<string, string> = {
     'R11-genre-flow': 'Genre decides which transitions suit the tracks and saves effort.',
     'R12-plain-ui': 'The users are music makers with little DJ background.',
     'R13-kick-delay': 'The detector has a fixed delay that has to be removed to compare it with the beat.',
+    'R15-flat-filters': 'Source S1: a flat pass filter is clean and natural; resonance colours the sound and is a choice, not the default.',
+    'R16-minimum-phase': 'Source S3: linear-phase EQ adds 100 ms or more of delay, which would push a deck off the beat in a blend.',
     'R14-drum-tail': 'Core mixing rule from Ibrahim: the outgoing track gives about 16 bars of drums as a tail so the next track can come in on a steady beat.',
 };
 const RAW: Raw[] = [
@@ -48,6 +51,8 @@ const RAW: Raw[] = [
     { id: 'R11-genre-flow', owner: 'Ibrahim 10:09', statement: 'Genre detected, tracks grouped per genre folder, Combinations assigned per genre, AUTO order and picks by genre.', source: 'src/engine/genre.ts (BPM-range guess only)', status: 'not built', gap: 'Real genre detection, folders, Combinations picker, genre-driven AUTO SET are planned.' },
     { id: 'R12-plain-ui', owner: 'Ibrahim', statement: 'Plain words for music makers, technical names only as hover hints, nothing unwired shown, empty space used well, no clutter.', status: 'partial', gap: 'Convention and review, not machine-checkable. Kept in docs/knowledge/DJ-RULES.md.' },
     { id: 'R13-kick-delay', owner: 'measured', statement: 'Kick detector delay constant calibrated on the six real tracks (median offset 13 ms with the first guess); synthetic kicks 9.8 ms.', values: { KICK_DELAY_MS }, source: 'src/analysis/drumlock.ts', test: 'tests/drumlock.test.ts', status: 'enforced' },
+    { id: 'R15-flat-filters', owner: 'Sonarworks S1 + agent draft', statement: 'Transition high-pass and low-pass filters are flat (Butterworth Q) with 12 dB/octave per stage, two stages for the sweeps; resonance only through the Amount knob and capped.', values: { FLAT_Q, RESONANCE_CAP_DB }, source: 'src/knowledge/eqmoves.ts + src/engine/pluginbus.ts + src/engine/arranger.ts', test: 'tests/eqmoves.test.ts', status: 'enforced' },
+    { id: 'R16-minimum-phase', owner: 'Sonarworks S3 + agent draft', statement: 'Blends use only minimum-phase (biquad) EQ, never linear-phase, so no EQ delay can break the beat.', values: { EQ_PHASE }, source: 'src/knowledge/eqmoves.ts', test: 'tests/eqmoves.test.ts', status: 'enforced' },
     { id: 'R14-drum-tail', owner: 'Ibrahim (core mixing rule)', statement: 'Each transition has a 16-bar drum tail. CONFIRM WITH HIM, two wordings exist: (A) the outgoing track keeps only its drums with NO bass, the incoming track plays fully, then the outgoing track fades; (B) kick, bass and drums of the outgoing track stay 16 bars after the transition, then a gradual automatic mix-out. They differ on whether the bass stays.', values: { tailBars: 16 }, status: 'not built', gap: 'Wording A or B not confirmed. Not enforced yet: AUTO SET checks drum spans for the whole blend window, but there is no explicit 16-bar tail check or tail-aware length.' },
 ];
 export const RULES: DjRule[] = RAW.map((r) => ({ ...r, mandatory: true as const, why: WHY[r.id] ?? '' }));
