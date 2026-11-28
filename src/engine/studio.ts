@@ -162,6 +162,21 @@ export interface BuiltTrack {
     stop(): void;
 }
 
+const resampled = new WeakMap<AudioBuffer, Map<number, Promise<AudioBuffer>>>();
+/** the stretch worklet reads raw samples at the context rate, so a buffer at another rate (44.1k audio in a 48k export) must be converted first or it plays fast and sharp */
+export function bufferAtRate(ctx: BaseAudioContext, buf: AudioBuffer): Promise<AudioBuffer> {
+    const sr = ctx.sampleRate;
+    if (buf.sampleRate === sr) return Promise.resolve(buf);
+    let m = resampled.get(buf); if (!m) { m = new Map(); resampled.set(buf, m); }
+    let p = m.get(sr);
+    if (!p) {
+        const oc = new OfflineAudioContext(Math.max(1, buf.numberOfChannels), Math.max(1, Math.ceil(buf.length * sr / buf.sampleRate)), sr);
+        const src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start();
+        p = oc.startRendering(); m.set(sr, p);
+    }
+    return p;
+}
+
 export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<BuiltTrack> {
     const gain = ctx.createGain();
     const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
@@ -177,7 +192,8 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
             addBuffers(b: Float32Array[], t?: ArrayBuffer[]): Promise<void> | void; dropBuffers(): Promise<void> | void;
             schedule(o: Record<string, unknown>): void; stop(): void; connect(n: AudioNode): void; disconnect(): void;
         };
-        const L = tr.buf.getChannelData(0).slice(), R = (tr.buf.numberOfChannels > 1 ? tr.buf.getChannelData(1) : tr.buf.getChannelData(0)).slice();
+        const rb = await bufferAtRate(ctx, tr.buf);
+        const L = rb.getChannelData(0).slice(), R = (rb.numberOfChannels > 1 ? rb.getChannelData(1) : rb.getChannelData(0)).slice();
         await st.addBuffers([L, R], [L.buffer, R.buffer]);
         st.connect(eqL);
         // Measured (offline render, 126->120 BPM click grid): with addBuffers preloaded, the worklet
