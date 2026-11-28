@@ -53,3 +53,6 @@ export function newPlugin(plugin: PluginId, startBeat = 0, lengthBeats?: number)
     const d = PLUGIN_DEFS[plugin];
     return { id: 'pl' + Date.now().toString(36) + (++puid), plugin, on: true, startBeat, lengthBeats: lengthBeats ?? d.defaultLength, amount: d.defaultAmount, main: d.defaultMain, sync: 'beat', curve: 'ease', trigger: 'auto' };
 }
+
+/** what the Live runner receives when the DJ fires a plugin by hand (runner.firePlugin). atTime = AudioContext time, already beat-quantised by the caller. */
+export interface PluginFire { instanceId: string; plugin: PluginId; atTime: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve }

@@ -14,6 +14,8 @@ import { exposeStudioDebug } from './StudioView';
 import { drawBandColumn, computeBands } from '../engine/bands';
 import { GRID_VERSION } from '../engine/beatgrid';
 import { ArrangerView } from './ArrangerView';
+import { LivePluginStrip } from './LivePluginStrip';
+import type { PluginFire, PluginInstance } from '../engine/plugins';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { LiveTransition } from './LiveTransition';
 import { deckMix, type TransitionSnapshot } from '../engine/livetrans';
@@ -314,6 +316,7 @@ export function App() {
     const autoDjRef = useRef({ phase: 'idle' as 'idle' | 'loading' | 'fading', t0: 0, dur: 0, from: 0.5, to: 0.5, oldIdx: 0, lastName: '' });
     const autoDjOnRef = useRef(false); autoDjOnRef.current = autoDj;
     // Live transitions (shape + start point applied between the live decks)
+    const [firedPl, setFiredPl] = useState<string[]>([]); const [manualOnlyPl, setManualOnlyPl] = useState(false);
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     const toggleAutoDjLive = () => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); };
     const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
@@ -493,6 +496,10 @@ export function App() {
                 <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode (live)"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button><small className="g-hint">pitch stays when tempo changes</small></div>
+            {/* Live plugin strip. Source of `items` is the owner's to wire (next transition of the set); window.__g31plugins is a stand-in for testing. Fires go to runner.firePlugin when it exists. */}
+            <LivePluginStrip items={((typeof window !== 'undefined' && (window as unknown as { __g31plugins?: PluginInstance[] }).__g31plugins) || [])} secondsToStart={(() => { const sn = ltRunner.current!.snapshot(); return sn ? sn.secondsToStart : null; })()} firedIds={firedPl} manualOnly={manualOnlyPl}
+                onFire={(p) => { const f: PluginFire = { instanceId: p.id, plugin: p.plugin, atTime: engine.ready ? engine.ctx.currentTime : 0, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve }; const r = ltRunner.current as unknown as { firePlugin?: (f: PluginFire) => void }; if (r.firePlugin) { r.firePlugin(f); setFiredPl((a) => [...a, p.id]); } else setStatus('Plugin fire is not wired to the engine yet (runner.firePlugin).'); }}
+                onKillAll={() => { setFiredPl([]); const r = ltRunner.current as unknown as { killPlugins?: () => void }; r.killPlugins?.(); }} onTakeOver={() => setManualOnlyPl((v) => !v)} />
             <LiveTransition engine={engine} runner={ltRunner.current!} setStatus={setStatus} autoDjOn={autoDj} tick={tick} />
         </section>
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>

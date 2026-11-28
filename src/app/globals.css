@@ -540,3 +540,10 @@ body { background: var(--bg); }
 .g-tlh { position: relative; } .g-tlh.dragging { z-index: 6; background: var(--bg); box-shadow: 6px 6px 14px var(--sh), -6px -6px 14px var(--hi); border-radius: 14px; cursor: grabbing; transition: none; }
 .g-pp-chip.mute { opacity: .6; } .g-pp-ui { font: 700 9px Montserrat; font-style: normal; letter-spacing: .5px; color: #b97a00; margin-top: 2px; }
 .g-pp-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: 11px; color: var(--ink2); background: rgba(224,162,27,.12); } .g-pp-note.warn { background: rgba(232,116,95,.14); color: var(--ink); }
+
+/* Live plugin strip */
+.g-lps { margin: 12px 0; } .g-lps-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.g-lps-btn { border: 0; font-family: inherit; text-align: left; min-width: 150px; padding: 10px 14px; border-radius: 14px; background: var(--bg); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 2px; box-shadow: 4px 4px 9px var(--sh), -4px -4px 9px var(--hi); border-left: 4px solid var(--pc); }
+.g-lps-btn b { font-size: 12px; } .g-lps-btn small { color: var(--ink2); font-size: 10px; } .g-lps-btn em { font: 700 9px Montserrat; font-style: normal; color: #b97a00; }
+.g-lps-btn.fired { box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); } .g-lps-btn.mute { opacity: .65; }
+.g-lps-btn:active { box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); }
