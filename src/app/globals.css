@@ -618,3 +618,5 @@ body { background: var(--bg); }
   .g-lib .g-track .g-btn { flex: 0 0 auto; padding: 3px 9px; min-height: 26px; font-size: 11px; white-space: nowrap; }
   .g-lib .g-track canvas, .g-lib .g-track img { max-height: 28px; }
 }
+.g-hp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .g-hp select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 32px; }
+.g-hpk { display: inline-flex; align-items: center; gap: 6px; } .g-hpk input[type=range] { width: 90px; }

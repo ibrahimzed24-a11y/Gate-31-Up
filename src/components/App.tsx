@@ -18,6 +18,7 @@ import { TapTempo } from '../engine/taptempo';
 import { LivePluginStrip } from './LivePluginStrip';
 import type { PluginFire, PluginInstance } from '../engine/plugins';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
+import { Headphones } from './Headphones';
 import { LiveTransition } from './LiveTransition';
 import { deckMix, type TransitionSnapshot } from '../engine/livetrans';
 import { LiveTransitionRunner } from '../engine/livetrans';
@@ -543,6 +544,7 @@ export function App() {
                     <button type="button" className={'g-btn tiny g-rec' + (recOn ? ' on' : '')} aria-pressed={recOn} onClick={toggleRec}>{recOn ? 'STOP ' + fmt(recT) : 'REC'}</button></div>
                 <div className="g-sync"><span className="g-klabel" title="Snap cue points you set to the nearest beat">QUANTIZE</span>
                     <button type="button" role="switch" aria-checked={quant} aria-label="Quantize" className={'g-switch' + (quant ? ' on' : '')} onClick={() => { engine.init(); engine.setQuantize(!quant); setQuant(!quant); }}><i /></button></div>
+                <Headphones engine={engine} setStatus={setStatus} />
                 <div className="g-meterwrap"><div className="g-led" ref={meter} aria-label="Master level" /><Fader mid="master" label="MASTER" min={0} max={1} step={0.01} value={master} onChange={(v) => { setMaster(v); engine.setMaster(v); }} /></div>
                 <div className={'g-xf' + xfm.cls} onClickCapture={xfm.pick}><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
         </div>
