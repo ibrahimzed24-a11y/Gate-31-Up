@@ -6,7 +6,7 @@ import { loadPresets } from '../engine/studio';
 import { builtinShapes, shapeFromPreset, type LiveShape, type LiveTransitionRunner, type StartChoice } from '../engine/livetrans';
 
 /** Live TRANSITION panel: pick a shape (built-in or saved in Studio), pick where it starts, ARM. Runs between the two live decks. */
-export function LiveTransition({ engine, runner, setStatus, autoDjOn, tick }: { engine: Engine; runner: LiveTransitionRunner; setStatus: (s: string) => void; autoDjOn: boolean; tick: number }) {
+export function LiveTransition({ engine, runner, setStatus, autoDjOn, stopAutoDj, tick }: { engine: Engine; runner: LiveTransitionRunner; setStatus: (s: string) => void; autoDjOn: boolean; stopAutoDj?: () => void; tick: number }) {
     const [shapes, setShapes] = useState<LiveShape[]>(() => builtinShapes());
     const [sel, setSel] = useState(0);
     const [start, setStart] = useState('bars:4');
@@ -34,7 +34,7 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, tick }: { 
         return { kind: 'bars', bars: parseInt(v, 10) };
     };
     const arm = () => {
-        if (autoDjOn) { setStatus('Turn Auto-DJ off first: it is already mixing the decks.'); return; }
+        if (autoDjOn) { if (!stopAutoDj) { setStatus('Turn Auto-DJ off first: it is already mixing the decks.'); return; } stopAutoDj(); } // the DJ pressed ARM: that is a manual transition, so Auto-DJ steps aside
         engine.init(); const err = runner.arm(cur, choice(), from); if (err) setStatus(err); force((n) => n + 1);
     };
     return (

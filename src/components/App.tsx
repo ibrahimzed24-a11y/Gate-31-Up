@@ -551,7 +551,7 @@ export function App() {
             <LivePluginStrip items={((typeof window !== 'undefined' && (window as unknown as { __g31plugins?: PluginInstance[] }).__g31plugins) || livePlugins)} secondsToStart={(() => { const sn = ltRunner.current!.snapshot(); return sn ? sn.secondsToStart : null; })()} firedIds={firedPl} manualOnly={manualOnlyPl}
                 onFire={(p) => { const f: PluginFire = { instanceId: p.id, plugin: p.plugin, atTime: engine.ready ? engine.ctx.currentTime : 0, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve }; const r = ltRunner.current!.firePlugin(f); if ('error' in r) { setStatus(r.error); return; } setFiredPl((a) => (a.includes(p.id) ? a : [...a, p.id])); setTimeout(() => setFiredPl((a) => a.filter((x) => x !== p.id)), Math.max(300, r.endsInSec * 1000)); }}
                 onKillAll={() => { setFiredPl([]); ltRunner.current!.killPlugins(); }} onTakeOver={() => setManualOnlyPl((v) => !v)} />
-            <LiveTransition engine={engine} runner={ltRunner.current!} setStatus={setStatus} autoDjOn={autoDj} tick={tick} />
+            <LiveTransition engine={engine} runner={ltRunner.current!} setStatus={setStatus} autoDjOn={autoDj} stopAutoDj={() => autoDjToggleRef.current()} tick={tick} />
         </section>
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
         <div className="g-decks" data-dv={dv} style={layout.waveH ? { ['--wave-h' as string]: layout.waveH + 'px' } : undefined}>
