@@ -85,7 +85,7 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
                     {PLUGIN_DEFS[cur.plugin].legacyFx && cur.on && (fx ?? []).some((f) => f.on && f.type === PLUGIN_DEFS[cur.plugin].legacyFx) && <p className="g-pp-note warn">The old {PLUGIN_DEFS[cur.plugin].legacyFx!.toUpperCase()} effect is also on for this transition. Both will sound. Switch one off.</p>}
                     <div className="g-pp-knobs">
                         {Knob({ label: 'AMOUNT', value: cur.amount, shown: Math.round(cur.amount) + '%', onSet: (v) => upd(cur.id, { amount: v }) })}
-                        {Knob({ label: fmtMain.label, value: cur.main, shown: fmtMain.fmt(cur.main), onSet: (v) => upd(cur.id, { main: v }) })}
+                        {Knob({ label: fmtMain.label, value: cur.main, shown: fmtMain.fmt(cur.main, cur.amount), onSet: (v) => upd(cur.id, { main: v }) })}
                         <div className="g-pp-len"><span className="g-ptitle">LENGTH</span><div className="g-row" style={{ gap: 6 }}>
                             <button type="button" className="g-btn tiny" disabled={locked} aria-label="Shorter" onClick={() => upd(cur.id, { lengthBeats: Math.max(1, cur.lengthBeats - 1) })}>-</button>
                             <b>{cur.lengthBeats} {cur.lengthBeats === 1 ? 'beat' : 'beats'}</b>

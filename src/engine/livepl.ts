@@ -4,7 +4,7 @@
 // there are no clicks from inserting filters mid-signal. Echo and reverb tails go straight to the master, so they ring out
 // even though the deck fades.
 import type { Deck, Engine } from './engine';
-import { runPlugin, type PluginHandle, type TapLike } from './pluginbus';
+import { runPlugin, calibrateLoop, loopCalibrated, type PluginHandle, type TapLike } from './pluginbus';
 import type { PluginFire } from './plugins';
 
 const XF = 0.02; // bypass <-> plugin path crossfade, seconds
@@ -36,7 +36,7 @@ export class LiveTap implements TapLike {
     get untouched() { return this.fresh; }
 }
 
-interface Active { id: string; plugin: PluginFire['plugin']; handle: PluginHandle; from: 0 | 1; endT: number; leaves: boolean }
+interface Active { id: string; plugin: PluginFire['plugin']; handle: PluginHandle; from: 0 | 1; endT: number; leaves: boolean; startT: number; stopped: boolean }
 const TAIL: Record<string, number> = { echoOut: 6, reverbWash: 4.5, tapeStop: 0.3, filterSweep: 0.1, bassSwap: 0.1, beatRepeat: 0.1 };
 
 export class LivePlugins {
@@ -53,6 +53,7 @@ export class LivePlugins {
     /** fire now, on the next beat of the outgoing deck (Beat Repeat needs one slice of lead to capture). Returns an error text, or {endsInSec}. */
     fire(f: PluginFire, fromRunner: 0 | 1 | null): { error: string } | { endsInSec: number; startsInSec: number } {
         const e = this.e; if (!e.ready) return { error: 'Start the audio first (press play on a deck).' };
+        if (!loopCalibrated(e.ctx.sampleRate)) { void calibrateLoop(e.ctx.sampleRate); return { error: 'Measuring audio timing, press again in a moment.' }; }
         const o = this.outgoing(fromRunner); if (o === null) return { error: 'Play a deck first: plugins act on the deck that is playing.' };
         const A = e.decks[o], B = e.decks[1 - o], ctx = e.ctx;
         if (!A.meta || !A.meta.bpm) return { error: 'The playing deck has no tempo yet, so a beat-synced plugin cannot start.' };
@@ -65,16 +66,18 @@ export class LivePlugins {
         const handle = runPlugin(ctx, { a: ta, b: tb, aPre: A.plIn }, { plugin: f.plugin, startT, lengthBeats: f.lengthBeats, amount: f.amount, main: f.main, curve: f.curve, beat });
         ta.engage(now + 0.04); tb.engage(now + 0.04);
         const endT = startT + f.lengthBeats * beat + (TAIL[f.plugin] ?? 0.1);
-        this.active.push({ id: f.instanceId, plugin: f.plugin, handle, from: o, endT, leaves: f.plugin !== 'beatRepeat' });
+        this.active.push({ id: f.instanceId, plugin: f.plugin, handle, from: o, endT, leaves: f.plugin !== 'beatRepeat', startT, stopped: false });
         if (f.plugin === 'tapeStop' && f.amount > 90) { const stopT = 0.2 + (f.main / 100) * 1.8; setTimeout(() => { if (A.playing) A.pause(); }, Math.max(0, (startT + stopT - now) * 1000)); } // the deck really stops when the tape does
         this.watch();
         return { startsInSec: startT - now, endsInSec: endT - now };
     }
-    private watch() { if (!this.iv) this.iv = setInterval(() => this.sweep(), 250); }
+    private watch() { if (!this.iv) this.iv = setInterval(() => this.sweep(), 40); }
     /** when every plugin is over and (for ones that leave the deck) the deck has stopped, take the plugins out. Their end state (closed filter, faded deck) holds until then. */
     private sweep() {
         const e = this.e, t = e.ctx.currentTime;
         if (!this.active.length) { if (this.iv) clearInterval(this.iv); this.iv = null; return; }
+        // a deck that left through a plugin comes back clean when it is played again
+        for (const a of this.active) { const d = e.decks[a.from]; if (a.leaves && t > a.startT) { if (!d.playing) a.stopped = true; else if (a.stopped) { this.removeAll(false); return; } } }
         const done = this.active.every((a) => t > a.endT && (!a.leaves || !e.decks[a.from].playing || e.decks[a.from].braking));
         if (done) this.removeAll(false);
     }

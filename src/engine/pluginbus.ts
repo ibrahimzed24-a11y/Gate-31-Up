@@ -1,7 +1,7 @@
 // Transition plugin audio. One code path for Studio preview, offline export and (through firePlugin) Live.
 // Each plugin is inserted into a deck's output path (Tap) or the mix bus. Times are AudioContext seconds, lengths in master beats.
 import type { PluginCurve, PluginId, PluginInstance } from './plugins';
-import { PLUGIN_DEFS } from './plugins';
+import { PLUGIN_DEFS, filterEndHz } from './plugins';
 import { makeIR } from './fx';
 
 /** what runPlugin needs from a deck path: Studio uses Tap, Live uses LiveTap */
@@ -20,9 +20,31 @@ export class Tap implements TapLike {
 }
 /** aPre: the outgoing deck before its fader, so echo and reverb tails keep the full level while the deck fades */
 export interface PluginPorts { a: TapLike; b: TapLike; aPre?: AudioNode }
-/** a DelayNode inside a feedback loop adds one render quantum (128 samples) in Chrome; subtract it so loops stay on the beat */
-const QUANTUM = 128;
-const loopDelay = (ctx: BaseAudioContext, t: number) => Math.max(QUANTUM / ctx.sampleRate, t - QUANTUM / ctx.sampleRate);
+/** extra delay (samples) a feedback loop adds on top of the DelayNode's delayTime. Chrome adds one render quantum (128); the spec only requires a minimum, so WebKit may differ.
+ *  It is measured once per sample rate with a tiny offline render and cached; until then the Chrome value is used. */
+const loopExtra = new Map<number, number>();
+let calibrating = new Map<number, Promise<number>>();
+export const loopCalibrated = (rate: number) => loopExtra.has(rate);
+export function calibrateLoop(rate: number): Promise<number> {
+    const c = calibrating.get(rate); if (c) return c;
+    const p = (async () => {
+        try {
+            const O = (globalThis as unknown as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext; if (!O) throw new Error('no offline');
+            const D = 300, ctx = new O(1, 4096, rate), buf = ctx.createBuffer(1, 8, rate); buf.getChannelData(0)[0] = 1;
+            const src = ctx.createBufferSource(); src.buffer = buf;
+            const d = ctx.createDelay(1); d.delayTime.value = D / rate; const fb = ctx.createGain(); fb.gain.value = 0.9;
+            src.connect(d); d.connect(fb); fb.connect(d); d.connect(ctx.destination); src.start(0);
+            const x = (await ctx.startRendering()).getChannelData(0), pk: number[] = [];
+            for (let i = 0; i < x.length && pk.length < 2; i++) if (Math.abs(x[i]) > 0.3 && (!pk.length || i - pk[pk.length - 1] > 20)) pk.push(i);
+            if (pk.length < 2) throw new Error('no echo');
+            const extra = pk[1] - pk[0] - D; if (extra < 0 || extra > 1024) throw new Error('odd');
+            loopExtra.set(rate, extra); return extra;
+        } catch { loopExtra.set(rate, 128); return 128; }
+    })();
+    calibrating.set(rate, p); return p;
+}
+if (typeof window !== 'undefined') { calibrateLoop(44100); calibrateLoop(48000); }
+const loopDelay = (ctx: BaseAudioContext, t: number) => { const q = (loopExtra.get(ctx.sampleRate) ?? 128) / ctx.sampleRate; return Math.max(128 / ctx.sampleRate, t - q); };
 
 export interface PluginRun { plugin: PluginId; startT: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve; beat: number }
 
@@ -51,9 +73,9 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
 
     if (r.plugin === 'filterSweep') {
         // outgoing deck low-pass closes from open to the cutoff, resonance rises with amount; stays closed while the deck leaves
-        const f = keep(ctx.createBiquadFilter()); f.type = 'lowpass'; f.Q.value = 0.7 + amt * 7;
+        const f = keep(ctx.createBiquadFilter()); f.type = 'lowpass'; f.Q.value = 0.7 + amt * 0.5;  // dB; capped so the cascade peaks near +3 dB
         const f2 = keep(ctx.createBiquadFilter()); f2.type = 'lowpass'; f2.Q.value = 0.7; f.connect(f2);
-        const end = 200 * Math.pow(100, main), endHz = Math.max(60, 20000 * Math.pow(end / 20000, 0.35 + amt * 0.65));
+        const endHz = filterEndHz(main, amt);
         f.frequency.setValueAtTime(20000, 0); f.frequency.setValueAtTime(20000, T0);
         f2.frequency.setValueAtTime(20000, 0); f2.frequency.setValueAtTime(20000, T0);
         sweep(f.frequency, T0, len, r.curve, r.lengthBeats, (s) => 20000 * Math.pow(endHz / 20000, s));

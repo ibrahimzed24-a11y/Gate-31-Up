@@ -30,16 +30,18 @@ export interface PluginInstance {
 export interface PluginDef {
     label: string; family: PluginFamily; blurb: string; color: string;
     /** label and display format of the main parameter */
-    main: { label: string; fmt: (v: number) => string };
+    main: { label: string; fmt: (v: number, amount?: number) => string };
     defaultLength: number; defaultMain: number; defaultAmount: number;
     /** flip to true when buildPluginBus renders this plugin; until then the UI marks it "UI only, not yet audible" */
     audio: boolean;
     /** the legacy FxSlot type that does a similar job; if that slot is on too, the UI warns that both will sound */
     legacyFx?: 'filter' | 'delay' | 'reverb';
 }
+/** where the Filter Sweep really ends: the CUTOFF knob is the target at full amount, less amount stops short of it (main, amount 0..1) */
+export const filterEndHz = (main: number, amt: number) => { const end = 200 * Math.pow(100, main); return Math.max(60, 20000 * Math.pow(end / 20000, 0.35 + amt * 0.65)); };
 const pct = (v: number) => Math.round(v) + '%';
 export const PLUGIN_DEFS: Record<PluginId, PluginDef> = {
-    filterSweep: { label: 'Filter Sweep', family: 'A', blurb: 'LP/HP sweep on the outgoing deck', color: '#19A9DC', main: { label: 'CUTOFF', fmt: (v) => (200 * Math.pow(100, v / 100) / 1000).toFixed(1) + ' kHz' }, defaultLength: 16, defaultMain: 60, defaultAmount: 70, audio: true, legacyFx: 'filter' },
+    filterSweep: { label: 'Filter Sweep', family: 'A', blurb: 'LP/HP sweep on the outgoing deck', color: '#19A9DC', main: { label: 'CUTOFF', fmt: (v, a = 100) => (filterEndHz(v / 100, a / 100) / 1000).toFixed(1) + ' kHz' }, defaultLength: 16, defaultMain: 60, defaultAmount: 70, audio: true, legacyFx: 'filter' },
     bassSwap: { label: 'Bass Swap', family: 'A', blurb: 'Kick and bass hand over', color: '#7c5cd6', main: { label: 'SWAP POINT', fmt: pct }, defaultLength: 8, defaultMain: 50, defaultAmount: 100, audio: true },
     echoOut: { label: 'Echo Out', family: 'B', blurb: 'Tail repeats, deck leaves', color: '#e8745f', main: { label: 'DIVISION', fmt: (v) => (v < 34 ? '1/2' : v < 67 ? '1/4' : '1/8') }, defaultLength: 8, defaultMain: 50, defaultAmount: 60, audio: true, legacyFx: 'delay' },
     beatRepeat: { label: 'Beat Repeat', family: 'B', blurb: 'Loops a slice', color: '#2fae7b', main: { label: 'SLICE', fmt: (v) => (v < 34 ? '1/2 beat' : v < 67 ? '1/4 beat' : '1/8 beat') }, defaultLength: 2, defaultMain: 50, defaultAmount: 100, audio: true },
