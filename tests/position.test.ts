@@ -70,4 +70,32 @@ describe('position engine', () => {
         const calm = candidatesFor(A, track('b', 120, '8A', full)).find((x) => x.kind === 'outro-intro')!;
         if (jump) expect(jump.score).toBeLessThanOrEqual(calm.score);
     });
+    // SYNTHETIC 3-band tracks: per-section (bars, low, mid, high) written by hand
+    const bandTrack = (name: string, bpm: number, camelot: string, secs: [number, number, number, number][]): TrackMeta => {
+        const barS = 4 * 60 / bpm, bars = secs.reduce((a, c) => a + c[0], 0), cols = Math.floor(bars * barS * 100);
+        const low = new Float32Array(cols), mid = new Float32Array(cols), high = new Float32Array(cols), hi = new Float32Array(cols); let bar = 0;
+        for (const [n, l, m, h] of secs) { const a = Math.floor(bar * barS * 100), z = Math.floor((bar + n) * barS * 100); low.fill(l, a, z); mid.fill(m, a, z); high.fill(h, a, z); hi.fill(h, a, z); bar += n; }
+        return { id: name, name, duration: bars * barS, bpm, firstBeat: 0, key: '', camelot, bpmConf: 0.9, hi, bands: { low, mid, high } } as TrackMeta;
+    };
+    // intro, main, breakdown (no kick), main with vocals, outro
+    const songA: [number, number, number, number][] = [[16, 0.3, 0.1, 0.3], [32, 1, 0.3, 0.8], [16, 0.05, 0.6, 0.4], [32, 1, 0.9, 0.9], [16, 0.3, 0.1, 0.3]];
+    const songB: [number, number, number, number][] = [[16, 0.3, 0.1, 0.3], [32, 1, 0.2, 0.8], [16, 0.05, 0.6, 0.4], [32, 1, 0.9, 0.9], [16, 0.3, 0.1, 0.3]];
+    it('placement: main to main happens late in A and early in B, breakdown-drop uses the LAST breakdown of A', () => {
+        const A = bandTrack('a', 124, '8A', songA), B = bandTrack('b', 124, '8A', songB), c = candidatesFor(A, B);
+        const mm = c.find((x) => x.kind === 'main-main')!, bd = c.find((x) => x.kind === 'breakdown-drop');
+        expect(mm.aBar).toBeGreaterThanOrEqual(A.duration * 124 / 240 * 0.5); // second half of A
+        expect(mm.bBar).toBeLessThanOrEqual(24); // within the first 24 bars of B
+        if (bd) expect(bd.aBar).toBeGreaterThanOrEqual(48);
+    });
+    it('mashup picks parts where one track carries the mids and the other drums and bass', () => {
+        const vocalOnly: [number, number, number, number][] = [[16, 0.3, 0.1, 0.3], [32, 0.9, 0.2, 0.8], [32, 0.9, 0.9, 0.8], [16, 0.3, 0.1, 0.3]];
+        const A = bandTrack('a', 124, '8A', vocalOnly), B = bandTrack('b', 124, '9A', vocalOnly), m = candidatesFor(A, B).find((x) => x.kind === 'mashup')!;
+        expect(m).toBeTruthy(); expect(m.reasons.join(' ')).toMatch(/mids|drums/);
+        const ma = mapTrack(A)!, mb = mapTrack(B)!, ia = ma.mid![m.aBar + 4], ib = mb.mid![m.bBar + 4];
+        expect(Math.abs(ia - ib)).toBeGreaterThan(0.3); // vocal part of one over the instrumental part of the other
+    });
+    it('the window starts exactly on the measured bar line of both tracks (no rounding to a grid beat)', () => {
+        const A = bandTrack('a', 124.3, '8A', songA), B = bandTrack('b', 123.1, '8A', songB);
+        for (const c of candidatesFor(A, B)) { const f = candidateFields(c, A, B); expect(A.firstBeat + f.startBeatA * 60 / A.bpm).toBeCloseTo(c.aSec, 6); expect(B.firstBeat + f.bInBeat * 60 / B.bpm).toBeCloseTo(c.bSec, 6); }
+    });
 });

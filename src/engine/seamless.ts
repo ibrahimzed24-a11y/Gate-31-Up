@@ -1,6 +1,6 @@
 import type { TrackMeta } from './engine';
 import type { TransitionCurves } from './studio';
-export type Kind = 'outro-intro' | 'main-main' | 'breakdown-drop' | 'cue-cut' | 'energy-swap';
+export type Kind = 'outro-intro' | 'main-main' | 'breakdown-drop' | 'cue-cut' | 'energy-swap' | 'mashup';
 // Seamless blend helpers: bar-aligned starts, so the incoming track's bars and phrases land on the outgoing track's bar lines.
 // Downbeats come from the measured beat grid (beat_in_bar 1) when it is confident. Otherwise from the constant grid anchored on the first beat.
 export const LOW_KILL_DB = -40;
