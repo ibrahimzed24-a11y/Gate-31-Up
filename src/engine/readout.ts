@@ -5,13 +5,25 @@ import { camelotDistance, mapTrack, PHRASE_BARS, type Candidate } from './positi
 
 export interface Check { label: string; ok: boolean | null; text: string }
 
+export type TempoTier = 'blend' | 'warn' | 'bridge' | 'half';
+/** how far apart two tempos are and what to do about it: up to 4% blends, 4-8% is audible, over 8% needs a bridge (echo out, cut, tape stop). A 2:1 ratio mixes at half or double time. Tiers are the Vibes DJ guide's, not measured here. */
+export function tempoRoute(bpmA: number, bpmB: number): { tier: TempoTier; gapPct: number; text: string } {
+    const hi = Math.max(bpmA, bpmB), lo = Math.min(bpmA, bpmB);
+    if (!(lo > 0)) return { tier: 'bridge', gapPct: 0, text: 'tempo unknown' };
+    const g = (Math.abs(bpmA - bpmB) / Math.max(1, bpmA)) * 100, r = hi / lo, gh = Math.abs(r - 2) / 2 * 100;
+    if (g > 8 && gh <= 4) return { tier: 'half', gapPct: gh, text: `half or double time (${gh.toFixed(1)}% off 2:1), mix at one tempo` };
+    if (g <= 4) return { tier: 'blend', gapPct: g, text: `${g.toFixed(1)}% apart, blends cleanly` };
+    if (g <= 8) return { tier: 'warn', gapPct: g, text: `${g.toFixed(1)}% apart, the pitch shift is audible` };
+    return { tier: 'bridge', gapPct: g, text: `${g.toFixed(1)}% apart, bridge it: Echo Out, a cut or Tape Stop` };
+}
+
 const mean = (v: number[]) => (v.length ? v.reduce((a, c) => a + c, 0) / v.length : 0);
 
 /** the checks a DJ would run by eye, computed for one candidate. ok null = could not be measured. Pure: same input, same lines. */
 export function checklist(c: Candidate, a: TrackMeta, b: TrackMeta): Check[] {
     const out: Check[] = [];
-    const gap = Math.abs(a.bpm - b.bpm) / Math.max(1, a.bpm) * 100;
-    out.push({ label: 'Tempo', ok: gap <= 4, text: `${gap.toFixed(1)}% apart` + (gap > 4 ? ', the pitch will shift noticeably' : '') });
+    const tr = tempoRoute(a.bpm, b.bpm);
+    out.push({ label: 'Tempo', ok: tr.tier === 'blend' || tr.tier === 'half' ? true : tr.tier === 'warn' ? null : false, text: tr.text });
     const kd = camelotDistance(a.camelot, b.camelot);
     out.push({ label: 'Key', ok: kd === null ? null : kd <= 1, text: kd === null ? 'unknown' : kd === 0 ? 'same key' : kd === 1 ? 'keys blend' : `${kd} steps apart` });
     const sure = downbeats(a).sure && downbeats(b).sure;

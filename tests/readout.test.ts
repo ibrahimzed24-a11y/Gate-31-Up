@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checklist } from '../src/engine/readout';
+import { checklist, tempoRoute } from '../src/engine/readout';
 import type { Candidate } from '../src/engine/position';
 const m = (bpm: number, camelot: string) => ({ id: 'x', name: 'x', bpm, camelot, key: 'x', duration: 200, firstBeat: 0, bpmConf: 1, hi: new Float32Array(20000).fill(0.5) }) as never;
 const c: Candidate = { kind: 'main-main', title: 't', plugin: 'Bass Swap', bars: 16, aBar: 0, bBar: 0, aSec: 0, bSec: 0, score: 80, reasons: [] };
@@ -10,4 +10,12 @@ describe('checklist', () => {
         expect(good.find((r) => r.label === 'Tempo')?.ok).toBe(true); expect(good.find((r) => r.label === 'Key')?.ok).toBe(true);
     });
     it('is deterministic', () => { expect(checklist(c, m(124, '8A'), m(125, '8B'))).toEqual(checklist(c, m(124, '8A'), m(125, '8B'))); });
+});
+
+describe('tempoRoute', () => {
+    it('tiers: blend, warn, bridge, half-time', () => {
+        expect(tempoRoute(124, 126).tier).toBe('blend'); expect(tempoRoute(120, 126).tier).toBe('warn');
+        expect(tempoRoute(120, 138).tier).toBe('bridge'); expect(tempoRoute(70, 140).tier).toBe('half'); expect(tempoRoute(174, 87).tier).toBe('half');
+        expect(tempoRoute(0, 120).tier).toBe('bridge');
+    });
 });
