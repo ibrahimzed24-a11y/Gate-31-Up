@@ -12,6 +12,17 @@ export const MIX_NOTES: MixNote[] = [
     { id: 'reverb-delay', fromPage: 'Reverb and delay add depth; use a little. Saturation and chorus add warmth and width.', useHere: 'Echo/reverb on a transition is an effect choice, kept small by default.' },
     { id: 'reference', fromPage: 'Compare against professionally mixed reference tracks and on different playback systems.', useHere: 'Only Ibrahim can listen; every audible change is marked unlistened until he checks it.' },
 ];
+// Second page, read in full 10:54: https://www.avid.com/pro-tools/learn/mixing/mixing-vs-mastering (mixing vs mastering).
+export const MASTER_SOURCE = 'https://www.avid.com/pro-tools/learn/mixing/mixing-vs-mastering';
+export const MASTER_NOTES: MixNote[] = [
+    { id: 'sequencing', fromPage: 'Mastering includes sequencing: thoughtful transitions between tracks, flow, and adjusting the fades between songs for a smooth transition.', useHere: 'A set is a sequence: each transition is judged on flow, and fades are shaped, not left at default.' },
+    { id: 'consistent-loudness', fromPage: 'Mastering keeps a consistent loudness from one song to the next, measured in LUFS.', useHere: 'Tracks of a set should reach the blend at similar loudness: Loudness Match. Whether it is on by default is his choice (still open).' },
+    { id: 'no-sudden-level-changes', fromPage: 'Managing dynamics means no sudden level changes that surprise or overwhelm the listener.', useHere: 'No level step above the limit at a transition point (check below). The limit number is my DRAFT, the page gives none.' },
+    { id: 'scope', fromPage: 'Mixing works on individual elements; mastering works on the whole finished track and is subtle.', useHere: 'Gate 31 works on finished masters, so it applies no mixing-style heavy EQ or compression to a track by default; moves stay subtle and live only inside the blend.' },
+    { id: 'error-checking', fromPage: 'Check for clicks, pops and artifacts.', useHere: 'A transition must not add clicks: gain and filter moves are ramped, never stepped.' },
+];
+export const MAX_LEVEL_STEP_DB = 3; // DRAFT, not from the page
+export const levelStepOk = (beforeDb: number, afterDb: number) => Math.abs(afterDb - beforeDb) <= MAX_LEVEL_STEP_DB;
 export const HEADROOM_PEAK_DB = -3; // page: aim for peaks around -3 to -6 dB
 export const peakDb = (linear: number) => 20 * Math.log10(Math.max(linear, 1e-9));
 /** Summed blend peak: true when it leaves the headroom the page asks for. */

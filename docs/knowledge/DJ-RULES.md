@@ -20,6 +20,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R16-minimum-phase: blends use only minimum-phase EQ (no linear-phase delay). Source S3.
 - R17-analyse-on-import: analysis starts at import, with plain progress; old imports in the background on open.
 - R18-mixing-basics: one track owns the low end, cuts before boosts, bass centred, blend keeps headroom (about -3 dB), transitions are automation.
+- R19-sequencing-flow: smooth shaped fades, similar loudness between tracks, no sudden level step (limit 3 dB is a draft), ramped moves, no heavy processing of finished masters.
 - R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.
@@ -33,3 +34,5 @@ Sources read in full (10:31): S1 EQ Curves Defined, S2 Types of Equalizers and H
 ## Mixing notes (src/knowledge/mixing.ts)
 
 Source: Avid, "How to Mix Music" (read in full 10:52), https://www.avid.com/pro-tools/learn/mixing. General studio mixing, no DJ rules. Used: five elements, masking and low-end ownership, centred bass, headroom (peaks about -3 to -6 dB), automation. Read, NOT used: DAW and session setup, vocal and reverb details, export formats, LUFS target (-14 to -10 is genre dependent, loudness match stays his choice). Rule R18 is partial: tested checks, not yet measured live in the engine.
+
+Second Avid page (read in full 10:54): Mixing vs Mastering, https://www.avid.com/pro-tools/learn/mixing/mixing-vs-mastering. Used: sequencing and fades between songs, consistent loudness (LUFS) track to track, no sudden level changes, scope (finished masters get subtle changes), error checking (no clicks). Read, NOT used: learning paths, formal training, format conversion, DAW advice.
