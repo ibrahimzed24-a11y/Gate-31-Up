@@ -8,12 +8,13 @@ import type { CurvePoint, DeckCurves, TransitionCurves, TransitionSpec } from '.
 export const BARS_32 = 32, BEATS_32 = BARS_32 * 4, CLOSED_DB = -40, SWAP_BEAT_32 = BEATS_32 - 1, SWAP_RAMP_BEATS = 1 / 16;
 const ss = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 const per = (f: (b: number) => number): CurvePoint[] => Array.from({ length: BEATS_32 + 1 }, (_, b) => ({ beat: b, v: Math.round(f(b) * 1000) / 1000 }));
-export function deckCurves32(swapBeat: number = SWAP_BEAT_32, closeStart: number = 64): DeckCurves {
+export function deckCurves32(swapBeat: number = SWAP_BEAT_32, closeStart: number = 64, bLiftDb: number = 0): DeckCurves {
     const flat = (v: number) => per(() => v);
     const swapDown: CurvePoint[] = [{ beat: 0, v: 0 }, { beat: swapBeat, v: 0 }, { beat: swapBeat + SWAP_RAMP_BEATS, v: CLOSED_DB }, { beat: BEATS_32, v: CLOSED_DB }];
     const swapUp: CurvePoint[] = [{ beat: 0, v: CLOSED_DB }, { beat: swapBeat, v: CLOSED_DB }, { beat: swapBeat + SWAP_RAMP_BEATS, v: 0 }, { beat: BEATS_32, v: 0 }];
+    const lift = per((b) => bLiftDb * Math.min(ss((b - 64) / 16), 1 - ss((b - 112) / 16)));
     const close = per((b) => (b <= closeStart ? 0 : CLOSED_DB * ss((b - closeStart) / (BEATS_32 - closeStart))));
-    return { gainA: flat(1), gainB: per((b) => ss(b / 64)), eqA: { low: swapDown, mid: close, high: close.map((p) => ({ ...p })) }, eqB: { low: swapUp, mid: flat(0), high: flat(0) } };
+    return { gainA: flat(1), gainB: per((b) => ss(b / 64)), eqA: { low: swapDown, mid: close, high: close.map((p) => ({ ...p })) }, eqB: { low: swapUp, mid: lift, high: lift.map((p) => ({ ...p })) } };
 }
 /** curves for a 32-bar blend. The old coupled lanes are filled with a harmless even blend so any screen that still reads them shows something sensible. */
 export function curves32(): TransitionCurves {
@@ -34,11 +35,11 @@ export const DIP_MAX_DB = 3;
 export interface BeatBands { low: number[]; mid: number[]; high: number[] }
 /** mean-square energy per beat in the app's three EQ bands (low below ~250 Hz, high above ~4 kHz, mid = the rest), from n beats starting at tStart (source seconds; beat = beatSec source seconds) */
 export function bandsPerBeat(buf: AudioBuffer, tStart: number, beatSec: number, n: number): BeatBands {
-    const sr = buf.sampleRate, x = buf.getChannelData(0), aL = 1 - Math.exp(-2 * Math.PI * 250 / sr), aH = 1 - Math.exp(-2 * Math.PI * Math.min(4000, sr * 0.45) / sr), low: number[] = [], mid: number[] = [], high: number[] = [];
-    let l1 = 0, l2 = 0, h1 = 0, h2 = 0;
+    const sr = buf.sampleRate, x = buf.getChannelData(0), aL = 1 - Math.exp(-2 * Math.PI * 575 / sr), aH = 1 - Math.exp(-2 * Math.PI * Math.min(4000, sr * 0.45) / sr), low: number[] = [], mid: number[] = [], high: number[] = [];
+    let l1 = 0, l2 = 0, l3 = 0, l4 = 0, h1 = 0, h2 = 0;
     for (let b = 0; b < n; b++) {
         const i0 = Math.max(0, Math.floor((tStart + b * beatSec) * sr)), i1 = Math.min(x.length, Math.floor((tStart + (b + 1) * beatSec) * sr)); let el = 0, eh = 0, et = 0, c = 0;
-        for (let i = i0; i < i1; i++) { l1 += aL * (x[i] - l1); l2 += aL * (l1 - l2); h1 += aH * (x[i] - h1); h2 += aH * (h1 - h2); const hp = x[i] - h2; el += l2 * l2; eh += hp * hp; et += x[i] * x[i]; c++; }
+        for (let i = i0; i < i1; i++) { l1 += aL * (x[i] - l1); l2 += aL * (l1 - l2); l3 += aL * (l2 - l3); l4 += aL * (l3 - l4); h1 += aH * (x[i] - h1); h2 += aH * (h1 - h2); const hp = x[i] - h2; el += l4 * l4; eh += hp * hp; et += x[i] * x[i]; c++; }
         const L = c ? el / c : 0, H = c ? eh / c : 0, T = c ? et / c : 0; low.push(L); high.push(H); mid.push(Math.max(T * 0.05, T - L - H));
     }
     return { low, mid, high };
@@ -65,15 +66,17 @@ export function worstDipDb(level: number[]): number {
 /** pick how the hand-over runs. Preferred: the plain R25 shape (A's mids/highs start closing at bar 17, bass swap on the last beat). If the predicted level dips more than DIP_MAX_DB,
  *  the bass swap moves earlier and A's mids/highs hold until the swap, then fade, so A carries the sound until B's bass is in. Latest swap and earliest close start that fit win;
  *  if nothing fits, the smallest dip. */
-export function chooseHandover(A: BeatBands, B: BeatBands, bTrimDb = 0): { swapBeat: number; closeStart: number; dipDb: number; ok: boolean } {
-    let best = { swapBeat: SWAP_BEAT_32, closeStart: 64, dipDb: -Infinity, ok: false };
-    for (let s = SWAP_BEAT_32; s >= 64; s -= 4) for (let c = 64; c <= s; c += 4) {
-        const dip = worstDipDb(predictedLevel(deckCurves32(s, c), A, B, bTrimDb));
-        if (dip >= -DIP_MAX_DB) return { swapBeat: s, closeStart: c, dipDb: dip, ok: true };
-        if (dip > best.dipDb) best = { swapBeat: s, closeStart: c, dipDb: dip, ok: false };
+export function chooseHandover(A: BeatBands, B: BeatBands, bTrimDb = 0): { swapBeat: number; closeStart: number; bLiftDb: number; dipDb: number; ok: boolean } {
+    let best = { swapBeat: SWAP_BEAT_32, closeStart: 64, bLiftDb: 0, dipDb: -Infinity, ok: false };
+    for (const lift of BLIFTS) for (let s = SWAP_BEAT_32; s >= 64; s -= 4) for (let c = 64; c <= s; c += 4) {
+        const dip = worstDipDb(predictedLevel(deckCurves32(s, c, lift), A, B, bTrimDb));
+        if (dip >= -DIP_MAX_DB) return { swapBeat: s, closeStart: c, bLiftDb: lift, dipDb: dip, ok: true };
+        if (dip > best.dipDb) best = { swapBeat: s, closeStart: c, bLiftDb: lift, dipDb: dip, ok: false };
     }
     return best;
 }
+/** how far B's mids and highs may be lifted while A is thin: 0, 3, 6 dB, smallest first (a lift is the last resort, after moving the swap) */
+export const BLIFTS = [0, 3, 6];
 export const chooseSwapBeat = chooseHandover;
 /** the static trim the loudness helper gives B (A's and B's first 16 s of the blend matched, -9..+6 dB), predicted from the band energies */
 export function predictedTrimDb(A: BeatBands, B: BeatBands): number {
@@ -86,5 +89,5 @@ export function fitLevel32(spec: TransitionSpec, A: { buf: AudioBuffer; meta: { 
     const bl = 60 / spec.masterBpm, rA = A.meta.bpm > 0 ? spec.masterBpm / A.meta.bpm : 1, rB = B.meta.bpm > 0 ? spec.masterBpm / B.meta.bpm : 1;
     const tA = A.meta.firstBeat + spec.startBeatA * (A.meta.bpm > 0 ? 60 / A.meta.bpm : bl), tB = B.meta.firstBeat + spec.bInBeat * (B.meta.bpm > 0 ? 60 / B.meta.bpm : bl);
     const a = bandsPerBeat(A.buf, tA, bl * rA, BEATS_32), b = bandsPerBeat(B.buf, tB, bl * rB, BEATS_32), trim = predictedTrimDb(a, b), pick = chooseHandover(a, b, trim);
-    return { ...spec, curves: { ...spec.curves, indep: deckCurves32(pick.swapBeat, pick.closeStart) } };
+    return { ...spec, curves: { ...spec.curves, indep: deckCurves32(pick.swapBeat, pick.closeStart, pick.bLiftDb) } };
 }

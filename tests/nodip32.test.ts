@@ -13,7 +13,7 @@ describe('R27 level never dips', () => {
     });
     it('chosen swap beat keeps the summed level within the limit', () => {
         const c = chooseSwapBeat(A, B); expect(c.ok).toBe(true); expect(c.swapBeat).toBeLessThan(SWAP_BEAT_32);
-        expect(worstDipDb(predictedLevel(deckCurves32(c.swapBeat, c.closeStart), A, B))).toBeGreaterThanOrEqual(-DIP_MAX_DB);
+        expect(worstDipDb(predictedLevel(deckCurves32(c.swapBeat, c.closeStart, c.bLiftDb), A, B))).toBeGreaterThanOrEqual(-DIP_MAX_DB);
     });
     it('a pair that never dips keeps the swap on the last beat', () => {
         const same = bandsPerBeat(tone(1000, 80), 0, BL, BEATS_32); const c = chooseSwapBeat(same, same); expect(c.swapBeat).toBe(SWAP_BEAT_32);
