@@ -169,6 +169,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const [playing, setPlaying] = useState(false);
     const [preparing, setPreparing] = useState(false);
     const [playX, setPlayX] = useState(0);
+    const playheadRef = useRef<HTMLDivElement>(null); const timeRef = useRef<HTMLSpanElement>(null); const lastStateAt = useRef(0); const ppsRef = useRef(0);
 
     const stopSet = () => { handleRef.current?.stop(); handleRef.current = null; setPlaying(false); setPlayX(0); };
     useEffect(() => () => { handleRef.current?.stop(); handleRef.current = null; }, []);
@@ -182,7 +183,11 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             const h = handleRef.current; if (!h) return;
             const e = h.elapsed(engine.ctx.currentTime);
             if (e >= h.duration) { stopSet(); setStatus('Set preview finished.'); return; }
-            setPlayX(e);
+            // the playhead, the clock and the follow-scroll are written straight to the DOM: a React render of the whole arranger 60 times a second starves the main thread
+            const ph = playheadRef.current; if (ph) ph.style.left = (e * ppsRef.current) + 'px';
+            const tn = timeRef.current; if (tn) { const t = fmt(e); if (tn.textContent !== t) tn.textContent = t; }
+            const sc = scrollRef.current; if (sc) { const x = e * ppsRef.current; if (x < sc.scrollLeft + 20 || x > sc.scrollLeft + sc.clientWidth - 60) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.25); }
+            const now = performance.now(); if (now - lastStateAt.current > 250) { lastStateAt.current = now; setPlayX(e); }
         };
         raf = requestAnimationFrame(u);
         return () => cancelAnimationFrame(raf);
@@ -345,7 +350,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             const h = handleRef.current; if (!h) return;
             if (preparing) { dirtyRef.current = true; return; }
             void liveRebuild();
-        }, 350);
+        }, 700);
         return () => clearTimeout(t);
     }, [trackIds, joins]); // eslint-disable-line react-hooks/exhaustive-deps
     /** re-schedule the set from the current position with the edited transitions; the old schedule is dropped only once the new one is built */
@@ -416,6 +421,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const LANE_H = 78, RULER_H = 30, HDR_W = 172;
     const fitPps = Math.max(2, (boxW - 24) / Math.max(60, totalSec + 6));
     const pps = fitPps * zoom;
+    ppsRef.current = pps;
     const canvasW = Math.max(boxW, Math.ceil((totalSec + 6) * pps));
     const nLanes = trackIds.length;
     const lanes = trackIds.map((id, ix) => {
@@ -433,12 +439,6 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         if (!playing || !plan) return -1;
         let k = 0; for (let i = 0; i < plan.starts.length; i++) if (playX >= plan.starts[i]) k = i; return k;
     })();
-    // keep the playhead in view while playing
-    useEffect(() => {
-        const el = scrollRef.current; if (!playing || !el) return;
-        const x = playX * pps;
-        if (x < el.scrollLeft + 20 || x > el.scrollLeft + el.clientWidth - 60) el.scrollLeft = Math.max(0, x - el.clientWidth * 0.25);
-    }, [playX, playing, pps]);
     /** nudge the open transition by whole beats (Shift = a bar): start of the blend, or how far the next track slides under */
     const nudgeJoin = (what: 'start' | 'slide', beats: number) => {
         const k = openJ; if (k === null || !joins[k] || joins[k].locked || !metas[k]) return;
@@ -489,7 +489,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     : <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden><path d="M3 1.5v13l11-6.5z" fill="currentColor" /></svg>}
                 <span>{preparing ? 'PREPARING…' : playing ? 'STOP' : 'PLAY SET'}</span>
             </button>
-            <div className="g-tread" aria-live="off"><span className="g-ptitle">POSITION</span><span className="g-tnum">{fmt(playing ? playX : 0)} <i>/ {totalSec ? fmt(totalSec) : '–:––'}</i></span></div>
+            <div className="g-tread" aria-live="off"><span className="g-ptitle">POSITION</span><span className="g-tnum"><span ref={timeRef}>{fmt(playing ? playX : 0)}</span> <i>/ {totalSec ? fmt(totalSec) : '–:––'}</i></span></div>
             <div className="g-tread"><span className="g-ptitle">SET BPM</span>
                 <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span></div>
             <span className="g-sp" />
@@ -571,7 +571,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                 {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
                             </button>;
                         })}
-                        {playing && <div className="g-playhead" style={{ left: playX * pps }} />}
+                        {playing && <div className="g-playhead" ref={playheadRef} />}
                         {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
                     </div>
                 </div>

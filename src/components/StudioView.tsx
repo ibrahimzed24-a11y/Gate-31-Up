@@ -193,6 +193,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const handleRef = useRef<StudioHandle | null>(null);
     const bufsRef = useRef(new Map<string, AudioBuffer>());
     const [playX, setPlayX] = useState(-1);
+    const phRef = useRef<SVGGElement>(null); const playXRef = useRef(0); const pxRef = useRef<(w: number) => number>(() => 0);
     const wrapRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(960);
 
@@ -238,7 +239,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             const h = handleRef.current; if (!h) return;
             const e = h.elapsed(engine.ctx.currentTime);
             if (e >= h.duration) { stopPreview(); return; }
-            setPlayX(e);
+            // the playhead moves in the DOM only: re-rendering the whole timeline 60 times a second starves the main thread
+            playXRef.current = e; phRef.current?.setAttribute('transform', `translate(${pxRef.current(e)},0)`);
+            setPlayX((cur) => cur < 0 ? e : cur);
         };
         raf = requestAnimationFrame(u);
         return () => cancelAnimationFrame(raf);
@@ -251,7 +254,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
             const old = handleRef.current; if (!old) stopPreview();
             const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1, seek);
-            old?.stop(); handleRef.current = h; setPlaying(true); setPlayX(seek);
+            old?.stop(); handleRef.current = h; setPlaying(true); playXRef.current = seek; setPlayX(seek);
             if (!old) setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
         } catch { setStatus('Could not start the studio preview.'); }
         setBusy('');
@@ -291,6 +294,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const tlw = Math.max(width - 56, 720); // fit the padded card on desktop; on mobile keep a usable width and scroll horizontally
     const dur = tl ? tl.duration : 1;
     const px = (wall: number) => PAD + (wall / dur) * (tlw - PAD * 2);
+    pxRef.current = px;
     const wallAt = (x: number) => ((x - PAD) / (tlw - PAD * 2)) * dur;
     const svgH = RULER_H + LANE_H * 2 + GAP * 2 + (spec ? CURVE_H * 3 + 30 : 0);
     const aLen = itemA ? itemA.meta.duration / (tl?.rateA || 1) : 0;
@@ -565,10 +569,10 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                             </g>;
                         })}
                         {/* playhead with top marker */}
-                        {playX >= 0 && <>
-                            <line x1={px(playX)} y1={0} x2={px(playX)} y2={svgH} stroke="var(--accent)" strokeWidth={2} />
-                            <polygon points={`${px(playX) - 4},2 ${px(playX) + 4},2 ${px(playX)},9`} fill="var(--accent)" />
-                        </>}
+                        {playX >= 0 && <g ref={phRef} transform={`translate(${px(playXRef.current)},0)`}>
+                            <line x1={0} y1={0} x2={0} y2={svgH} stroke="var(--accent)" strokeWidth={2} />
+                            <polygon points="-4,2 4,2 0,9" fill="var(--accent)" />
+                        </g>}
                     </svg>
                 </div>
                 <div className="g-panels3">
