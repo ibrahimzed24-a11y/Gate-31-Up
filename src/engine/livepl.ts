@@ -39,6 +39,9 @@ export class LiveTap implements TapLike {
 interface Active { id: string; plugin: PluginFire['plugin']; handle: PluginHandle; from: 0 | 1; endT: number; leaves: boolean; startT: number; stopped: boolean }
 const TAIL: Record<string, number> = { echoOut: 6, reverbWash: 4.5, tapeStop: 0.3, filterSweep: 0.1, bassSwap: 0.1, beatRepeat: 0.1 };
 
+/** does the plugin take the deck out of the mix for good? Only when the armed transition fires it (the other deck takes over). A plugin the DJ fires by hand is an effect: the deck is released again after it ends. Beat Repeat never leaves. */
+export const pluginLeaves = (plugin: string, fromRunner: 0 | 1 | null): boolean => plugin !== 'beatRepeat' && fromRunner !== null;
+
 export class LivePlugins {
     private taps: [LiveTap, LiveTap] | null = null; private active: Active[] = []; private iv: ReturnType<typeof setInterval> | null = null;
     constructor(private e: Engine) {}
@@ -65,8 +68,9 @@ export class LivePlugins {
         const taps = this.tap(), ta = taps[o], tb = taps[1 - o];
         const handle = runPlugin(ctx, { a: ta, b: tb, aPre: A.plIn }, { plugin: f.plugin, startT, lengthBeats: f.lengthBeats, amount: f.amount, main: f.main, curve: f.curve, beat });
         ta.engage(now + 0.04); tb.engage(now + 0.04);
-        const endT = startT + f.lengthBeats * beat + (TAIL[f.plugin] ?? 0.1);
-        this.active.push({ id: f.instanceId, plugin: f.plugin, handle, from: o, endT, leaves: f.plugin !== 'beatRepeat', startT, stopped: false });
+        const leaves = pluginLeaves(f.plugin, fromRunner);
+        const endT = startT + f.lengthBeats * beat + (TAIL[f.plugin] ?? 0.1) + (leaves ? 0 : beat); // a hand-fired effect lets go one beat after its length
+        this.active.push({ id: f.instanceId, plugin: f.plugin, handle, from: o, endT, leaves, startT, stopped: false });
         if (f.plugin === 'tapeStop' && f.amount > 90) { const stopT = 0.2 + (f.main / 100) * 1.8; setTimeout(() => { if (A.playing) A.pause(); }, Math.max(0, (startT + stopT - now) * 1000)); } // the deck really stops when the tape does
         this.watch();
         return { startsInSec: startT - now, endsInSec: endT - now };
