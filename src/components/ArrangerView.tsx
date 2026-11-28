@@ -218,7 +218,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             const ids = saved.trackIds.filter((id) => items.some((i) => i.meta.id === id));
             const js = (saved.joins || []).filter((j) => ids.includes(j.aTrackId) && ids.includes(j.bTrackId));
             setTrackIds(ids);
-            setJoins(js);
+            setJoins(rejoin(ids, js)); // a saved set that lost transitions gets them rebuilt, so the panel never says to add tracks that are already there
         }
         try { const t = JSON.parse(localStorage.getItem(TAKES_KEY) || 'null'); if (t && t.takes) { setTakes(t.takes); setTakeIx(t.ix || {}); } } catch { /* ignore */ }
         setHydrated(true);
@@ -631,7 +631,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
                     onLoadDecks={onLoadDecks} onGridEdit={onGridEdit} />
                 {PLUGIN_ORDER.some((id) => PLUGIN_DEFS[id].audio) && <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} bpm={joins[openJ].masterBpm} locked={joins[openJ].locked} takes={{ count: takesFor(joins[openJ]).length, cur: curTake(joins[openJ]), onSwitch: (n) => switchTake(openJ!, n), onAdd: () => addTake(openJ!), onDelete: () => deleteTake(openJ!), onKeep: () => keepTake(openJ!) }} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />}
-            </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
+            </div> : <p className="g-empty">{trackIds.length >= 2 ? 'Pick the block between two tracks on the timeline to shape that transition.' : trackIds.length === 1 ? 'Add one more track from the library to get a transition.' : 'Add two tracks from the library to get a transition.'}</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">
                 
