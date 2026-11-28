@@ -347,7 +347,7 @@ export function App() {
     // Live transitions (shape + start point applied between the live decks)
     const livePlugins = React.useMemo(() => PLUGIN_ORDER.filter((id) => PLUGIN_DEFS[id].audio).map((id) => ({ ...newPlugin(id, 0), trigger: 'manual' as const })), []);
     const [firedPl, setFiredPl] = useState<string[]>([]); const [manualOnlyPl, setManualOnlyPl] = useState(false);
-    const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine); if (typeof window !== "undefined") (window as unknown as { __g31live?: LiveTransitionRunner }).__g31live = ltRunner.current; // verification handle
+    const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     const toggleAutoDjLive = () => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); };
     const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
