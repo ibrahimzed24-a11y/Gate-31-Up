@@ -468,6 +468,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 </select>
             </div>}
             {spec && effSpec && tl && itemA && itemB && <>
+                <div className="g-cardx g-cardhead">
                 <div className="g-row" style={{ fontSize: 12, color: 'var(--ink2)' }}>
                     <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{Math.round(spec.startBeatA * 10) / 10}</b> of A</span>
                     <span>B slide: <b>{spec.slideBeats > 0 ? '+' : ''}{spec.slideBeats}</b> beats</span>
@@ -506,6 +507,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <span className="g-sp" />
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
                 </div>}
+                </div>
+                <div className="g-cardgrid">
                 {cands.length > 0 && <div className="g-posrow" role="group" aria-label="Suggested transition positions">
                     <span className="g-klabel">POSITION</span>
                     {cands.map((c, i) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); const on = spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats;
@@ -519,6 +522,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
                 </div>}
                 <div className="g-posrow" role="group" aria-label="Vocal out"><VocalOutSwitch spec={spec} disabled={spec.locked} a={itemA?.meta} b={itemB?.meta} onChange={(patch) => setSpec({ ...spec, ...patch })} /> <AssistRow spec={spec} disabled={spec.locked} onChange={(ns) => { stopPreview(); setSpec(ns); }} /></div>
+                </div>
                 {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
