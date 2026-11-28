@@ -1,4 +1,5 @@
 'use client';
+import { Tip } from './Tip';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
 import { Bands, BAND_COLORS } from '../engine/bands';
@@ -467,7 +468,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         <span>TRACK B</span>
                         <button type="button" className="g-btn tiny" title="Track B 1 beat later" disabled={spec.locked} onClick={() => nudge('slide', 1)}>▶</button>
                     </span>
-                    <span className="g-arrmeta g-keyhelp" tabIndex={0} role="note" aria-label="Keyboard shortcuts" title="Space plays. Arrows nudge the blend, Shift = a bar. Alt + arrows slide the next track.">?</span>
+                    <Tip className="g-keyhelp" label="Keyboard shortcuts" text="Space plays. Arrows nudge the blend, Shift = a bar. Alt + arrows slide the next track.">?</Tip>
                     <span className="g-sp" />
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
                 </div>}
