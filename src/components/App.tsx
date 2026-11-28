@@ -403,6 +403,20 @@ export function App() {
     };
     const [, stick] = useState(0);
     useEffect(() => { perf.watch(); }, []);
+    // the active page survives a browser refresh: kept in the URL hash (#live, #studio/arranger, ...+settings)
+    const [navReady, setNavReady] = useState(false);
+    useEffect(() => {
+        const parts = window.location.hash.replace(/^#/, '').split('+');
+        const [m, tab] = parts[0].split('/');
+        if (m === 'studio') { setMode('studio'); if (tab === 'transition' || tab === 'arranger' || tab === 'auto' || tab === 'decks') setStudioTab(tab); }
+        if (parts.includes('settings')) setSetOpen(true);
+        setNavReady(true);
+    }, []);
+    useEffect(() => {
+        if (!navReady) return;
+        const h = '#' + (mode === 'studio' ? 'studio/' + studioTab : 'live') + (setOpen ? '+settings' : '');
+        if (window.location.hash !== h) window.history.replaceState(null, '', window.location.pathname + window.location.search + h);
+    }, [navReady, mode, studioTab, setOpen]);
     useEffect(() => { if (!setOpen) return; const iv = setInterval(() => stick((x) => x + 1), 1000); return () => clearInterval(iv); }, [setOpen]);
     const loadLoop = async (i: number, f: File) => { try { engine.init(); const t0 = performance.now(); const buf = await engine.decode(f); const t1 = performance.now(); const m = await engine.analyseAsync(buf, f.name); perf.recordLoad({ name: f.name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(performance.now() - t1), totalMs: Math.round(performance.now() - t0) }); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
