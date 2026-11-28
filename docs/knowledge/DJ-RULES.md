@@ -23,6 +23,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R19-sequencing-flow: smooth shaped fades, similar loudness between tracks, no sudden level step (limit 3 dB is a draft), ramped moves, no heavy processing of finished masters.
 - R20-level-balance: balance at the summed output, main first, no clipping, comparisons at matched level, volume paired with EQ space, judged in context.
 - R21-low-centre-mono: low end centred, blend mono safe, no lopsided image (1 dB limit is a draft).
+- R22-drum-vocal-knowledge: drum check cues (kick 60-80 Hz, rumble below 40 Hz, snare/hat 2-5 kHz) and vocal rules (one lead vocal, boost wide cut narrow). Not enforced yet.
 - R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.
@@ -42,3 +43,5 @@ Second Avid page (read in full 10:54): Mixing vs Mastering, https://www.avid.com
 Third Avid page (read in full 10:55): Volume Balancing, https://www.avid.com/pro-tools/learn/mixing/volume-balancing. Used: main element first with peaks -12 to -6 dB, level-matched reference comparison, no clipping, judge in context not solo, volume is not enough without EQ space. Read, NOT used: recording gain staging, session colour coding and templates, grouping, panning of unlike instruments (a DJ blend has two stereo masters).
 
 Fourth Avid page (read in full 10:56): Panning, https://www.avid.com/pro-tools/learn/mixing/audio-panning. Used: low frequencies centred, mono check, symmetry, sparing auto-pan. Read, NOT used: stage-realism panning of instruments, podcast, film, game and Dolby Atmos examples (a DJ blend has two finished stereo masters, the tool does not re-pan them).
+
+Fifth and sixth Avid pages (read in full 10:57): How to Mix Drums, https://www.avid.com/pro-tools/learn/mixing-drums, and How to EQ Vocals, https://www.avid.com/pro-tools/learn/vocal-mixing/vocal-eq. Code: src/knowledge/drumsvocals.ts. Used: kick and snare as foundation, drum frequency cues, drum and final peak levels, boost wide cut narrow, vocal frequency bands, one vocal at a time. Read, NOT used: mic naming and colour coding, drum bus routing, tom and overhead panning, compressor settings, reverb types, de-esser use.
