@@ -15,7 +15,7 @@ import { drawBandColumn, computeBands } from '../engine/bands';
 import { GRID_VERSION } from '../engine/beatgrid';
 import { ArrangerView } from './ArrangerView';
 import { LiveTransition } from './LiveTransition';
-import { deckMix } from '../engine/livetrans';
+import { deckMix, type TransitionSnapshot } from '../engine/livetrans';
 import { LiveTransitionRunner } from '../engine/livetrans';
 
 const engine = new Engine();
@@ -30,7 +30,7 @@ const demoBufs: Record<string, AudioBuffer> = {};
 const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
 const LOGO = <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden><path d="M14 52V30a18 18 0 0 1 36 0v22" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /><rect x="24" y="30" width="4.5" height="22" rx="2.2" fill="currentColor" /><rect x="31" y="22" width="4.5" height="30" rx="2.2" fill="var(--accent)" /><rect x="38" y="34" width="4.5" height="18" rx="2.2" fill="currentColor" /></svg>;
 
-function Wave({ deck }: { deck: () => Deck | null }) {
+function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => TransitionSnapshot | null; idx?: 0 | 1 }) {
     const zoom = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null);
     useEffect(() => {
         let raf = 0;
@@ -52,6 +52,11 @@ function Wave({ deck }: { deck: () => Deck | null }) {
             if (mx.filterHz !== null) { const f = mx.filterHz, c = (v: number) => Math.max(0, Math.min(1, v));
                 if (d.filt.type === 'lowpass') gn = [gn[0], gn[1] * c(f / 2500), gn[2] * c(f / 8000) ** 2];
                 else if (d.filt.type === 'highpass') gn = [gn[0] * c(120 / f) ** 2, gn[1] * c(1000 / f), gn[2]]; }
+            const sn = snap ? snap() : null;
+            if (sn && idx !== undefined) { const OW = o.width, OH = o.height, inv = sn.from === idx ? 'out' : 'in', bh = Math.max(3, Math.round(OH * 0.18));
+                oc.globalAlpha = 0.25; oc.fillStyle = ink; oc.fillRect(0, OH - bh, OW, bh); oc.globalAlpha = 0.95; oc.fillStyle = accent;
+                oc.fillRect(0, OH - bh, OW * (sn.phase === 'running' ? sn.progress : 0), bh);
+                oc.font = `${Math.round(10 * (window.devicePixelRatio || 1))}px sans-serif`; oc.fillText(sn.phase === 'armed' ? `transition ${inv} in ${Math.max(0, sn.secondsToStart).toFixed(1)}s` : `transition ${inv} ${Math.round(sn.progress * 100)}%`, 6, OH - bh - 4); oc.globalAlpha = 1; }
             const lvl = Math.min(1, Math.max(0, mx.gain / 0.9)) ** 0.5; gn = [gn[0] * lvl, gn[1] * lvl, gn[2] * lvl];
             for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; zc.globalAlpha = x < W / 2 ? 0.55 : 1;
                 if (bd && i < bd.low.length) drawBandColumn(zc, x, 2, mid, mid * 0.95, [bd.low[i], bd.mid[i], bd.high[i]], gn); else { const a = Math.max(1, hi[i] * mid * 0.95); zc.fillRect(x, mid - a, 1.6, a * 2); } }
@@ -483,8 +488,8 @@ export function App() {
         <div className="g-decks" data-dv={dv}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
             <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
-            <div className="g-waverow"><span className="g-wtag">A</span><Wave deck={() => (engine.ready ? engine.decks[0] : null)} /></div>
-            <div className="g-waverow"><span className="g-wtag">B</span><Wave deck={() => (engine.ready ? engine.decks[1] : null)} /></div>
+            <div className="g-waverow"><span className="g-wtag">A</span><Wave idx={0} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[0] : null)} /></div>
+            <div className="g-waverow"><span className="g-wtag">B</span><Wave idx={1} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[1] : null)} /></div>
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
                 <div className={'g-bpmlock' + (lockOn ? ' on' : '')}><span className="g-klabel">MASTER BPM</span><div className="g-row"><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM down" onClick={() => applyLock(lockOn, Math.max(60, +(lockVal - 0.5).toFixed(1)))}>-</button><input type="number" className="g-in" disabled={lockOn} readOnly={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); if (v >= 60 && v <= 200) applyLock(lockOn, v); else setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM up" onClick={() => applyLock(lockOn, Math.min(200, +(lockVal + 0.5).toFixed(1)))}>+</button></div>
                     <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button></div></div>
