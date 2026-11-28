@@ -527,94 +527,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
                 </section>
-                <section className="g-tcard" aria-label="Crossfade and EQ"><h3 className="g-tctitle">{embedded ? 'CROSSFADE AND EQ' : 'CURVES'}</h3>
-                {!embedded && <div className="g-tlwrap">
-                    <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
-                        onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline"
-                        onPointerDown={(e) => {
-                            // click or tap anywhere on the ruler or lanes: play from that point (handles stop propagation, so they never seek)
-                            if (e.button !== 0 || !tl || (e.target as Element).closest('[data-nopick]')) return;
-                            const r = e.currentTarget.getBoundingClientRect();
-                            const t = Math.max(0, Math.min(dur - 0.05, wallAt(e.clientX - r.left)));
-                            void play(t);
-                        }}>
-                        {/* bar ruler: ticks on every bar, labels on every 4th bar (mobile fix) */}
-                        {bars.map((b) => <g key={b.n}>
-                            <line x1={px(b.wall)} y1={14} x2={px(b.wall)} y2={svgH} stroke="var(--sh)" strokeWidth={b.n % 4 === 1 ? 1.6 : 0.7} opacity={b.n % 4 === 1 ? 0.9 : 0.45} />
-                            {(b.n - 1) % labelStep === 0 && <text x={px(b.wall) + 3} y={11} fontSize={9} fill="var(--ink2)">{b.n}</text>}
-                        </g>)}
-                        {/* lane A */}
-                        <rect x={px(0)} y={laneAy} width={Math.max(0, px(aLen) - px(0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
-                        {bandsOf?.(itemA.meta.id) ? bandPaths(itemA.meta, bandsOf(itemA.meta.id)!, 'A', laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA).map((d, k) => <path key={k} d={d} stroke={BAND_COLORS[k]} strokeWidth={1.3} opacity={0.92} />)
-                            : <path d={wavePath(itemA.meta, laneAy, LANE_H, px(0), px(aLen), 0, tl.rateA)} stroke="var(--wave)" strokeWidth={1.1} opacity={0.9} />}
-                        <text x={px(0) + 10} y={laneAy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK A</text>
-                        {/* lane B (offset by the slide) */}
-                        <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
-                        {bandsOf?.(itemB.meta.id) ? bandPaths(itemB.meta, bandsOf(itemB.meta.id)!, 'B', laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB).map((d, k) => <path key={k} d={d} stroke={BAND_COLORS[k]} strokeWidth={1.3} opacity={0.92} />)
-                            : <path d={wavePath(itemB.meta, laneBy, LANE_H, px(tl.wallB0), px(tl.wallB0 + bLen), tl.wallB0, tl.rateB)} stroke="var(--accent)" strokeWidth={1.1} opacity={0.75} />}
-                        {/* lane B body: grab to slide the whole clip (snaps to the beat, Shift = bar) */}
-                        <rect x={px(tl.wallB0)} y={laneBy} width={Math.max(0, px(tl.wallB0 + bLen) - px(tl.wallB0))} height={LANE_H} rx={10} fill="transparent" style={{ cursor: spec.locked ? 'default' : 'grab' }} onPointerDown={beginDrag({ kind: 'slide' })} />
-                        {/* overlap: where both tracks sound together */}
-                        {tl.wallAStop > tl.wallB0 && <g pointerEvents="none">
-                            <rect x={px(tl.wallB0)} y={laneAy} width={Math.max(0, px(tl.wallAStop) - px(tl.wallB0))} height={LANE_H * 2 + GAP} fill="var(--accent)" opacity={0.07} />
-                            {(() => { const zw = px(tl.wallAStop) - px(tl.wallB0), nb = Math.round((tl.wallAStop - tl.wallB0) / tl.beatLenMaster); const t = zw >= 170 ? `OVERLAP ${nb} BEATS` : zw >= 64 ? `${nb} BEATS` : ''; return t ? <text x={(px(tl.wallB0) + px(tl.wallAStop)) / 2} y={laneBy - 2} fontSize={9} fontWeight={700} letterSpacing={1} textAnchor="middle" fill="var(--ink2)" stroke="var(--inset)" strokeWidth={3} style={{ paintOrder: 'stroke' }}>{t}</text> : null; })()}
-                        </g>}
-                        <text x={px(tl.wallB0) + 10} y={laneBy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK B</text>
-                        {/* transition frame */}
-                        <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
-                            fill="var(--accent)" opacity={0.10} style={{ cursor: spec.locked ? 'default' : 'grab' }} onPointerDown={beginDrag({ kind: 'move' })} />
-                        <rect x={px(tl.wallStart)} y={laneAy - 3} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={frameH} rx={12}
-                            fill="none" stroke="var(--accent)" strokeWidth={1.6} opacity={0.8} />
-                        {(px(tl.wallEnd) - px(tl.wallStart)) >= 170 && <text x={(px(tl.wallStart) + px(tl.wallEnd)) / 2} y={laneAy - 3 + frameH / 2 + 3.5} fontSize={9.5} fontWeight={700} letterSpacing={2.5} fill="var(--ink)" textAnchor="middle" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRANSITION FRAME</text>}
-                        {/* capsule side handles (mockup style): left = start, right = length */}
-                        {([{ k: 'start' as const, x: px(tl.wallStart), v: spec.startBeatA, al: 'Drag: where the blend starts' }, { k: 'end' as const, x: px(tl.wallEnd), v: spec.lengthBeats, al: 'Drag: how long the transition lasts' }]).map((h) => {
-                            const cy = laneAy - 3 + frameH / 2;
-                            return <g key={h.k} data-nopick opacity={spec.locked ? 0.25 : 1} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: h.k })} role="slider" aria-label={h.al} aria-valuenow={h.v}>
-                                <rect x={h.x - 5.5} y={cy - 14} width={11} height={28} rx={5.5} fill="var(--hi)" stroke="var(--sh)" strokeWidth={1} />
-                                <line x1={h.x - 1.8} y1={cy - 6.5} x2={h.x - 1.8} y2={cy + 6.5} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
-                                <line x1={h.x + 1.8} y1={cy - 6.5} x2={h.x + 1.8} y2={cy + 6.5} stroke="var(--ink2)" strokeWidth={1.5} strokeLinecap="round" />
-                            </g>;
-                        })}
-                        {/* slide handle on lane B */}
-                        <circle data-nopick cx={px(tl.wallB0)} cy={laneBy + LANE_H / 2} r={6} fill="var(--hi)" stroke="var(--accent)" strokeWidth={2} opacity={spec.locked ? 0.25 : 0.95} style={{ cursor: 'ew-resize' }} onPointerDown={beginDrag({ kind: 'slide' })} aria-label="Drag: how far track B slides under track A" role="slider" aria-valuenow={spec.slideBeats} />
-                        {/* A stops here */}
-                        <line x1={px(tl.wallAStop)} y1={laneAy} x2={px(tl.wallAStop)} y2={laneAy + LANE_H} stroke="var(--ink2)" strokeDasharray="3 3" opacity={0.7} />
-                        {/* curve lanes (effective curves: what you see is what renders) */}
-                        {laneInfo.map((L, li) => {
-                            const top = li === 0 ? curvesY : li === 1 ? curvesY + CURVE_H + 6 : curvesY + CURVE_H * 2 + 12;
-                            return <g key={L.key}>
-                                <text x={PAD} y={top - 4} fontSize={9} fill="var(--ink2)" letterSpacing={1.5}>{L.label}</text>
-                                <rect x={px(tl.wallStart)} y={top} width={Math.max(6, px(tl.wallEnd) - px(tl.wallStart))} height={CURVE_H} rx={10} fill="var(--bg)" stroke="var(--sh)" strokeWidth={1} opacity={0.9} />
-                                {L.lines.map((ln) => <g key={ln.lane}>
-                                    <polyline points={curvePts(ln.lane, top)} fill="none" stroke={ln.color} strokeWidth={1.8} opacity={0.95} />
-                                    {effSpec.curves[ln.lane].map((p) => {
-                                        const x = px(tl.wallStart) + p.beat * beatPx;
-                                        const y = top + (1 - p.v) * CURVE_H;
-                                        return <circle key={p.beat} cx={x} cy={y} r={5.5} fill="var(--bg)" stroke={ln.color} strokeWidth={2} style={{ cursor: spec.locked ? 'default' : 'ns-resize' }} onPointerDown={beginDrag({ kind: 'pt', lane: ln.lane, beat: p.beat })} aria-label={`${ln.name} at beat ${p.beat}`} />;
-                                    })}
-                                </g>)}
-                            </g>;
-                        })}
-                        {/* playhead with top marker */}
-                        {playX >= 0 && <>
-                            <line ref={headLine} x1={px(playX)} y1={0} x2={px(playX)} y2={svgH} stroke="var(--accent)" strokeWidth={2} />
-                            <polygon ref={headTri} points={`${px(playX) - 4},2 ${px(playX) + 4},2 ${px(playX)},9`} fill="var(--accent)" />
-                        </>}
-                    </svg>
-                </div>}
-                <div className="g-tcrow g-tcurves">
-                <div className="g-faderrow">
-                            <VFader label="CROSSFADE" top="B" bottom="A" value={macros.xfade} onChange={setMacro('xfade')} onNudge={nudgeMacro('xfade')} disabled={spec.locked} />
-                </div>
-                        <div className="g-knobrow">
-                            <Knob label="LOW" value={macros.eqLow} onChange={setMacro('eqLow')} onNudge={nudgeMacro('eqLow')} disabled={spec.locked} />
-                            <Knob label="MID" value={macros.eqMid} onChange={setMacro('eqMid')} onNudge={nudgeMacro('eqMid')} disabled={spec.locked} />
-                            <Knob label="HIGH" value={macros.eqHigh} onChange={setMacro('eqHigh')} onNudge={nudgeMacro('eqHigh')} disabled={spec.locked} />
-                        </div>
-                <span className="g-cphint">Scale each band's swap depth; 12 o'clock keeps the drawn curve</span>
-                </div>
-                </section>
-                <section className="g-tcard" aria-label="Mix effects"><h3 className="g-tctitle">MIX EFFECTS</h3>
+                <section className="g-tcard" aria-label="Plugins and takes"><h3 className="g-tctitle">PLUGINS AND TAKES</h3>{slotPlugins}
+<div className="g-tfx" aria-label="Effects"><h4 className="g-tctitle">EFFECTS</h4>
                 <div className="g-tcrow g-tmix">
                 <div className="g-faderrow">
                             <VFader label="FILTER" top="HPF" bottom="LPF" value={macros.filter} onChange={setMacro('filter')} onNudge={nudgeMacro('filter')} disabled={spec.locked} />
@@ -638,8 +552,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         </div>
                         <span className="g-cphint">Real effects on the transition window; up to 3 active, beat-synced</span></div>
                 </div>
-                </section>
-                {slotPlugins && <section className="g-tcard" aria-label="Plugins and takes"><h3 className="g-tctitle">PLUGINS AND TAKES</h3>{slotPlugins}</section>}
+</div></section>
                 <section className="g-tcard g-tcplay" aria-label="Play and export">
                         <div className="g-btnrow">
                             <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play(0))}>{playing ? 'STOP' : 'PLAY MIX'}</button>
