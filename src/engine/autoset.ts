@@ -4,6 +4,7 @@ import type { TrackMeta } from './engine';
 import { camelotDistance, candidatesFor, candidateFields } from './position';
 import { defaultSpec, type TransitionSpec } from './studio';
 import { CHAINS, applyChain, suggestChain } from './chains';
+import { tempoVerdict } from '../analysis/tempoverdict';
 
 export interface AsTrack { id: string; bpm: number; camelot: string; bpmConf: number; /** false = the tempo is a guess: it is not used to order or to stretch (default true) */ bpmSure?: boolean; /** false = the key is a guess and is not used (default true) */ keySure?: boolean; /** loudness proxy, any scale: it is rescaled inside the set */ level: number; genre?: string }
 
@@ -16,10 +17,9 @@ export function levelOf(m: TrackMeta): number {
 export const BPM_SURE = 0.5, KEY_SURE = 0.35;
 /** step zero: is the tempo / key trustworthy? Tempo: the detector is confident, or the beat-grid analyser agrees with it. Key: the key detector's own confidence (unknown = not sure). */
 export function trust(m: TrackMeta): { bpmSure: boolean; keySure: boolean; bpmWhy: string; keyWhy: string } {
-    const g = m.grid, gridAgrees = !!g && g.overall_confidence >= 0.6 && m.bpm > 0 && Math.abs(g.tempo.global_bpm - m.bpm) / m.bpm < 0.015;
-    const bpmSure = m.bpm > 0 && (m.bpmConf >= BPM_SURE || gridAgrees);
+    const tv = tempoVerdict(m), bpmSure = tv.label === 'sure' || (tv.label === 'check' && !tv.octaveRisk && m.bpmConf >= BPM_SURE);
     const keySure = m.camelot !== '?' && m.keyConf !== undefined && m.keyConf >= KEY_SURE;
-    return { bpmSure, keySure, bpmWhy: bpmSure ? 'tempo sure' : 'tempo not sure', keyWhy: keySure ? 'key sure' : m.keyConf === undefined ? 'key not checked' : 'key not sure' };
+    return { bpmSure, keySure, bpmWhy: bpmSure ? 'tempo sure' : 'tempo not sure' + (tv.reasons.length ? ' (' + tv.reasons[0] + ')' : ''), keyWhy: keySure ? 'key sure' : m.keyConf === undefined ? 'key not checked' : 'key not sure' };
 }
 export const asTrack = (m: TrackMeta): AsTrack => { const t = trust(m); return { id: m.id, bpm: m.bpm, camelot: m.camelot, bpmConf: m.bpmConf, bpmSure: t.bpmSure, keySure: t.keySure, level: levelOf(m), genre: m.genre?.name }; };
 
