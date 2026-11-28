@@ -303,8 +303,12 @@ function scheduleBassSwap(pa: AudioParam, pb: AudioParam, tl: StudioTimeline, sp
         // gradual hand-off: over one bar centred on the swap beat, A's lows ease down while B's ease up (two basslines overlap for that bar, but each is below full level)
         const g0 = Math.max(0, S - 2), g1 = Math.min(L, S + 2);
         for (let i = 0; i < g0; i++) pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gA), w(i));
-        pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, g0)).gA), w(g0)); pa.linearRampToValueAtTime(cut, w(g1)); pa.setValueAtTime(cut, w(g1) + 0.001);
-        pb.setValueAtTime(cut, w(g0)); pb.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, g1)).gB), w(g1));
+        // equal-power in amplitude (a ramp in dB would leave a hole in the bass half-way): A runs cos, B runs sin, from the comp levels at g0 and g1
+        const aA = Math.pow(10, bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, g0)).gA) / 20), aB = Math.pow(10, bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, g1)).gB) / 20), N = Math.max(4, (g1 - g0) * 4);
+        const dbOf = (x: number) => Math.max(cut, 20 * Math.log10(Math.max(1e-6, x)));
+        pa.linearRampToValueAtTime(dbOf(aA), w(g0)); pb.setValueAtTime(cut, w(g0));
+        for (let k = 1; k <= N; k++) { const u = k / N, t = w(g0 + (g1 - g0) * u); pa.linearRampToValueAtTime(u >= 1 ? cut : dbOf(aA * Math.cos(u * Math.PI / 2)), t); pb.linearRampToValueAtTime(dbOf(aB * Math.sin(u * Math.PI / 2)), t); }
+        pa.setValueAtTime(cut, w(g1) + 0.001);
         for (let i = g1 + 1; i <= L; i++) pb.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gB), w(i));
         pb.linearRampToValueAtTime(0, w(L) + 0.5 * beatLenMaster);
         return;
