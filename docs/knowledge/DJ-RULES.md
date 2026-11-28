@@ -16,7 +16,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R11-genre-flow: not built yet.
 - R12-plain-ui: plain words, hover hints for technical names, no clutter, nothing unwired.
 - R13-kick-delay: calibration of the kick detector.
-- R14-drum-tail: core mixing rule, about 16 bars of drums as the tail. Not built yet.
+- R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.
 
