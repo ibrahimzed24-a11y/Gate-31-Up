@@ -155,6 +155,7 @@ export class LiveTransitionRunner {
         if (st.error !== undefined) return st.error;
         let aSrc = st.src, bar = '';
         if (shape.seamless && !at) { const sd = snapDownbeat(A.meta, st.src, 0.5 * (60 / A.meta.bpm)); if (sd === null) return 'No bar line found on the playing track for a bar-aligned start.'; aSrc = sd; bar = downbeats(A.meta).measured ? '' : ' (bar lines taken from the first beat: the beat grid is not confident)'; if (aSrc < A.pos() + 0.35 * A.rate) { const n = snapDownbeat(A.meta, aSrc + 0.5 * (60 / A.meta.bpm), 0); if (n === null) return 'No later bar line on the playing track.'; aSrc = n; } }
+        if (shape.seamless) { const un = ([[A, from], [B, 1 - from]] as const).filter(([d]) => !downbeats(d.meta!).sure).map(([, i]) => 'AB'[i]); if (un.length) bar += ` The bar line on deck ${un.join(' and ')} is a best guess: if the beats feel one beat off, press Bar +1 in the grid editor of that deck.`; }
         const ctx = e.ctx, now = ctx.currentTime, startAt = now + (aSrc - A.pos()) / A.rate, endAt = startAt + shape.lengthBeats * beatSec;
         const aEndAt = now + (A.buffer.duration - A.pos()) / A.rate;
         if (endAt + 0.5 > aEndAt) return 'The transition would not finish before the outgoing track ends. Choose an earlier start or a shorter transition.';

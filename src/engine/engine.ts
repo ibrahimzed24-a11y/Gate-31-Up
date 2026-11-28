@@ -334,12 +334,13 @@ export class Deck {
     private stopSrc() { if (this.braking) { this.braking = null; if (this.brakeT) { clearTimeout(this.brakeT); this.brakeT = null; } } if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
     // ---- Phase 2: grid corrections (saved with the track; the analyzer's own values are kept for Reset)
     private taps: number[] = [];
-    editGrid(op: 'half' | 'double' | 'first' | 'shift-' | 'shift+' | 'tap' | 'reset'): string {
+    editGrid(op: 'half' | 'double' | 'bar' | 'first' | 'shift-' | 'shift+' | 'tap' | 'reset'): string {
         const m = this.meta; if (!m || !this.buffer) return 'Load a track first.';
         if (!m.auto) m.auto = { bpm: m.bpm, firstBeat: m.firstBeat };
         const was = { bpm: m.bpm, firstBeat: m.firstBeat }; let note = '';
         if (op === 'half') { m.bpm = Math.max(40, m.bpm / 2); note = 'BPM halved'; }
         else if (op === 'double') { m.bpm = Math.min(300, m.bpm * 2); note = 'BPM doubled'; }
+        else if (op === 'bar') { if (m.bpm > 0) m.firstBeat += 60 / m.bpm; note = 'bar line moved one beat later (the 1 is now on the next beat)'; }
         else if (op === 'first') { m.firstBeat = this.pos(); note = 'first beat set at the playhead'; }
         else if (op === 'shift-' || op === 'shift+') { m.firstBeat += op === 'shift+' ? 0.005 : -0.005; note = 'grid moved 5 ms'; }
         else if (op === 'tap') {

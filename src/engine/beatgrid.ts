@@ -8,7 +8,7 @@ export interface BeatGrid {
     beat_events: BeatEvent[]; tempo_segments: { start_seconds: number; end_seconds: number; start_bpm: number; end_bpm: number }[];
     overall_confidence: number; low_confidence_reasons: string[]; user_corrections: unknown[];
 }
-export const GRID_VERSION = 'beatgrid-v2'; // v2: kick-weighted onsets + steadiness drift
+export const GRID_VERSION = 'beatgrid-v3'; // v2: kick-weighted onsets + steadiness drift
 const SR = 22050, N = 1024, HOP = 256;
 function fft(re: Float64Array, im: Float64Array) {
     const n = re.length;
@@ -26,17 +26,20 @@ function resample(x: Float32Array, from: number): Float32Array {
 /** onset strength: positive log-magnitude spectral flux, one value per HOP samples.
  *  Two bands are z-scored separately and added: the full band (about 40 Hz to 3.9 kHz) and a kick band (about 40 to 215 Hz, weighted 1.5x).
  *  Off-beat hats and noise only raise the full band, kicks raise both, so the grid locks onto the kick and not half a beat off. */
+/** per-frame extras for the downbeat pick (set by the last onsetStrength call): mid-band flux (claps, snares), kick-band level, full-band flux */
+export const aux: { mid: Float32Array; lowLvl: Float32Array; full: Float32Array } = { mid: new Float32Array(0), lowLvl: new Float32Array(0), full: new Float32Array(0) };
 export function onsetStrength(x: Float32Array): Float32Array {
-    const frames = Math.max(0, Math.floor((x.length - N) / HOP)), full = new Float32Array(frames), low = new Float32Array(frames);
+    const frames = Math.max(0, Math.floor((x.length - N) / HOP)), full = new Float32Array(frames), low = new Float32Array(frames), mid = new Float32Array(frames), lowLvl = new Float32Array(frames);
     const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
     const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180, kickHi = 10;
     for (let f = 0; f < frames; f++) {
         for (let i = 0; i < N; i++) { re[i] = x[f * HOP + i] * win[i]; im[i] = 0; }
-        fft(re, im); let flux = 0, kf = 0;
-        for (let k = lo; k < hi; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k]) / N * 8); const d = m - prev[k]; if (d > 0) { flux += d; if (k < kickHi) kf += d; } prev[k] = m; }
-        full[f] = flux; low[f] = kf;
+        fft(re, im); let flux = 0, kf = 0, mf = 0, ll = 0;
+        for (let k = lo; k < hi; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k]) / N * 8); const d = m - prev[k]; if (d > 0) { flux += d; if (k < kickHi) kf += d; if (k >= 28) mf += d; } if (k < 8) ll += m; prev[k] = m; }
+        full[f] = flux; low[f] = kf; mid[f] = mf; lowLvl[f] = ll / 6;
     }
     const z = (a: Float32Array) => { let mean = 0; for (const v of a) mean += v; mean /= a.length || 1; let sd = 0; for (const v of a) sd += (v - mean) ** 2; sd = Math.sqrt(sd / (a.length || 1)) || 1; for (let i = 0; i < a.length; i++) a[i] = (a[i] - mean) / sd; };
+    aux.mid = mid; aux.lowLvl = lowLvl; aux.full = full.slice();
     z(full); z(low);
     const env = new Float32Array(frames); for (let i = 0; i < frames; i++) env[i] = Math.max(0, full[i] + 1.5 * low[i]);
     let m2 = 0; for (const v of env) m2 += v; m2 /= env.length || 1; let sd2 = 0; for (const v of env) sd2 += (v - m2) ** 2; sd2 = Math.sqrt(sd2 / (env.length || 1)) || 1;
@@ -87,9 +90,15 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     // global tempo: least-squares slope of beat time against beat number (more exact than the median frame interval)
     let sx = 0, sy = 0, sxx = 0, sxy = 0; const nb = beats.length; beats.forEach((b, i) => { sx += i; sy += b; sxx += i * i; sxy += i * b; }); const slope = (nb * sxy - sx * sy) / (nb * sxx - sx * sx);
     const gbpm = 60 * FPS / (Number.isFinite(slope) && slope > 0 ? slope : med); grid.tempo.global_bpm = Math.round(gbpm * 100) / 100;
-    // downbeat: choose the phase (0-3) whose beats carry the most onset energy; confidence = margin over the runner-up
-    const sums = [0, 0, 0, 0]; strength.forEach((s, i) => { sums[i % 4] += s; }); const order = [0, 1, 2, 3].sort((a, b) => sums[b] - sums[a]); const phase = order[0];
-    grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sums[order[0]] - sums[order[1]]) / (sums[order[0]] || 1) * 4)) * 100) / 100;
+    // downbeat: score each bar phase (0-3) with three cues, each z-scored over the beats. (1) backbeat: claps and snares sit on beats 2 and 4, so the beat before them is the 1.
+    // (2) low-band level: bass and kick are strongest on the 1 and change at the bar line. (3) full-band accents (crashes, chord hits) on the 1.
+    // Plain onset strength alone cannot tell the phases apart on a four-on-the-floor kick (every beat the same), which is why it is not used by itself.
+    const at = (a: Float32Array, i: number) => { let m = 0; for (let k = Math.max(0, i - 1); k <= Math.min(a.length - 1, i + 1); k++) if (a[k] > m) m = a[k]; return m; };
+    const cue = (a: Float32Array) => { const v = beats.map((i) => at(a, i)), mu = v.reduce((p, c) => p + c, 0) / (v.length || 1); let sd = 0; for (const q of v) sd += (q - mu) ** 2; sd = Math.sqrt(sd / (v.length || 1)) || 1; return v.map((q) => (q - mu) / sd); };
+    const cm = cue(aux.mid), cl = cue(aux.lowLvl), cf = cue(aux.full);
+    const phaseScore = (ph: number) => { let back = 0, low = 0, acc = 0, nb = 0; for (let i = 0; i < beats.length; i++) { const r = ((i - ph) % 4 + 4) % 4; const sg = r === 0 ? 1 : -1 / 3; low += sg * cl[i]; acc += sg * cf[i]; back += (r === 1 || r === 3 ? 1 : r === 0 ? -1 : 0) * 0.5 * cm[i] * (r === 2 ? 0 : 1); nb++; } return (1.0 * back + 0.8 * low + 0.6 * acc) / (nb || 1); };
+    const sc = [0, 1, 2, 3].map(phaseScore), order = [0, 1, 2, 3].sort((a, b) => sc[b] - sc[a]); const phase = order[0];
+    grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sc[order[0]] - sc[order[1]]) / 0.25)) * 100) / 100;
     const smax = Math.max(...strength) || 1, tms = beats.map((b) => (b * HOP + N / 2) / SR - ONSET_LAG); // frame centre in seconds
     grid.beat_events = tms.map((t, i) => { const bi = i - phase; return { time_seconds: Math.round(t * 1000) / 1000, source_sample: Math.round(t * sampleRate), beat_index: i, bar_index: Math.floor(bi / 4), beat_in_bar: ((bi % 4) + 4) % 4 + 1, confidence: Math.round(Math.min(1, strength[i] / smax) * 100) / 100, source: 'algorithm' as const }; });
     // tempo segments from windows of 16 beats
