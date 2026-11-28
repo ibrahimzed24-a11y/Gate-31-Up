@@ -7,7 +7,11 @@ Goal: the DJ never touches a terminal. The GENERATE tab is the whole experience.
 1. **App start (or first GENERATE open):** spawn the engine as a child process:
    - dev/repo layout: `generator/.venv/bin/python generator/server.py`
    - packaged layout: run the frozen engine binary (PyInstaller bundle of
-     `server.py` + `download.py`; CPU-only torch wheel keeps it lean)
+     `server.py` + `download.py`; CPU-only torch keeps it lean)
+   - IMPORTANT for Intel Macs: freeze on the GitHub Actions `macos-13` runner
+     from a miniforge env (`generator/environment.mac-intel.yml`) - PyPI has no
+     torch for macOS x86_64 since 2.2.2, conda-forge ships pytorch 2.14.1 for
+     osx-64. Freeze with Python 3.12, deployment target macOS 12+.
    - env: `GATE31_WEIGHTS=<app data dir>/engine-weights` so weights live with
      the app's data, not the repo
    - stdout/stderr -> the app's log file

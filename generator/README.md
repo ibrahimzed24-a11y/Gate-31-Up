@@ -23,15 +23,17 @@ Every render is quality-checked (clipping, silence, DC offset) and club-mastered
 
 ## Setup (once)
 
-You need Python 3.10+ and, for the best mastering, ffmpeg (optional but recommended).
-
-**macOS:**
+**macOS (Intel and Apple Silicon):**
 ```bash
 cd generator
 ./start.sh
 ```
+On Intel Macs `start.sh` sets up miniforge automatically (PyPI stopped shipping
+torch for Intel Macs after torch 2.2.2 and the engine needs torch >= 2.4;
+conda-forge still builds it for osx-64). On Apple Silicon and Linux a plain
+pip venv is used. ffmpeg is optional but recommended for the best mastering.
 
-**Windows (PowerShell):**
+**Windows (PowerShell, Python 3.10+):**
 ```powershell
 cd generator
 python -m venv .venv

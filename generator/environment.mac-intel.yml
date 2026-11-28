@@ -1,0 +1,21 @@
+# Gate 31 Generate Engine - macOS Intel (x86_64) environment.
+# Why conda: PyPI stopped shipping torch wheels for Intel Macs after torch 2.2.2,
+# but conda-forge still builds current pytorch for osx-64 (verified: 2.14.1).
+# diffusers' AceStepPipeline needs torch >= 2.4 in practice, so pip cannot give
+# an Intel Mac a compatible torch - conda-forge can.
+name: gate31-engine
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pytorch=2.14.1
+  - pip
+  - pip:
+      - "diffusers>=0.38.0"
+      - "transformers>=4.46"
+      - "accelerate>=1.0"
+      - "safetensors>=0.4"
+      - "soundfile>=0.12"
+      - "numpy>=1.26"
+      - "fastapi>=0.115"
+      - "uvicorn>=0.30"
