@@ -410,7 +410,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                         disabled={inSet} onClick={() => { addTrack(i.meta.id); setLibOpen(false); }}
                         aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
                         <RowWave hi={i.meta.hi} bands={bandMap[i.meta.id] ?? i.meta.bands} color={laneColor(Math.max(0, items.findIndex((x) => x.meta.id === i.meta.id)))} />
-                        <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
+                        <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.grid?.tempo.variable ? '⚠ ' : ''}{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
                         <span className="g-libadd" title={inSet ? 'In the set' : 'Add to the set'}>{inSet ? '✓' : '+'}</span>
                     </button>; })}
                     {!shown.length && <p className="g-empty">No track matches "{query}".</p>}
@@ -426,7 +426,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                     <div style={{ height: RULER_H }} className="g-tlcorner"><span className="g-ptitle">TRACKS</span></div>
                     {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '')} style={{ height: LANE_H }}>
                         <span className="g-arrnum" style={{ background: laneColor(ix) }}>{ix + 1}</span>
-                        <span className="g-tlhn"><b title={it.meta.name}>{it.meta.name}</b><span className="g-arrmeta">{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
+                        <span className="g-tlhn"><b title={it.meta.name}>{it.meta.name}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? '⚠ ' : ''}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
                         <span className="g-tlhb">
                             <button type="button" aria-label={`Move ${it.meta.name} earlier`} disabled={ix === 0} onClick={() => moveTrack(ix, ix - 1)}>▲</button>
                             <button type="button" aria-label={`Move ${it.meta.name} later`} disabled={ix === nLanes - 1} onClick={() => moveTrack(ix, ix + 1)}>▼</button>
