@@ -1,11 +1,11 @@
 'use client';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import type { Engine } from '../engine/engine';
 import type { StudioHandle } from '../engine/studio';
 import {
     TransitionSpec, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS,
 } from '../engine/studio';
-import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet } from '../engine/arranger';
+import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
 import { StudioView, StudioItem } from './StudioView';
 
 const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -29,23 +29,59 @@ function MiniCurve({ spec }: { spec: TransitionSpec }) {
     </svg>;
 }
 
-export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, onImport }: {
+
+/** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
+function Waveform({ hi, from, to, width, height }: { hi: Float32Array; from: number; to: number; width: number; height: number }) {
+    const ref = useRef<HTMLCanvasElement | null>(null);
+    useEffect(() => {
+        const c = ref.current; if (!c) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        c.width = Math.round(width * dpr); c.height = Math.round(height * dpr);
+        const g = c.getContext('2d'); if (!g) return;
+        g.clearRect(0, 0, c.width, c.height);
+        const css = getComputedStyle(c);
+        g.fillStyle = css.getPropertyValue('--accent').trim() || '#19A9DC';
+        g.globalAlpha = 0.85;
+        const i0 = Math.max(0, Math.floor(from * 100)), i1 = Math.min(hi.length, Math.max(i0 + 1, Math.ceil(to * 100)));
+        const mid = c.height / 2, per = (i1 - i0) / c.width;
+        let mx = 0; for (let i = i0; i < i1; i++) if (hi[i] > mx) mx = hi[i];
+        const norm = mx > 0 ? 1 / mx : 1;
+        for (let x = 0; x < c.width; x += Math.max(1, Math.round(dpr))) {
+            let m = 0; const a = i0 + Math.floor(x * per), b = Math.min(i1, i0 + Math.max(Math.floor((x + 1) * per), Math.floor(x * per) + 1));
+            for (let i = a; i < b; i++) if (hi[i] > m) m = hi[i];
+            const h = Math.max(1, m * norm * (c.height * 0.44));
+            g.fillRect(x, mid - h, Math.max(1, Math.round(dpr) - (dpr > 1 ? 0 : 0)), h * 2);
+        }
+    }, [hi, from, to, width, height, typeof document !== 'undefined' ? document.documentElement.dataset.theme : '']);
+    return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
+}
+
+export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled }: {
     engine: Engine;
     items: StudioItem[];
     demoBufs: Record<string, AudioBuffer>;
     setStatus: (s: string) => void;
     onLoadDecks: (a: StudioItem, b: StudioItem) => void;
     onImport?: (files: FileList) => void;
+    /** the Auto assistants panel (set key, auto-sync, Auto-DJ), owned by App */
+    assistants?: ReactNode;
+    /** a library row sent to Studio from Live: add that track to the set once */
+    addRequest?: { id: string; n: number } | null;
+    onAddHandled?: () => void;
 }) {
     const [trackIds, setTrackIds] = useState<string[]>([]);
     const [joins, setJoins] = useState<TransitionSpec[]>([]);
     const [openJoin, setOpenJoin] = useState<number | null>(null);
         const [showAdv, setShowAdv] = useState(false);
+    const [libOpen, setLibOpen] = useState(false);
+    const [asstOpen, setAsstOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [zoom, setZoom] = useState(1);
+    const [boxW, setBoxW] = useState(900);
+    const scrollRef = useRef<HTMLDivElement | null>(null);
     const [exportPct, setExportPct] = useState<number | null>(null);
     const [hydrated, setHydrated] = useState(false);
     const bufsRef = useRef(new Map<string, AudioBuffer>());
-    const rowRefs = useRef(new Map<number, HTMLElement>());
-    const dragIx = useRef<number | null>(null);
     const handleRef = useRef<StudioHandle | null>(null);
     const [playing, setPlaying] = useState(false);
     const [preparing, setPreparing] = useState(false);
@@ -87,6 +123,11 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         if (hydrated) saveSet({ name: 'My set', trackIds, joins });
     }, [trackIds, joins, hydrated]);
 
+        useEffect(() => {
+        const el = scrollRef.current; if (!el) return;
+        const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth);
+        return () => ro.disconnect();
+    }, [items.length]);
     const setBpm = joins.length ? joins[0].masterBpm : 120;
 
     /** keep a join object when its pair still exists after a reorder/removal; otherwise a fresh default at the set BPM */
@@ -99,12 +140,19 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
             return { ...defaultSpec(ma, mb), masterBpm: setBpm };
         });
 
+    const lastReq = useRef(0);
+    useEffect(() => {
+        if (!addRequest || !hydrated || addRequest.n === lastReq.current) return;
+        lastReq.current = addRequest.n;
+        if (items.some((i) => i.meta.id === addRequest.id) && !trackIds.includes(addRequest.id)) addTrack(addRequest.id);
+        onAddHandled?.();
+    }, [addRequest, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
     const addTrack = (id: string) => {
         const ids = [...trackIds, id];
         setTrackIds(ids);
         setJoins((prev) => rejoin(ids, prev));
         const it = items.find((i) => i.meta.id === id);
-        setStatus(`Arranger: "${it?.meta.name}" added to the set (${ids.length} tracks).`);
+        setStatus(`Studio: "${it?.meta.name}" added to the set (${ids.length} tracks).`);
     };
     const removeTrack = (ix: number) => {
         const ids = trackIds.filter((_, k) => k !== ix);
@@ -124,25 +172,12 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         setJoins((prev) => prev.map((j) => ({ ...j, masterBpm: b })));
     };
 
-    // pointer-drag reorder on the handle; live-moves the row under the pointer
-    const onHandleMove = (e: React.PointerEvent) => {
-        const from = dragIx.current; if (from === null) return;
-        let best = -1, bestD = Infinity;
-        rowRefs.current.forEach((el, ix) => {
-            const r = el.getBoundingClientRect();
-            const d = Math.abs(e.clientY - (r.top + r.height / 2));
-            if (d < bestD) { bestD = d; best = ix; }
-        });
-        if (best >= 0 && best !== from) { moveTrack(from, best); dragIx.current = best; }
-    };
-
     const metas = useMemo(() => trackIds.map((id) => items.find((i) => i.meta.id === id)?.meta).filter((m): m is NonNullable<typeof m> => !!m), [trackIds, items]);
-    const plan = useMemo(() => {
-        if (metas.length < 1) return null;
-        if (metas.length === 1) return { duration: metas[0].duration };
-        if (joins.length !== metas.length - 1) return null;
+    const plan = useMemo<SetPlan | null>(() => {
+        if (metas.length < 2 || joins.length !== metas.length - 1) return null;
         try { return planSet(joins, metas); } catch { return null; }
     }, [metas, joins]);
+    const totalSec = plan ? plan.duration : metas.length === 1 ? metas[0].duration : 0;
 
     const bufFor = async (it: StudioItem): Promise<AudioBuffer> => {
         const c = bufsRef.current; const hit = c.get(it.meta.id); if (hit) return hit;
@@ -184,122 +219,139 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         setExportPct(null);
     };
 
-    if (!items.length) return <div className="g-panel" style={{ marginTop: 12 }}><span className="g-ptitle">ARRANGER</span><p className="g-empty">Import tracks in the library first, then build your set here.</p></div>;
-
+    const LANE_H = 76, RULER_H = 30, HDR_W = 150;
+    const fitPps = Math.max(2, (boxW - 24) / Math.max(60, totalSec + 6));
+    const pps = fitPps * zoom;
+    const canvasW = Math.max(boxW, Math.ceil((totalSec + 6) * pps));
+    const nLanes = trackIds.length;
+    const lanes = trackIds.map((id, ix) => {
+        const it = items.find((i) => i.meta.id === id);
+        if (!it) return null;
+        let start = 0, stop = it.meta.duration, srcOff = 0, rate = 1;
+        if (plan) {
+            start = plan.starts[ix]; stop = plan.trackStop[ix];
+            srcOff = ix > 0 ? plan.tls[ix - 1].tBin : 0;
+            rate = ix < joins.length ? plan.tls[ix].rateA : plan.tls[ix - 1].rateB;
+        }
+        return { it, ix, start, stop, srcOff, rate };
+    }).filter((l): l is NonNullable<typeof l> => !!l);
     const nowIx = (() => {
-        if (!playing || !plan || !('starts' in plan)) return -1;
-        const p = plan as ReturnType<typeof planSet>; let k = 0;
-        for (let i = 0; i < p.starts.length; i++) if (playX >= p.starts[i]) k = i;
-        return k;
+        if (!playing || !plan) return -1;
+        let k = 0; for (let i = 0; i < plan.starts.length; i++) if (playX >= plan.starts[i]) k = i; return k;
     })();
-    const remaining = items.filter((i) => !trackIds.includes(i.meta.id));
+    useEffect(() => { if (openJoin !== null) inspRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [openJoin]);
+    // keep the playhead in view while playing
+    useEffect(() => {
+        const el = scrollRef.current; if (!playing || !el) return;
+        const x = playX * pps;
+        if (x < el.scrollLeft + 20 || x > el.scrollLeft + el.clientWidth - 60) el.scrollLeft = Math.max(0, x - el.clientWidth * 0.25);
+    }, [playX, playing, pps]);
+    const tick = pps >= 14 ? 10 : pps >= 7 ? 20 : pps >= 3.5 ? 30 : 60;
+    const ticks: number[] = []; for (let t = 0; t <= totalSec + 6; t += tick) ticks.push(t);
+    const barPx = (4 * 60 / Math.max(60, setBpm)) * pps;
+    const q = query.trim().toLowerCase();
+    const shown = items.filter((i) => !q || i.meta.name.toLowerCase().includes(q));
+    const inspRef = useRef<HTMLElement | null>(null);
+    const openJ = openJoin !== null && joins[openJoin] ? openJoin : null;
+    const importBtn = onImport ? <label className="g-btn tiny file">IMPORT<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) onImport(e.target.files); e.target.value = ''; }} /></label> : null;
 
-    return <div style={{ marginTop: 12 }}>
-        <section className="g-panel">
-            <div className="g-studiohead">
-                <span className="g-studioh1">GATE 31 <em>ARRANGER</em></span>
-                <button type="button" className={'g-gearbtn' + (showAdv ? ' on' : '')} aria-label="Arranger settings" aria-expanded={showAdv} title="Arranger settings" onClick={() => setShowAdv((v) => !v)}>
-                    <svg width={17} height={17} viewBox="0 0 24 24" aria-hidden>
-                        <circle cx={12} cy={12} r={3.2} fill="none" stroke="currentColor" strokeWidth={1.8} />
-                        {Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return <line key={i} x1={12 + 5.2 * Math.cos(a)} y1={12 + 5.2 * Math.sin(a)} x2={12 + 8.6 * Math.cos(a)} y2={12 + 8.6 * Math.sin(a)} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" />; })}
-                    </svg>
-                </button>
-            </div>
-            {showAdv && <div className="g-row" style={{ marginTop: 4 }}>
-                <span className="g-klabel" title="One master BPM drives every join in this version">ONE BPM FOR THE WHOLE SET</span>
-                <span className="g-sp" />
-                <button type="button" className="g-btn tiny" onClick={() => { clearSet(); setTrackIds([]); setJoins([]); setOpenJoin(null); setStatus('Arranger: set cleared on this device.'); }}>CLEAR SET</button>
-            </div>}
+    if (!items.length) return <div className="g-panel" style={{ marginTop: 12 }}><span className="g-ptitle">STUDIO</span><p className="g-empty">Your library is empty. Import tracks, then build your set here.</p><div className="g-row" style={{ justifyContent: 'center' }}>{importBtn}</div></div>;
 
-            {/* master bar: set BPM, total duration, export */}
-            <div className="g-arrmaster">
-                <div className="g-arrbpm">
-                    <span className="g-ptitle">MASTER BPM</span>
-                    <div className="g-bpm">
-                        <button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button>
-                        <span className="g-bpmn" aria-live="polite">{setBpm.toFixed(0)}</span>
-                        <button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button>
+    return <div className="g-studio">
+        {/* transport bar */}
+        <div className="g-trans">
+            <button type="button" className={'g-tplay' + (playing ? ' on' : '')} disabled={metas.length < 2 || !joins.length || preparing}
+                aria-label={playing ? 'Stop the set preview' : 'Play the whole set from the start, with transitions and effects'} onClick={() => void playSet()}>
+                {playing ? <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden><rect x={2} y={2} width={12} height={12} rx={2} fill="currentColor" /></svg>
+                    : <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden><path d="M3 1.5v13l11-6.5z" fill="currentColor" /></svg>}
+                <span>{preparing ? 'PREPARING…' : playing ? 'STOP' : 'PLAY SET'}</span>
+            </button>
+            <div className="g-tread" aria-live="off"><span className="g-ptitle">POSITION</span><span className="g-tnum">{fmt(playing ? playX : 0)} <i>/ {totalSec ? fmt(totalSec) : '–:––'}</i></span></div>
+            <div className="g-tread"><span className="g-ptitle">SET BPM</span>
+                <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span></div>
+            <span className="g-sp" />
+            <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 6} onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button></div>
+            {assistants && <button type="button" className={'g-btn tiny' + (asstOpen ? ' on' : '')} aria-expanded={asstOpen} onClick={() => setAsstOpen((v) => !v)}>ASSISTANTS</button>}
+            <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
+            <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
+                aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'} onClick={() => void exportSet()}>
+                {exportPct !== null ? <>EXPORTING {Math.round(exportPct * 100)}%<i className="g-arrprog" style={{ width: `${Math.round(exportPct * 100)}%` }} /></> : 'EXPORT SET'}
+            </button>
+        </div>
+        {assistants && asstOpen && <section className="g-panel g-autopanel" style={{ marginTop: 10 }}><span className="g-ptitle">ASSISTANTS</span>{assistants}</section>}
+
+        <div className="g-studiobody">
+            {/* library: always visible on laptop, a drawer on phones */}
+            <aside className={'g-lib' + (libOpen ? ' open' : '')} aria-label="Library">
+                <div className="g-row"><span className="g-ptitle">LIBRARY</span><span className="g-sp" />{importBtn}</div>
+                <input className="g-libsearch" type="search" placeholder="Search tracks" aria-label="Search library" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <div className="g-liblist" role="list">
+                    {shown.map((i) => { const inSet = trackIds.includes(i.meta.id); return <button type="button" role="listitem" key={i.meta.id} className={'g-librow' + (inSet ? ' in' : '')} draggable={!inSet}
+                        onDragStart={(e) => { e.dataTransfer.setData('text/g31-track', i.meta.id); e.dataTransfer.effectAllowed = 'copy'; }}
+                        disabled={inSet} onClick={() => { addTrack(i.meta.id); setLibOpen(false); }}
+                        aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
+                        <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
+                        <span className="g-libadd">{inSet ? 'IN SET' : '+'}</span>
+                    </button>; })}
+                    {!shown.length && <p className="g-empty">No track matches "{query}".</p>}
+                </div>
+                <p className="g-libhint">Tap a track to add it to the end of the set, or drag it onto the timeline.</p>
+            </aside>
+
+            {/* timeline */}
+            <section className="g-tl" aria-label="Set timeline"
+                onDragOver={(e) => { if (e.dataTransfer.types.includes('text/g31-track')) e.preventDefault(); }}
+                onDrop={(e) => { const id = e.dataTransfer.getData('text/g31-track'); if (id && !trackIds.includes(id)) { e.preventDefault(); addTrack(id); } }}>
+                <div className="g-tlhead" style={{ width: HDR_W }}>
+                    <div style={{ height: RULER_H }} className="g-tlcorner"><span className="g-ptitle">TRACKS</span></div>
+                    {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '')} style={{ height: LANE_H }}>
+                        <span className="g-arrnum">{String(ix + 1).padStart(2, '0')}</span>
+                        <span className="g-tlhn"><b title={it.meta.name}>{it.meta.name}</b><span className="g-arrmeta">{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
+                        <span className="g-tlhb">
+                            <button type="button" aria-label={`Move ${it.meta.name} earlier`} disabled={ix === 0} onClick={() => moveTrack(ix, ix - 1)}>▲</button>
+                            <button type="button" aria-label={`Move ${it.meta.name} later`} disabled={ix === nLanes - 1} onClick={() => moveTrack(ix, ix + 1)}>▼</button>
+                            <button type="button" aria-label={`Remove ${it.meta.name} from the set`} onClick={() => removeTrack(ix)}>✕</button>
+                        </span>
+                    </div>)}
+                    <div className="g-tlh gen" style={{ height: LANE_H - 18 }}><span className="g-ptitle">GENERATE</span></div>
+                </div>
+                <div className="g-tlscroll" ref={scrollRef}>
+                    <div className="g-tlcanvas" style={{ width: canvasW, height: RULER_H + nLanes * LANE_H + (LANE_H - 18) + 6, ['--bar' as string]: `${barPx}px` }}>
+                        <div className="g-ruler" style={{ height: RULER_H }}>{ticks.map((t) => <span key={t} style={{ left: t * pps }}>{fmt(t)}</span>)}</div>
+                        <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
+                        {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
+                            style={{ left: start * pps, width: Math.max(8, (stop - start) * pps), top: RULER_H + ix * LANE_H + 6, height: LANE_H - 12 }}>
+                            <Waveform hi={it.meta.hi} from={srcOff} to={srcOff + (stop - start) * rate} width={Math.max(8, Math.round((stop - start) * pps))} height={LANE_H - 12} />
+                            <span className="g-clipname">{it.meta.name}</span>
+                        </div>)}
+                        {plan && joins.map((j, k) => {
+                            const x0 = plan.joinStart[k] * pps, w = Math.max(14, (plan.joinEnd[k] - plan.joinStart[k]) * pps);
+                            return <button type="button" key={k} className={'g-zone' + (openJ === k ? ' on' : '')} aria-expanded={openJ === k}
+                                aria-label={`Transition ${k + 1}: ${j.lengthBeats} beats, ${j.fx.filter((f) => f.on).length} effects on. Tap to ${openJ === k ? 'close' : 'open'} the editor.`}
+                                style={{ left: x0, width: w, top: RULER_H + k * LANE_H + 2, height: LANE_H * 2 - 4 }}
+                                onClick={() => setOpenJoin(openJ === k ? null : k)}>
+                                {w > 30 && <span className="g-zlen">{w > 60 ? `${j.lengthBeats} BEATS` : j.lengthBeats}</span>}{w > 60 && <><MiniCurve spec={j} />{w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}</>}
+                            </button>;
+                        })}
+                        <div className="g-genlane" style={{ top: RULER_H + nLanes * LANE_H + 6, height: LANE_H - 18 }}><span>AI-generated tracks will land here</span></div>
+                        {playing && <div className="g-playhead" style={{ left: playX * pps }} />}
+                        {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
                     </div>
                 </div>
-                <div className="g-arrdur">
-                    <span className="g-ptitle">TOTAL SET</span>
-                    <span className="g-bpmn">{plan ? fmt(plan.duration) : '–:––'}</span>
-                </div>
-                <button type="button" className={'g-arrexport' + (playing ? ' busy' : '')} disabled={metas.length < 2 || !joins.length || preparing}
-                    aria-label={playing ? 'Stop the set preview' : 'Play the whole set from the start, with transitions and effects'}
-                    onClick={() => void playSet()}>
-                    {preparing ? 'PREPARING…' : playing ? 'STOP' : 'PLAY SET'}
-                </button>
-                <button type="button" className={'g-arrexport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
-                    aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'}
-                    onClick={() => void exportSet()}>
-                    {exportPct !== null ? <>EXPORTING {Math.round(exportPct * 100)}%<i className="g-arrprog" style={{ width: `${Math.round(exportPct * 100)}%` }} /></> : 'EXPORT SET'}
-                </button>
-            </div>
+            </section>
+        </div>
 
-            {playing && plan && <div className="g-arrnow" role="progressbar" aria-label="Set playback position" aria-valuemin={0} aria-valuemax={Math.round(plan.duration)} aria-valuenow={Math.round(playX)}>
-                <span className="g-arrnowt">{fmt(playX)} / {fmt(plan.duration)}</span>
-                <span className="g-arrbar"><i style={{ width: `${Math.min(100, (playX / Math.max(1, plan.duration)) * 100)}%` }} /></span>
-            </div>}
-
-            {/* the set: track rows with a transition slot between each pair */}
-            <div className="g-arrlist" onPointerMove={onHandleMove} onPointerUp={() => { dragIx.current = null; }} onPointerCancel={() => { dragIx.current = null; }}>
-                {trackIds.map((id, ix) => {
-                    const it = items.find((i) => i.meta.id === id);
-                    if (!it) return null;
-                    const j = ix > 0 ? joins[ix - 1] : null;
-                    return <React.Fragment key={id}>
-                        {j && <>
-                            <button type="button" className={'g-arrslot' + (openJoin === ix - 1 ? ' on' : '')}
-                                aria-expanded={openJoin === ix - 1}
-                                aria-label={`Transition ${ix}: ${j.lengthBeats} beats, ${j.fx.filter((f) => f.on).length} effects on. Tap to ${openJoin === ix - 1 ? 'close' : 'open'} the editor.`}
-                                onClick={() => setOpenJoin(openJoin === ix - 1 ? null : ix - 1)}>
-                                <span className="g-arrbeats">{j.lengthBeats} BEATS</span>
-                                <MiniCurve spec={j} />
-                                <span className="g-arrchips">
-                                    {j.fx.filter((f) => f.on).map((f, k) => <span key={k} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}
-                                </span>
-                                <span className="g-arrchev" aria-hidden>›</span>
-                            </button>
-                            {openJoin === ix - 1 && <div className="g-arredit">
-                                <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
-                                    selA={j.aTrackId} selB={j.bTrackId} embedded
-                                    specCtl={j} onSpecChange={(ns) => setJoins((prev) => prev.map((x, k) => (k === ix - 1 ? ns : x)))}
-                                    onLoadDecks={onLoadDecks} />
-                            </div>}
-                        </>}
-                        <div className={'g-artrack' + (playing && nowIx === ix ? ' now' : '')} ref={(el) => { if (el) rowRefs.current.set(ix, el); else rowRefs.current.delete(ix); }}>
-                            <button type="button" className="g-arrhandle" aria-label={`Track ${ix + 1} ${it.meta.name}: drag to reorder, or use arrow keys`} style={{ touchAction: 'none' }}
-                                onPointerDown={(e) => { e.preventDefault(); (e.target as Element).setPointerCapture(e.pointerId); dragIx.current = ix; }}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'ArrowUp') { moveTrack(ix, ix - 1); e.preventDefault(); }
-                                    if (e.key === 'ArrowDown') { moveTrack(ix, ix + 1); e.preventDefault(); }
-                                }}>
-                                <svg width={12} height={18} viewBox="0 0 12 18" aria-hidden>{[0, 1, 2].map((r) => [0, 1].map((c) => <circle key={r * 2 + c} cx={3 + c * 6} cy={3 + r * 6} r={1.6} fill="currentColor" />))}</svg>
-                            </button>
-                            <span className="g-arrnum">{String(ix + 1).padStart(2, '0')}</span>
-                            <span className="g-arrname"><b>{it.meta.name}</b><span className="g-arrmeta">{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot} · {fmt(it.meta.duration)}</span></span>
-                            <button type="button" className="g-arrx" aria-label={`Remove ${it.meta.name} from the set`} onClick={() => removeTrack(ix)}>
-                                <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" /></svg>
-                            </button>
-                        </div>
-                    </React.Fragment>;
-                })}
-            </div>
-
-            <div className="g-arrlib">
-                <div className="g-row"><span className="g-ptitle">LIBRARY</span><span className="g-sp" />
-                    {onImport && <label className="g-btn tiny file">IMPORT<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) onImport(e.target.files); e.target.value = ''; }} /></label>}
-                </div>
-                <div className="g-arrpick" role="list" aria-label="Library tracks">
-                    {items.map((i) => { const inSet = trackIds.includes(i.meta.id); return <button type="button" role="listitem" key={i.meta.id} disabled={inSet} className="g-artrack g-arrpickrow" onClick={() => addTrack(i.meta.id)} aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
-                        <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
-                        <span className="g-arrmeta">{inSet ? 'IN SET' : '+ ADD'}</span>
-                    </button>; })}
-                </div>
-            </div>
-            {!trackIds.length && true && <p className="g-empty">Add tracks to build your set. A transition slot appears between each pair; tap it to shape the blend, then export the whole set as one WAV.</p>}
-            {trackIds.length === 1 && true && <p className="g-empty">One track in the set. Add one more to create a transition slot between them, then export the set as one WAV.</p>}
-        </section>
+        {/* inspector: the selected transition, edited with the same Studio editor */}
+        {openJ !== null && joins[openJ] && <section className="g-panel g-inspect" aria-label="Transition editor" ref={inspRef}>
+            <div className="g-row"><span className="g-ptitle" style={{ margin: 0 }}>TRANSITION {openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span><span className="g-sp" /><button type="button" className="g-btn tiny" onClick={() => setOpenJoin(null)}>CLOSE</button></div>
+            <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
+                selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
+                specCtl={joins[openJ]} onSpecChange={(ns) => setJoins((prev) => prev.map((x, k) => (k === openJ ? ns : x)))}
+                onLoadDecks={onLoadDecks} />
+        </section>}
+        {nLanes === 1 && <p className="g-empty">One track in the set. Add one more to create a transition on the timeline.</p>}
+        <div className="g-row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
+            <button type="button" className="g-btn tiny" onClick={() => { stopSet(); clearSet(); setTrackIds([]); setJoins([]); setOpenJoin(null); setStatus('Studio: set cleared on this device.'); }} disabled={!nLanes}>CLEAR SET</button>
+        </div>
     </div>;
 }

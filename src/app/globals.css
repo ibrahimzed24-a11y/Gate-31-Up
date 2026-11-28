@@ -355,3 +355,56 @@ body { background: var(--bg); }
 .g-arrlib { margin-top: 18px; }
 .g-arrpickrow { display: flex; align-items: center; justify-content: space-between; }
 .g-arrpickrow:disabled { opacity: .5; cursor: default; }
+
+/* ---- Studio: transport + library + timeline ---- */
+.g-studio { margin-top: 12px; }
+.g-trans { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 10px 16px; border-radius: 22px; background: var(--bg); box-shadow: 8px 8px 18px var(--sh), -8px -8px 18px var(--hi); }
+.g-tplay { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 24px; border: 0; border-radius: 9999px; cursor: pointer; font: inherit; font-weight: 700; letter-spacing: 2px; color: var(--accent); background: var(--bg); box-shadow: 5px 5px 12px var(--sh), -5px -5px 12px var(--hi); }
+.g-tplay.on { color: var(--onacc); background: var(--accent); }
+.g-tplay:disabled { opacity: .45; cursor: default; }
+.g-tread { display: flex; flex-direction: column; gap: 2px; } .g-tread .g-bpm { display: flex; align-items: center; gap: 8px; }
+.g-tnum { font: 300 24px/1.1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 1px; font-variant-numeric: tabular-nums; } .g-tnum i { font-style: normal; color: var(--ink2); font-size: 15px; }
+.g-tzoom { display: flex; align-items: center; gap: 8px; }
+.g-texport { margin: 0; }
+.g-libtoggle { display: none; }
+.g-studiobody { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
+.g-lib { border-radius: 22px; padding: 14px; background: var(--bg); box-shadow: inset 5px 5px 11px var(--sh), inset -5px -5px 11px var(--hi); max-height: 520px; display: flex; flex-direction: column; gap: 10px; }
+.g-libsearch { width: 100%; box-sizing: border-box; border: 0; border-radius: 12px; padding: 9px 12px; font: inherit; color: var(--ink); background: var(--bg); box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); }
+.g-liblist { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding: 2px 4px 6px 2px; }
+.g-librow { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; border: 0; border-radius: 14px; padding: 9px 12px; font: inherit; color: var(--ink); cursor: pointer; background: var(--bg); box-shadow: 4px 4px 9px var(--sh), -4px -4px 9px var(--hi); }
+.g-librow:active { box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); }
+.g-librow.in { opacity: .5; cursor: default; box-shadow: none; }
+.g-librow .g-arrname { min-width: 0; } .g-librow .g-arrname b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.g-libadd { font-size: 12px; letter-spacing: 1.5px; font-weight: 700; color: var(--accent); }
+.g-libhint { margin: 0; font-size: 12px; color: var(--ink2); }
+.g-tl { display: flex; border-radius: 22px; overflow: hidden; background: var(--bg); box-shadow: inset 5px 5px 11px var(--sh), inset -5px -5px 11px var(--hi); min-width: 0; }
+.g-tlhead { flex: none; border-right: 1px solid var(--sh); }
+.g-tlcorner { display: flex; align-items: center; padding: 0 12px; }
+.g-tlh { display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; border-top: 1px solid color-mix(in srgb, var(--sh) 55%, transparent); }
+.g-tlh.now { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.g-tlh.gen { opacity: .55; }
+.g-tlhn { min-width: 0; display: flex; flex-direction: column; flex: 1; } .g-tlhn b { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-tlhb { display: flex; flex-direction: column; gap: 1px; } .g-tlhb button { border: 0; background: none; color: var(--ink2); font-size: 9px; line-height: 1; padding: 3px 4px; cursor: pointer; } .g-tlhb button:hover:not(:disabled) { color: var(--accent); } .g-tlhb button:disabled { opacity: .3; cursor: default; }
+.g-tlscroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.g-tlcanvas { position: relative; }
+.g-ruler { position: relative; border-bottom: 1px solid var(--sh); } .g-ruler span { position: absolute; top: 8px; padding-left: 5px; font: 10px 'JetBrains Mono', ui-monospace, monospace; color: var(--ink2); border-left: 1px solid var(--sh); height: 18px; line-height: 14px; }
+.g-lanebg { position: absolute; left: 0; right: 0; background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--bar) - 1px), color-mix(in srgb, var(--sh) 45%, transparent) calc(var(--bar) - 1px), color-mix(in srgb, var(--sh) 45%, transparent) var(--bar)); }
+.g-clip { position: absolute; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--bg2) 70%, var(--bg)); box-shadow: 3px 3px 8px var(--sh), -3px -3px 8px var(--hi); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.g-clip.now { border-color: var(--accent); }
+.g-clipwave { position: absolute; inset: 0; color: var(--accent); }
+.g-clipname { position: absolute; left: 8px; top: 4px; font-size: 11px; font-weight: 600; color: var(--ink); text-shadow: 0 0 6px var(--bg); max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.g-zone { position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px; border-radius: 14px; cursor: pointer; font: inherit; color: var(--ink); background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1.5px dashed var(--accent); backdrop-filter: blur(1.5px); }
+.g-zone.on { background: color-mix(in srgb, var(--accent) 30%, transparent); border-style: solid; }
+.g-zone:focus-visible { outline: 2px solid var(--ink); }
+.g-zlen { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }
+.g-genlane { position: absolute; left: 6px; right: 6px; border: 1.5px dashed var(--sh); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: 1px; color: var(--ink2); opacity: .7; }
+.g-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); z-index: 3; pointer-events: none; box-shadow: 0 0 6px var(--accent); }
+.g-tlempty { position: absolute; left: 0; right: 0; top: 40px; text-align: center; color: var(--ink2); } .g-tlempty p { margin: 4px 0; }
+.g-inspect { margin-top: 14px; }
+@media (max-width: 900px) {
+  .g-studiobody { grid-template-columns: 1fr; }
+  .g-lib { display: none; max-height: 340px; } .g-lib.open { display: flex; }
+  .g-libtoggle { display: inline-flex; }
+  .g-trans { gap: 10px; padding: 10px 12px; } .g-tnum { font-size: 20px; }
+  .g-tlhead { width: 104px !important; } .g-tlhn b { font-size: 11px; } .g-tlhn .g-arrmeta { display: none; } .g-tlh .g-arrnum { display: none; }
+}
