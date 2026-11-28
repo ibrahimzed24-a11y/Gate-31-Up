@@ -8,7 +8,7 @@ class FakeParam { ev: { t: number; v: number }[] = []; cancelScheduledValues(t: 
 
 const BL = 60 / 126;
 describe('live transition lanes', () => {
-    for (const s of builtinShapes()) {
+    for (const s of builtinShapes().filter((x) => !x.seamless)) {
         it(`${s.name}: equal power through the whole blend, starts on A only, ends on B only`, () => {
             const L = buildLanes(s, BL); let worst = 0;
             for (let t = 0; t <= L.blendSec; t += BL / 16) { const a = evalEvents(L.xfadeA, t), b = evalEvents(L.xfadeB, t); worst = Math.max(worst, Math.abs(a * a + b * b - 1)); }
@@ -32,9 +32,15 @@ describe('live transition lanes', () => {
         expect(evalEvents(L.eqB.low, 7 * BL)).toBeCloseTo(-24, 6); expect(evalEvents(L.eqB.low, 9 * BL)).toBeCloseTo(0, 6);
         for (const ev of [...Object.values(L.eqA), ...Object.values(L.eqB)]) for (const p of ev) { expect(p.v).toBeLessThanOrEqual(1e-9); expect(p.v).toBeGreaterThanOrEqual(-24 - 1e-9); }
     });
+    it('seamless blend: B lows cut until the swap beat then open within 1/16 note; A lows mirror it; B fader fully open from beat 1', () => {
+        const s = builtinShapes().find((x) => x.seamless)!, L = buildLanes(s, BL), sw = s.seamless!.swapBeat * BL;
+        expect(evalEvents(L.eqB.low, sw - 0.01)).toBeLessThan(-20); expect(evalEvents(L.eqB.low, sw + BL / 16 + 0.001)).toBeCloseTo(0, 6);
+        expect(evalEvents(L.eqA.low, sw - 0.01)).toBeCloseTo(0, 6); expect(evalEvents(L.eqA.low, sw + BL / 16 + 0.001)).toBeLessThan(-20);
+        expect(evalEvents(L.xfadeB, BL)).toBeCloseTo(1, 9); expect(evalEvents(L.xfadeA, 0)).toBeCloseTo(1, 9);
+    });
     it('hard cut flips within one beat', () => { const s = builtinShapes().find((x) => x.name.startsWith('Hard cut'))!, L = buildLanes(s, BL); expect(L.blendSec).toBeCloseTo(BL, 9); expect(evalEvents(L.xfadeA, BL)).toBeCloseTo(0, 9); });
     it('applyEvents schedules exactly the lane on a param at the requested audio time', () => {
-        const s = builtinShapes()[0], L = buildLanes(s, BL), p = new FakeParam(); applyEvents(p, L.xfadeB, 10);
+        const s = builtinShapes().find((x) => x.name.startsWith('Smooth'))!, L = buildLanes(s, BL), p = new FakeParam(); applyEvents(p, L.xfadeB, 10);
         expect(p.at(10)).toBeCloseTo(0, 9); expect(p.at(10 + 8 * BL)).toBeCloseTo(xfadeGains(0.5).gB, 9); expect(p.at(10 + 16 * BL)).toBeCloseTo(1, 9);
         const q = new FakeParam(); applyEvents(q, L.eqB.low, 10, 3); expect(q.at(10)).toBeCloseTo(-24 + 3, 9); // user's knob value is the baseline
     });
