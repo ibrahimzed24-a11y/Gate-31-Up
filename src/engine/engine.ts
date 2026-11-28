@@ -8,6 +8,7 @@ const STRETCH_INPUT_LATENCY = 0.175;
 
 export interface TrackMeta {
     id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
+    title?: string; artist?: string; album?: string; art?: string; // file tags (ID3/FLAC/MP4); art is a ~96px JPEG data URL
     crates?: string[]; // extra crates this track was added to (it also stays in the crate it was imported into)
     bpmConf: number; hi: Float32Array; // 100 peaks per second
     auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset

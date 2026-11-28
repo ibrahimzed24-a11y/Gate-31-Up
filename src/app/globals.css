@@ -620,3 +620,10 @@ body { background: var(--bg); }
 }
 .g-hp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .g-hp select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 32px; }
 .g-hpk { display: inline-flex; align-items: center; gap: 6px; } .g-hpk input[type=range] { width: 90px; }
+
+/* Cover art thumbnails (from file tags). Falls back to an initial on library rows. */
+.g-art { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; flex: 0 0 auto; box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); }
+.g-art0 { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; color: var(--accent); background: var(--bg); }
+.g-dhead .g-art { width: 44px; height: 44px; border-radius: 12px; }
+.g-lib .g-track .g-art { width: 28px; height: 28px; border-radius: 8px; font-size: 12px; }
+.g-track .g-tn { display: flex; align-items: center; gap: 8px; } .g-track .g-tt { min-width: 0; flex: 1 1 auto; } .g-track .g-tt b, .g-track .g-tt span { display: block; } .g-track .g-tt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,4 +1,5 @@
 'use client';
+import { trackLabel } from '../engine/tags';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
@@ -478,7 +479,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                         disabled={inSet} onClick={() => { addTrack(i.meta.id); setLibOpen(false); }}
                         aria-label={inSet ? `${i.meta.name}, already in the set` : `Add ${i.meta.name} to the set`}>
                         <RowWave hi={i.meta.hi} bands={bandMap[i.meta.id] ?? i.meta.bands} color={laneColor(Math.max(0, items.findIndex((x) => x.meta.id === i.meta.id)))} />
-                        <span className="g-arrname"><b>{i.meta.name}</b><span className="g-arrmeta">{i.meta.grid?.tempo.variable ? '⚠ ' : ''}{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
+                        {i.meta.art && <img className="g-art" src={i.meta.art} alt="" />}<span className="g-arrname"><b>{trackLabel(i.meta)}</b><span className="g-arrmeta">{i.meta.grid?.tempo.variable ? '⚠ ' : ''}{i.meta.bpm.toFixed(0)} BPM · {i.meta.camelot} · {fmt(i.meta.duration)}</span></span>
                         <span className="g-libadd" title={inSet ? 'In the set' : 'Add to the set'}>{inSet ? '✓' : '+'}</span>
                     </button>; })}
                     {!shown.length && <p className="g-empty">No track matches "{query}".</p>}
@@ -495,7 +496,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                     <div style={{ height: RULER_H }} className="g-tlcorner"><span className="g-ptitle">TRACKS</span></div>
                     {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '') + (dragIx === ix ? ' dragging' : '')} style={{ height: LANE_H, ...(dragIx === ix ? { transform: `translateY(${dragDy}px)` } : {}) }}>
                         <span className="g-arrnum" style={{ background: laneColor(ix) }}>{ix + 1}</span>
-                        <span className="g-tlhn"><b title={it.meta.name}>{it.meta.name}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? '⚠ ' : ''}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
+                        <span className="g-tlhn"><b title={it.meta.name}>{trackLabel(it.meta)}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? '⚠ ' : ''}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}</span></span>
                         <button type="button" className="g-grip" aria-label={`Drag to re-order ${it.meta.name}. Or press Up and Down.`} title="Drag to change the order (Up/Down keys too)"
                             onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); pushUndo(); rowDrag.current = { from: ix, cur: ix, y0: e.clientY }; setDragIx(ix); setDragDy(0); }}
                             onPointerMove={(e) => { const d = rowDrag.current; if (!d) return; const dy = e.clientY - d.y0; const to = Math.max(0, Math.min(nLanes - 1, Math.round(d.from + dy / LANE_H))); if (to !== d.cur) { moveTrack(d.cur, to); d.cur = to; setDragIx(to); } setDragDy(dy - (d.cur - d.from) * LANE_H); }}
