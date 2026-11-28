@@ -3,18 +3,19 @@
 // and a stretch of beats counts as "drum backed" only when real kick onsets sit on those beats (median offset within 10 ms, steady within 8 ms, clearly above the local level).
 // Measured on six real tracks: this agrees with the beat tracker's own confidence to within 0 to 19% of the beats (Deep Rolling Groove is the one that is mostly not kick-locked).
 import { BeatLike, TrustSpan, trustedSpans } from './beattrust';
+import { pulseAlignedSpans } from './combpulse';
 
 const RATE = 22050, N = 512, HOP = 128, LO = 40, HI = 150;
 /** frame time reported by the kick envelope is the window centre; calibrated on the six real tracks (median kick offset over all blocks = 13 ms with the first guess of -15.2; synthetic kicks 9.8 ms); the tests accept 6 ms */
 export const KICK_DELAY_MS = -2.2;
 
 /** positive low-band flux, one value per HOP samples at RATE (22050 Hz): times are (i * HOP + N / 2) / RATE */
-export function kickEnvelope(x: Float32Array, sr: number): { env: Float32Array; rate: number } {
+export function kickEnvelope(x: Float32Array, sr: number, lo = LO, hi = HI): { env: Float32Array; rate: number } {
     const f = Math.max(1, Math.round(sr / RATE)), m = Math.floor(x.length / f), y = new Float32Array(m);
     for (let i = 0; i < m; i++) { let s = 0; for (let k = 0; k < f; k++) s += x[i * f + k]; y[i] = s / f; }
     const rate = sr / f, n = Math.floor((m - N) / HOP);
     if (n <= 1) return { env: new Float32Array(0), rate: rate / HOP };
-    const k0 = Math.ceil(LO * N / rate), k1 = Math.floor(HI * N / rate), nb = k1 - k0 + 1;
+    const k0 = Math.ceil(lo * N / rate), k1 = Math.floor(hi * N / rate), nb = k1 - k0 + 1;
     const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
     const cs = new Float32Array(nb * N), sn = new Float32Array(nb * N);
     for (let b = 0; b < nb; b++) for (let i = 0; i < N; i++) { const a = 2 * Math.PI * (k0 + b) * i / N; cs[b * N + i] = Math.cos(a) * win[i]; sn[b * N + i] = Math.sin(a) * win[i]; }
@@ -62,9 +63,15 @@ export function intersectSpans(a: TrustSpan[], b: TrustSpan[]): TrustSpan[] {
     while (i < a.length && j < b.length) { const f = Math.max(a[i].from, b[j].from), t = Math.min(a[i].to, b[j].to); if (t > f) out.push({ from: f, to: t }); if (a[i].to < b[j].to) i++; else j++; }
     return out;
 }
+export function unionSpans(a: TrustSpan[], b: TrustSpan[]): TrustSpan[] {
+    const all = [...a, ...b].sort((p, q) => p.from - q.from), out: TrustSpan[] = [];
+    for (const s of all) { const l = out[out.length - 1]; if (l && s.from <= l.to) l.to = Math.max(l.to, s.to); else out.push({ ...s }); }
+    return out;
+}
 /** spans where the beats are steady AND real kicks sit on them. Only here may a transition start or end. */
 export function drumBackedSpans(x: Float32Array, sr: number, beats: BeatLike[], minSeconds = 8): TrustSpan[] {
     if (beats.length < 32) return [];
     const kick = kickEnvelope(x, sr); if (!kick.env.length) return [];
-    return intersectSpans(trustedSpans(beats), kickLockedSpans(beats, kickAtBeats(kick, beats))).filter((s) => s.to - s.from >= minSeconds);
+    const locked = kickLockedSpans(beats, kickAtBeats(kick, beats)), pulse = pulseAlignedSpans(x, sr, beats, minSeconds);
+    return intersectSpans(trustedSpans(beats), unionSpans(locked, pulse)).filter((s) => s.to - s.from >= minSeconds);
 }

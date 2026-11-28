@@ -24,6 +24,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R20-level-balance: balance at the summed output, main first, no clipping, comparisons at matched level, volume paired with EQ space, judged in context.
 - R21-low-centre-mono: low end centred, blend mono safe, no lopsided image (1 dB limit is a draft).
 - R22-drum-vocal-knowledge: drum check cues (kick 60-80 Hz, rumble below 40 Hz, snare/hat 2-5 kHz) and vocal rules (one lead vocal, boost wide cut narrow). Not enforced yet.
+- R23-pulse-check: drums found by a regular 100-300 Hz pulse at the tempo (not by printed beats), with a 12%-off-tempo control that must fail; trusted beats must sit on the pulse within 12 ms.
 - R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.
@@ -45,3 +46,7 @@ Third Avid page (read in full 10:55): Volume Balancing, https://www.avid.com/pro
 Fourth Avid page (read in full 10:56): Panning, https://www.avid.com/pro-tools/learn/mixing/audio-panning. Used: low frequencies centred, mono check, symmetry, sparing auto-pan. Read, NOT used: stage-realism panning of instruments, podcast, film, game and Dolby Atmos examples (a DJ blend has two finished stereo masters, the tool does not re-pan them).
 
 Fifth and sixth Avid pages (read in full 10:57): How to Mix Drums, https://www.avid.com/pro-tools/learn/mixing-drums, and How to EQ Vocals, https://www.avid.com/pro-tools/learn/vocal-mixing/vocal-eq. Code: src/knowledge/drumsvocals.ts. Used: kick and snare as foundation, drum frequency cues, drum and final peak levels, boost wide cut narrow, vocal frequency bands, one vocal at a time. Read, NOT used: mic naming and colour coding, drum bus routing, tom and overhead panning, compressor settings, reverb types, de-esser use.
+
+## Pulse check (R23, src/analysis/combpulse.ts)
+
+Why: the old check (kick 40-150 Hz on the printed beats) said Deep Rolling Groove 5% and Ethereal 24% drum-backed, but all six tracks have drums (his ear). The printed beats are guesses in sparse parts (Ellis 2007: regular beats are forced), and the kick sits in different bands per track. Method: 16-beat windows, comb score of the 100-300 Hz onset envelope at the track tempo (tempo refined +-3% per window), best phase vs median phase over 24 phases, level floor, 60% of beats hit, both 8-beat halves also pulse. Control: same audio at tempo x1.12 and x0.88 must stay low. Measured on his six (local, private, window shares): Deep Focus 70% (control 0/2), Ethereal 85% (2/0), From the Narrow Room 70% (1/3), Deep Rolling Groove 53% (3/0), Call and Answer 60% (8/5), Beyond the noise 98% (6/4). A transition span = trusted beats AND (pulse aligned OR old kick lock). New drum-backed share of each track: 63, 64, 59, 32, 54, 87%. Wide multi-band "any band" locks were tried and REJECTED: they passed shifted beats too (control failed).

@@ -11,7 +11,7 @@ export interface BeatGrid {
     /** seconds where the beats are steady AND real kicks sit on them (the only places a transition may start or end); missing on grids made before beatgrid-v4 */
     drum_spans?: { from: number; to: number }[];
 }
-export const GRID_VERSION = 'beatgrid-v4'; // v2: kick-weighted onsets + steadiness drift
+export const GRID_VERSION = 'beatgrid-v5'; // v5: pulse-aligned drum spans (R23); v2: kick-weighted onsets + steadiness drift
 const SR = 22050, N = 1024, HOP = 256;
 function fft(re: Float64Array, im: Float64Array) {
     const n = re.length;
