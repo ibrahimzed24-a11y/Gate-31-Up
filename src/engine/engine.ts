@@ -465,7 +465,19 @@ export class Deck {
         }
         const x = (p - (ev && ev.length ? ev[0].time_seconds : this.meta.firstBeat)) / b; return x - Math.floor(x);
     }
-    jumpBeats(n: number) { const b = this.beatLen(); if (b) this.seek(this.pos() + n * b); }
+    /** jump n beats (negative = back) on the beat grid; the beat phase is kept. Returns '' or the reason nothing moved. */
+    jumpBeats(n: number): string {
+        const b = this.beatLen(); if (!b || !this.buffer) return 'Beat jump needs a loaded track with a detected BPM';
+        const t = this.pos() + n * b;
+        if (t < 0) return 'Beat jump would go before the start of the track'; if (t > this.buffer.duration - 0.1) return 'Beat jump would go past the end of the track';
+        if (this.playing && this.stActive && !this.scratching) {
+            // key-lock (stretch) path: re-schedule the stretch engine in place. The old audio keeps playing until the new position arrives
+            // (no stop, no gap), and the target is aimed one stretch latency ahead so the beats land exactly where the grid says.
+            const to = Math.min(t + STRETCH_INPUT_LATENCY, this.buffer.duration - 0.05);
+            this.anchorPos = to; this.startSrc(); return '';
+        }
+        this.seek(t); return '';
+    }
     /** snap a time to the nearest beat when quantize is on */
     snapBeat(t: number): number { if (!this.e.quantize || !this.meta || !this.beatLen()) return t; const b = this.beatLen(), fb = this.meta.firstBeat; return Math.max(0, Math.min(this.buffer ? this.buffer.duration : t, fb + Math.round((t - fb) / b) * b)); }
     setLoop(beats: number | null) {

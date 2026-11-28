@@ -547,3 +547,4 @@ body { background: var(--bg); }
 .g-lps-btn b { font-size: 12px; } .g-lps-btn small { color: var(--ink2); font-size: 10px; } .g-lps-btn em { font: 700 9px Montserrat; font-style: normal; color: #b97a00; }
 .g-lps-btn.fired { box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); } .g-lps-btn.mute { opacity: .65; }
 .g-lps-btn:active { box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); }
+.g-jump { display: inline-flex; align-items: center; gap: 6px; } .g-jump select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 32px; }
