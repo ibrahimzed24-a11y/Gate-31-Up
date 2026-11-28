@@ -707,3 +707,4 @@ body { background: var(--bg); }
 
 .g-genre { display: inline-flex; margin-left: 6px; vertical-align: middle; } .g-genre > span { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 999px; background: var(--bg); box-shadow: inset 1px 1px 2px var(--sh), inset -1px -1px 2px var(--hi); color: var(--accent); white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
 .g-genrefilter { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .g-genrefilter .g-btn.on { color: var(--accent); } .g-genrefilter small { opacity: 0.6; margin-left: 2px; }
+.g-pp-sde { gap: 4px 6px; } .g-pp-sde .g-btn.tiny { padding-left: 9px; padding-right: 9px; min-width: 0; } .g-pp-sde .g-row { min-width: 0; }
