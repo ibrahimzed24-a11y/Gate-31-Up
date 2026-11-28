@@ -7,6 +7,8 @@ export const FAMILIES: Record<PluginFamily, string> = {
     A: 'EQ & FILTER', B: 'TIME & RHYTHM', C: 'SPACE & ATMOSPHERE', D: 'BUILD-UP & ENERGY', E: 'CREATIVE & EXPERIMENTAL', F: 'INTELLIGENT',
 };
 export type PluginId = 'filterSweep' | 'bassSwap' | 'echoOut' | 'beatRepeat' | 'reverbWash' | 'tapeStop' | 'delayThrow' | 'freezeReverb';
+/** the deck an effect acts on: A = the outgoing track, B = the incoming track. (Master-bus effects are not routed yet.) */
+export type PluginTarget = 'A' | 'B';
 export type PluginCurve = 'lin' | 'ease' | 'step' | 'draw';
 
 export interface PluginInstance {
@@ -23,6 +25,8 @@ export interface PluginInstance {
     /** 'beat' = start and length snap to whole beats; 'free' = any position */
     sync: 'beat' | 'free';
     curve: PluginCurve;
+    /** which deck it acts on; missing = A (how every plugin behaved before targets existed) */
+    target?: PluginTarget;
     /** 'auto' fires when the transition reaches startBeat; 'manual' waits for the DJ's button on the Live strip */
     trigger: 'auto' | 'manual';
 }
@@ -61,4 +65,4 @@ export function newPlugin(plugin: PluginId, startBeat = 0, lengthBeats?: number)
 }
 
 /** what the Live runner receives when the DJ fires a plugin by hand (runner.firePlugin). atTime = AudioContext time, already beat-quantised by the caller. */
-export interface PluginFire { instanceId: string; plugin: PluginId; atTime: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve }
+export interface PluginFire { target?: PluginTarget; instanceId: string; plugin: PluginId; atTime: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve }

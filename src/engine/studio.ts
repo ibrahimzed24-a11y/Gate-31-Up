@@ -276,7 +276,7 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0);
-    const plug = buildPluginBus(ctx, spec.plugins, t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt });
+    const plug = buildPluginBus(ctx, spec.plugins, t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt });
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
         stop: () => { a.stop(); b.stop(); fxBus.stop(); plug.stop(); },

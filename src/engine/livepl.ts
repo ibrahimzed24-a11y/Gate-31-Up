@@ -66,12 +66,12 @@ export class LivePlugins {
         const pos = A.pos(), k = Math.ceil((pos - A.meta.firstBeat) / srcBeat + (lead * A.rate) / srcBeat);
         const startT = now + (A.meta.firstBeat + k * srcBeat - pos) / A.rate;
         const taps = this.tap(), ta = taps[o], tb = taps[1 - o];
-        const handle = runPlugin(ctx, { a: ta, b: tb, aPre: A.plIn }, { plugin: f.plugin, startT, lengthBeats: f.lengthBeats, amount: f.amount, main: f.main, curve: f.curve, beat });
+        const handle = runPlugin(ctx, { a: ta, b: tb, aPre: A.plIn, bPre: B.plIn }, { target: f.target, plugin: f.plugin, startT, lengthBeats: f.lengthBeats, amount: f.amount, main: f.main, curve: f.curve, beat });
         ta.engage(now + 0.04); tb.engage(now + 0.04);
-        const leaves = pluginLeaves(f.plugin, fromRunner);
+        const onB = f.target === 'B', leaves = !onB && pluginLeaves(f.plugin, fromRunner), tgt: 0 | 1 = onB ? (o === 0 ? 1 : 0) : o; // an effect on the incoming deck never takes that deck out of the mix
         const endT = startT + f.lengthBeats * beat + (TAIL[f.plugin] ?? 0.1) + (leaves ? 0 : beat); // a hand-fired effect lets go one beat after its length
-        this.active.push({ id: f.instanceId, plugin: f.plugin, handle, from: o, endT, leaves, startT, stopped: false });
-        if (f.plugin === 'tapeStop' && f.amount > 90) { const stopT = 0.2 + (f.main / 100) * 1.8; setTimeout(() => { if (A.playing) A.pause(); }, Math.max(0, (startT + stopT - now) * 1000)); } // the deck really stops when the tape does
+        this.active.push({ id: f.instanceId, plugin: f.plugin, handle, from: tgt, endT, leaves, startT, stopped: false });
+        if (f.plugin === 'tapeStop' && f.amount > 90 && !onB) { const stopT = 0.2 + (f.main / 100) * 1.8; setTimeout(() => { if (A.playing) A.pause(); }, Math.max(0, (startT + stopT - now) * 1000)); } // the deck really stops when the tape does
         this.watch();
         return { startsInSec: startT - now, endsInSec: endT - now };
     }

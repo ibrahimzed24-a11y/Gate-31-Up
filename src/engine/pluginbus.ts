@@ -1,6 +1,6 @@
 // Transition plugin audio. One code path for Studio preview, offline export and (through firePlugin) Live.
 // Each plugin is inserted into a deck's output path (Tap) or the mix bus. Times are AudioContext seconds, lengths in master beats.
-import type { PluginCurve, PluginId, PluginInstance } from './plugins';
+import type { PluginCurve, PluginId, PluginInstance, PluginTarget } from './plugins';
 import { PLUGIN_DEFS, filterEndHz } from './plugins';
 import { makeIR } from './fx';
 
@@ -19,7 +19,7 @@ export class Tap implements TapLike {
     get context() { return this.ctx; }
 }
 /** aPre: the outgoing deck before its fader, so echo and reverb tails keep the full level while the deck fades */
-export interface PluginPorts { a: TapLike; b: TapLike; aPre?: AudioNode }
+export interface PluginPorts { a: TapLike; b: TapLike; aPre?: AudioNode; bPre?: AudioNode }
 /** extra delay (samples) a feedback loop adds on top of the DelayNode's delayTime. Chrome adds one render quantum (128); the spec only requires a minimum, so WebKit may differ.
  *  It is measured once per sample rate with a tiny offline render and cached; until then the Chrome value is used. */
 const loopExtra = new Map<number, number>();
@@ -46,7 +46,7 @@ export function calibrateLoop(rate: number): Promise<number> {
 if (typeof window !== 'undefined') { calibrateLoop(44100); calibrateLoop(48000); }
 const loopDelay = (ctx: BaseAudioContext, t: number) => { const q = (loopExtra.get(ctx.sampleRate) ?? 128) / ctx.sampleRate; return Math.max(128 / ctx.sampleRate, t - q); };
 
-export interface PluginRun { plugin: PluginId; startT: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve; beat: number }
+export interface PluginRun { target?: PluginTarget; plugin: PluginId; startT: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve; beat: number }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 /** curve shape: u 0..1 -> 0..1 */
@@ -68,6 +68,8 @@ export interface PluginHandle { stop(): void }
 export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRun): PluginHandle {
     const T0 = Math.max(0, r.startT), len = Math.max(0.05, r.lengthBeats * r.beat), T1 = T0 + len;
     const amt = clamp(r.amount / 100), main = clamp(r.main / 100);
+    // target: which deck this effect acts on (A = outgoing, B = incoming). Default A, as before. Bass Swap always works on both decks.
+    const side = r.target === 'B' ? ports.b : ports.a, pre = r.target === 'B' ? ports.bPre : ports.aPre;
     const nodes: AudioNode[] = []; const srcs: AudioScheduledSourceNode[] = [];
     const keep = <N extends AudioNode>(n: N): N => { nodes.push(n); return n; };
 
@@ -80,7 +82,7 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         f2.frequency.setValueAtTime(20000, 0); f2.frequency.setValueAtTime(20000, T0);
         sweep(f.frequency, T0, len, r.curve, r.lengthBeats, (s) => 20000 * Math.pow(endHz / 20000, s));
         sweep(f2.frequency, T0, len, r.curve, r.lengthBeats, (s) => 20000 * Math.pow(endHz / 20000, s));
-        ports.a.insert(f, f2);
+        side.insert(f, f2);
     } else if (r.plugin === 'bassSwap') {
         // A's low end leaves and B's low end arrives at the swap point (main = where inside the length)
         const cut = -10 - amt * 34, sw = T0 + len * main, ramp = Math.min(0.12, r.beat * 0.25);
@@ -97,10 +99,10 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const wet = keep(ctx.createGain()); wet.gain.value = 0.55 + amt * 0.4;
         const lp = keep(ctx.createBiquadFilter()); lp.type = 'lowpass'; lp.frequency.value = 5200;
         send.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet);
-        if (ports.aPre) ports.a.sendFrom(ports.aPre, send, wet); else ports.a.send(send, wet);
+        if (pre) side.sendFrom(pre, send, wet); else side.send(send, wet);
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0);
         sweep(dry.gain, T0, len, r.curve, r.lengthBeats, (s) => 1 - s);
-        ports.a.insert(dry, dry);
+        side.insert(dry, dry);
     } else if (r.plugin === 'delayThrow') {
         // ONE hit (the first beat of the length) is sent into a long feedback echo; the echoes ring in the space after it and fade out by the end of the length.
         // The send window is short and clickless; the dry deck dips a little during it so the thrown hit stands out. High-pass and low-pass in the loop keep the repeats out of the low end.
@@ -111,9 +113,9 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const send = keep(ctx.createGain()); send.gain.setValueAtTime(0, 0); send.gain.setValueAtTime(0, T0); send.gain.linearRampToValueAtTime(0.9, T0 + 0.004); send.gain.setValueAtTime(0.9, T0 + hit - 0.004); send.gain.linearRampToValueAtTime(0, T0 + hit);
         const wet = keep(ctx.createGain()); wet.gain.value = 0.6 + amt * 0.5;
         send.connect(d); d.connect(hp); hp.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet);
-        if (ports.aPre) ports.a.sendFrom(ports.aPre, send, wet); else ports.a.send(send, wet);
+        if (pre) side.sendFrom(pre, send, wet); else side.send(send, wet);
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0); dry.gain.linearRampToValueAtTime(1 - amt * 0.5, T0 + 0.01); dry.gain.setValueAtTime(1 - amt * 0.5, T0 + hit); dry.gain.linearRampToValueAtTime(1, T0 + hit + 0.15);
-        ports.a.insert(dry, dry);
+        side.insert(dry, dry);
     } else if (r.plugin === 'freezeReverb') {
         // the last half beat before the start is captured into a reverb and then held: the reverb output feeds two long damped loops (loop gain just under 1) while the input is closed.
         // Gates ramp in a few ms (no clicks); the held pad rises, sits, and fades out over the last quarter of the length. The dry deck sinks while it is held.
@@ -123,11 +125,11 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         for (const dt of [0.173, 0.251]) { const dl = keep(ctx.createDelay(1)); dl.delayTime.value = loopDelay(ctx, dt); const dp = keep(ctx.createBiquadFilter()); dp.type = 'lowpass'; dp.frequency.value = 3800; const g = keep(ctx.createGain()); g.gain.value = 0.996; mix.connect(dl); dl.connect(dp); dp.connect(g); g.connect(dl); loops.push(dp); }
         const hold = keep(ctx.createGain()); hold.gain.setValueAtTime(0, 0); hold.gain.setValueAtTime(0, T0); hold.gain.linearRampToValueAtTime(0.5 + amt * 0.9, T0 + Math.min(0.15, len * 0.2)); hold.gain.setValueAtTime(0.5 + amt * 0.9, T0 + len * 0.75); hold.gain.linearRampToValueAtTime(0, T1);
         inG.connect(conv); conv.connect(mix); for (const l of loops) l.connect(hold); conv.connect(hold);
-        if (ports.aPre) ports.a.sendFrom(ports.aPre, inG, hold); else ports.a.send(inG, hold);
+        if (pre) side.sendFrom(pre, inG, hold); else side.send(inG, hold);
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0);
         sweep(dry.gain, T0, Math.min(len, 1.5 * r.beat), r.curve, r.lengthBeats, (s) => 1 - amt * 0.85 * s);
         dry.gain.setValueAtTime(1 - amt * 0.85, T0 + len * 0.75); dry.gain.linearRampToValueAtTime(1, T1);
-        ports.a.insert(dry, dry);
+        side.insert(dry, dry);
     } else if (r.plugin === 'beatRepeat') {
         // capture the last slice before the start, then loop it (delay line with unity feedback) in place of the live deck
         const slice = clamp((main < 0.34 ? 0.5 : main < 0.67 ? 0.25 : 0.125) * r.beat, 0.03, 2);
@@ -136,9 +138,9 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const fb = keep(ctx.createGain()); fb.gain.setValueAtTime(0, 0); fb.gain.setValueAtTime(0, T0 - 0.002); fb.gain.setValueAtTime(1, T0); fb.gain.setValueAtTime(1, T1 - 0.01); fb.gain.setValueAtTime(0, T1);
         const wet = keep(ctx.createGain()); wet.gain.setValueAtTime(0, 0); wet.gain.setValueAtTime(0, T0); wet.gain.setValueAtTime(0.5 + amt * 0.5, T0 + 0.002); wet.gain.setValueAtTime(0.5 + amt * 0.5, T1 - 0.004); wet.gain.linearRampToValueAtTime(0, T1 + 0.004);
         inG.connect(d); d.connect(fb); fb.connect(d); d.connect(wet);
-        ports.a.send(inG, wet);
+        side.send(inG, wet);
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0 - 0.002); dry.gain.linearRampToValueAtTime(1 - amt, T0 + 0.002); dry.gain.setValueAtTime(1 - amt, T1 - 0.004); dry.gain.linearRampToValueAtTime(1, T1 + 0.004);
-        ports.a.insert(dry, dry);
+        side.insert(dry, dry);
     } else if (r.plugin === 'reverbWash') {
         // outgoing deck washes into a generated reverb; the dry deck sinks as the wash rises
         const size = 0.6 + main * 3.4, conv = keep(ctx.createConvolver()); conv.buffer = makeIR(ctx, size);
@@ -147,10 +149,10 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         wet.gain.setValueAtTime(0, 0); wet.gain.setValueAtTime(0, T0); sweep(wet.gain, T0, len, r.curve, r.lengthBeats, (s) => wv * s);
         wet.gain.setValueAtTime(wv, T1); wet.gain.linearRampToValueAtTime(0, T1 + size + 0.5);
         send.connect(conv); conv.connect(wet);
-        if (ports.aPre) ports.a.sendFrom(ports.aPre, send, wet); else ports.a.send(send, wet);
+        if (pre) side.sendFrom(pre, send, wet); else side.send(send, wet);
         const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0);
         sweep(dry.gain, T0, len, r.curve, r.lengthBeats, (s) => 1 - amt * 0.85 * s);
-        ports.a.insert(dry, dry);
+        side.insert(dry, dry);
     } else if (r.plugin === 'tapeStop') {
         // a delay whose time grows makes the pitch fall: 1 - k*u over the stop time, then silence
         const stopT = 0.2 + main * 1.8, k = clamp(amt, 0.2, 1);
@@ -158,7 +160,7 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const N = 64; for (let i = 1; i <= N; i++) { const u = i / N; d.delayTime.linearRampToValueAtTime(stopT * k * u * u / 2, T0 + stopT * u); }
         const g = keep(ctx.createGain()); g.gain.setValueAtTime(1, 0); g.gain.setValueAtTime(1, T0 + stopT * 0.8);
         if (k > 0.9) { g.gain.linearRampToValueAtTime(0, T0 + stopT); }
-        d.connect(g); ports.a.insert(d, g);
+        d.connect(g); side.insert(d, g);
         void PLUGIN_DEFS;
     }
     const end = T1 + 16;
@@ -171,7 +173,7 @@ export function buildPluginBus(ctx: BaseAudioContext, plugins: PluginInstance[] 
     const hs: PluginHandle[] = [];
     for (const p of plugins || []) {
         if (!p || !p.on || !PLUGIN_DEFS[p.plugin] || !PLUGIN_DEFS[p.plugin].audio) continue;
-        hs.push(runPlugin(ctx, ports, { plugin: p.plugin, startT: wallStartT + p.startBeat * beat, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat }));
+        hs.push(runPlugin(ctx, ports, { target: p.target, plugin: p.plugin, startT: wallStartT + p.startBeat * beat, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat }));
     }
     return { stop: () => hs.forEach((h) => h.stop()) };
 }
