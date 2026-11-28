@@ -9,7 +9,7 @@ import { saveItems, loadItems, saveCrates, loadCrates, clearAll, persistInfo } f
 import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/engine';
 import { autoCuePoints } from '../engine/autocue';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
-import { AutoDjTrack, pickNext, transitionSeconds } from '../engine/autodj';
+import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
 import { StudioView, exposeStudioDebug } from './StudioView';
 import { ArrangerView } from './ArrangerView';
 
@@ -105,7 +105,7 @@ function Fader({ label, min, max, step, value, onChange, reset, sub, mid, disabl
     return <label className={'g-fader' + mp.cls} onClickCapture={mp.pick}><input type="range" disabled={disabled} min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(parseFloat(e.target.value))} onDoubleClick={() => reset !== undefined && onChange(reset)} /><span className="g-klabel">{label}</span>{sub && <span className="g-kval">{sub}</span>}</label>;
 }
 
-function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: number; bump: () => void; tick: number; syncMode: SyncMode; setStatus: (s: string) => void; saveMeta: (m: TrackMeta) => void }) {
+function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTransport }: { idx: number; bump: () => void; tick: number; syncMode: SyncMode; setStatus: (s: string) => void; saveMeta: (m: TrackMeta) => void; onManualTransport?: () => void }) {
     const d = (): Deck | null => engine.ready ? engine.decks[idx] : null;
     const dk = d(); const m = dk && dk.meta;
     const [gridOpen, setGridOpen] = useState(false); const [trim, setTrim] = useState(0); const [eq, setEq] = useState({ low: 0, mid: 0, high: 0 }); const [kill, setKill] = useState({ low: false, mid: false, high: false });
@@ -117,7 +117,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
     const jogDrag = useRef<{ cx: number; cy: number; ang: number; edge: boolean } | null>(null);
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
-    const play = () => { const x = d(); if (!x || !x.meta) return; engine.init(); x.toggle(); bump(); f(); };
+    const play = () => { const x = d(); if (!x || !x.meta) return; onManualTransport?.(); engine.init(); x.toggle(); bump(); f(); };
     const doSync = () => { const x = d(); if (!x) return; (engine as any).syncs = ((engine as any).syncs || 0) + 1; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
     const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
@@ -154,7 +154,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta }: { idx: num
             onPointerUp={() => { const j = jogDrag.current, x = d(); if (j && !j.edge) x?.setTouch(false); jogDrag.current = null; }}
             onPointerCancel={() => { const j = jogDrag.current, x = d(); if (j && !j.edge) x?.setTouch(false); jogDrag.current = null; }}><div className="g-rings" /><div className="g-hub"><span ref={time} className="g-time">0:00</span><small>{m ? '/ ' + fmt(m.duration) : ''}</small></div></div></div>
         <div className="g-row g-transport">
-            <button type="button" className="g-btn big" disabled={!m} onPointerDown={() => { d()?.cueDown(); f(); }} onPointerUp={() => { d()?.cueUp(); f(); }} onPointerLeave={() => { d()?.cueUp(); }}>CUE</button>
+            <button type="button" className="g-btn big" disabled={!m} onPointerDown={() => { onManualTransport?.(); d()?.cueDown(); f(); }} onPointerUp={() => { d()?.cueUp(); f(); }} onPointerLeave={() => { d()?.cueUp(); }}>CUE</button>
             <button type="button" className={'g-btn big play' + (dk?.playing ? ' on' : '')} onClick={play} disabled={!m}>{dk?.playing ? 'PAUSE' : 'PLAY'}</button>
             <button type="button" className="g-btn big" disabled={!m} onClick={doSync} title="Match tempo and beat to the other deck">SYNC</button>
         </div>
@@ -276,6 +276,9 @@ export function App() {
     const [autoDj, setAutoDj] = useState(false);
     const [autoDjBeats, setAutoDjBeats] = useState(16);
     const autoDjRef = useRef({ phase: 'idle' as 'idle' | 'loading' | 'fading', t0: 0, dur: 0, from: 0.5, to: 0.5, oldIdx: 0, lastName: '' });
+    const autoDjOnRef = useRef(false); autoDjOnRef.current = autoDj;
+    /** the user touched deck transport: auto-DJ stands down instead of fighting them */
+    const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current); if (r.announce === null) return; autoDjRef.current.phase = 'idle'; setAutoDj(r.autoDjOn); setStatus(r.announce); }, []);
     const sortedRef = useRef<Item[]>([]);
     const autoDjTickRef = useRef<() => Promise<void>>(async () => {});
     const autoDjTick = async () => {
@@ -291,6 +294,7 @@ export function App() {
         if (playing.length === 0) {
             const q = sortedRef.current; if (!q.length) return;
             st.phase = 'loading'; await loadTo(q[0], 0);
+            if (!autoDjOnRef.current) { st.phase = 'idle'; return; } // disengaged while the track was loading
             const dk = engine.decks[0]; dk.seek(dk.meta?.firstBeat || 0); dk.play(false);
             engine.setCrossfader(0); setXf(0);
             st.phase = 'idle'; st.lastName = q[0].meta.name; setStatus(`Auto-DJ: started "${q[0].meta.name}".`); bump(); return;
@@ -308,6 +312,7 @@ export function App() {
         if (!next) { setAutoDj(false); setStatus('Auto-DJ stopped: no next track in the list fits the tempo (needs +/-10% max).'); return; }
         const item = sortedRef.current[next.idx];
         st.phase = 'loading'; await loadTo(item, Qi);
+        if (!autoDjOnRef.current) { st.phase = 'idle'; return; } // disengaged while the track was loading
         const Q = engine.decks[Qi];
         Q.setRate(Math.max(0.5, Math.min(1.5, P.bpmNow / next.bpm)));
         Q.seek(Q.meta?.firstBeat || 0); Q.play(false); Q.syncPhase(P);
@@ -320,7 +325,7 @@ export function App() {
         const iv = setInterval(() => { void autoDjTickRef.current(); }, 200);
         return () => clearInterval(iv);
     }, [autoDj]);
-    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return; if (!decksVisibleRef.current) return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { engine.decks[0].toggle(); bump(); } else if (k === 'p') { engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump]);
+    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return; if (!decksVisibleRef.current) return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { manualTransport(); engine.decks[0].toggle(); bump(); } else if (k === 'p') { manualTransport(); engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump, manualTransport]);
     const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
     const shown = items.filter((i) => pl === 'Library' || inCrate(i, pl));
     type SortCrit = 'tempo' | 'key' | 'energy';
@@ -402,7 +407,7 @@ export function App() {
     const loadLoop = async (i: number, f: File) => { try { engine.init(); const t0 = performance.now(); const buf = await engine.decode(f); const t1 = performance.now(); const m = await engine.analyseAsync(buf, f.name); perf.recordLoad({ name: f.name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(performance.now() - t1), totalMs: Math.round(performance.now() - t0) }); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
-            <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
+            <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button>{autoDj && <button type="button" className="g-btn tiny on" title="Auto-DJ is mixing the decks - tap to stop it" onClick={() => { autoDjRef.current.phase = 'idle'; setAutoDj(false); setStatus('Auto-DJ off.'); }}>AUTO-DJ ON</button>}<label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
         {mode === 'studio' && <>
         <div className="g-shelltabs" role="tablist" aria-label="Studio section"><button type="button" role="tab" aria-selected={studioTab === 'transition'} className={'g-btn tiny' + (studioTab === 'transition' ? ' on' : '')} onClick={() => setStudioTab('transition')}>TRANSITION</button><button type="button" role="tab" aria-selected={studioTab === 'arranger'} className={'g-btn tiny' + (studioTab === 'arranger' ? ' on' : '')} onClick={() => setStudioTab('arranger')}>ARRANGER</button><button type="button" role="tab" aria-selected={studioTab === 'auto'} className={'g-btn tiny' + (studioTab === 'auto' ? ' on' : '')} onClick={() => setStudioTab('auto')}>AUTO</button><button type="button" role="tab" aria-selected={studioTab === 'decks'} className={'g-btn tiny' + (studioTab === 'decks' ? ' on' : '')} onClick={() => setStudioTab('decks')}>DECKS</button></div>
@@ -424,8 +429,8 @@ export function App() {
         {(mode === 'live' || (mode === 'studio' && studioTab === 'decks')) && <>
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
         <div className="g-decks" data-dv={dv}>
-            <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} />
-            <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} />
+            <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
+            <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
             <div className="g-waverow"><span className="g-wtag">A</span><Wave deck={() => (engine.ready ? engine.decks[0] : null)} /></div>
             <div className="g-waverow"><span className="g-wtag">B</span><Wave deck={() => (engine.ready ? engine.decks[1] : null)} /></div>
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>

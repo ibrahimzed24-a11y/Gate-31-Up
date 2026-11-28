@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoDjRate, camelotCompatible, pickNext, transitionSeconds, AutoDjTrack } from '../src/engine/autodj';
+import { autoDjOnManualTransport, autoDjRate, camelotCompatible, pickNext, transitionSeconds, AutoDjTrack } from '../src/engine/autodj';
 
 const T = (idx: number, camelot: string, bpm: number, bpmConf = 1): AutoDjTrack => ({ idx, name: 't' + idx, camelot, bpm, bpmConf });
 
@@ -47,5 +47,18 @@ describe('autoDjRate / transitionSeconds', () => {
     });
     it('computes transition wall time', () => {
         expect(transitionSeconds(16, 0.5, 1.25)).toBeCloseTo(6.4, 6); // 16 beats at 120bpm played at 1.25x
+    });
+});
+
+describe('autoDjOnManualTransport', () => {
+    it('disengages auto-DJ with an announcement when it was running', () => {
+        const r = autoDjOnManualTransport(true);
+        expect(r.autoDjOn).toBe(false);
+        expect(r.announce).toBeTruthy();
+    });
+    it('is a no-op when auto-DJ was already off', () => {
+        const r = autoDjOnManualTransport(false);
+        expect(r.autoDjOn).toBe(false);
+        expect(r.announce).toBeNull();
     });
 });

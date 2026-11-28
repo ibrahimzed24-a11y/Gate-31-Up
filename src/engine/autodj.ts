@@ -48,3 +48,8 @@ export function pickNext(tracks: AutoDjTrack[], currentIdx: number, targetBpm: n
 export function transitionSeconds(beats: number, beatLen: number, rate: number): number {
     return rate > 0 ? (beats * beatLen) / rate : 0;
 }
+
+/** Manual transport (play/pause/cue on a deck) always wins over auto-DJ: when the user touches the decks, auto-DJ disengages instead of fighting them. */
+export function autoDjOnManualTransport(autoDjOn: boolean): { autoDjOn: boolean; announce: string | null } {
+    return autoDjOn ? { autoDjOn: false, announce: 'Auto-DJ off: you are in control.' } : { autoDjOn: false, announce: null };
+}
