@@ -97,3 +97,9 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
     { let best: { ab: number; bb: number; d: number } | null = null; for (const p of pa) { if (p.bar < 16 || p.bar + 16 > A.bars.length - 8) continue; for (const q of pb) { if (q.bar + 16 > B.bars.length) continue; const d = Math.abs(p.level - q.level); if (p.section !== 'outro' && q.section !== 'intro' && (!best || d < best.d)) best = { ab: p.bar, bb: q.bar, d }; } } if (best && best.d < 0.12) add('energy-swap', 'Energy swap', 'Bass Swap', 16, best.ab, best.bb, 0.9, ['A and B are at the same energy here']); }
     return out.sort((x, y) => y.score - x.score);
 }
+
+/** the Studio transition fields that a candidate sets (beats are grid beats; blend length in master beats; B enters exactly at the start) */
+export function candidateFields(c: Candidate, a: TrackMeta, b: TrackMeta): { startBeatA: number; lengthBeats: number; slideBeats: number; bInBeat: number } {
+    const beatOf = (m: TrackMeta, sec: number) => Math.max(0, Math.round((sec - m.firstBeat) * (m.bpm || 120) / 60));
+    return { startBeatA: beatOf(a, c.aSec), lengthBeats: c.bars * 4, slideBeats: 0, bInBeat: beatOf(b, c.bSec) };
+}

@@ -1,5 +1,7 @@
 'use client';
 import { Tip } from './Tip';
+import { candidatesFor, candidateFields } from '../engine/position';
+import { autoCuePoints } from '../engine/autocue';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
 import { Bands, BAND_COLORS } from '../engine/bands';
@@ -210,6 +212,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     }, [aId, bId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const tl = useMemo(() => (spec && itemA && itemB) ? timeline(spec, itemA.meta, itemB.meta) : null, [spec, itemA, itemB]);
+    const cands = useMemo(() => (itemA && itemB) ? candidatesFor(itemA.meta, itemB.meta, autoCuePoints(itemA.meta)?.points) : [], [itemA, itemB]);
     const effSpec = useMemo(() => (spec ? applyMacros(spec, macros) : null), [spec, macros]);
 
     // stop preview (also called when the user switches away)
@@ -471,6 +474,13 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <Tip className="g-keyhelp" label="Keyboard shortcuts" text="Space plays. Arrows nudge the blend, Shift = a bar. Alt + arrows slide the next track.">?</Tip>
                     <span className="g-sp" />
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
+                </div>}
+                {cands.length > 0 && <div className="g-posrow" role="group" aria-label="Suggested transition positions">
+                    <span className="g-klabel">POSITION</span>
+                    {cands.map((c, i) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); const on = spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats;
+                        return <span key={c.kind} className="g-poswrap"><button type="button" className={'g-btn tiny g-pos' + (on ? ' on' : '')} disabled={spec.locked} aria-pressed={on} title={c.reasons.join(', ')}
+                            onClick={() => { stopPreview(); setSpec({ ...spec, ...f }); }}><b>{i + 1}</b> {c.title} <i>{c.score}</i></button>
+                            <Tip label={'Why: ' + c.title} text={c.reasons.join('. ') + '. Starts at bar ' + (c.aBar + 1) + ' of A, bar ' + (c.bBar + 1) + ' of B, ' + c.bars + ' bars. Suggested plugin: ' + c.plugin + '.'}>i</Tip></span>; })}
                 </div>}
                 <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
