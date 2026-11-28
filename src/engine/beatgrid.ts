@@ -3,7 +3,7 @@
 export interface BeatEvent { time_seconds: number; source_sample: number; beat_index: number; bar_index: number; beat_in_bar: number; confidence: number; source: 'algorithm' | 'manual' | 'corrected' }
 export interface BeatGrid {
     analysis_version: string; duration_seconds: number; sample_rate: number;
-    tempo: { global_bpm: number; candidates_bpm: number[]; variable: boolean };
+    tempo: { global_bpm: number; candidates_bpm: number[]; variable: boolean; /** largest distance (ms) between a detected beat and a perfectly steady grid fitted to the track */ max_drift_ms?: number };
     meter: { numerator: number; denominator: number; downbeat_confidence: number };
     beat_events: BeatEvent[]; tempo_segments: { start_seconds: number; end_seconds: number; start_bpm: number; end_bpm: number }[];
     overall_confidence: number; low_confidence_reasons: string[]; user_corrections: unknown[];
@@ -22,19 +22,24 @@ function resample(x: Float32Array, from: number): Float32Array {
     for (let i = 0; i < n; i++) { const s = Math.floor(i * r); let a = 0, c = 0; for (let k = 0; k < w && s + k < x.length; k++) { a += x[s + k]; c++; } o[i] = c ? a / c : 0; }
     return o;
 }
-/** onset strength: positive log-magnitude spectral flux, one value per HOP samples */
+/** onset strength: positive log-magnitude spectral flux, one value per HOP samples.
+ *  Two bands are z-scored separately and added: the full band (about 40 Hz to 3.9 kHz) and a kick band (about 40 to 215 Hz, weighted 1.5x).
+ *  Off-beat hats and noise only raise the full band, kicks raise both, so the grid locks onto the kick and not half a beat off. */
 export function onsetStrength(x: Float32Array): Float32Array {
-    const frames = Math.max(0, Math.floor((x.length - N) / HOP)), env = new Float32Array(frames);
+    const frames = Math.max(0, Math.floor((x.length - N) / HOP)), full = new Float32Array(frames), low = new Float32Array(frames);
     const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
-    const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180; // about 40 Hz to 3.9 kHz
+    const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180, kickHi = 10;
     for (let f = 0; f < frames; f++) {
         for (let i = 0; i < N; i++) { re[i] = x[f * HOP + i] * win[i]; im[i] = 0; }
-        fft(re, im); let flux = 0;
-        for (let k = lo; k < hi; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k]) / N * 8); const d = m - prev[k]; if (d > 0) flux += d; prev[k] = m; }
-        env[f] = flux;
+        fft(re, im); let flux = 0, kf = 0;
+        for (let k = lo; k < hi; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k]) / N * 8); const d = m - prev[k]; if (d > 0) { flux += d; if (k < kickHi) kf += d; } prev[k] = m; }
+        full[f] = flux; low[f] = kf;
     }
-    let mean = 0; for (const v of env) mean += v; mean /= env.length || 1; let sd = 0; for (const v of env) sd += (v - mean) ** 2; sd = Math.sqrt(sd / (env.length || 1)) || 1;
-    for (let i = 0; i < env.length; i++) env[i] = Math.max(0, (env[i] - mean) / sd);
+    const z = (a: Float32Array) => { let mean = 0; for (const v of a) mean += v; mean /= a.length || 1; let sd = 0; for (const v of a) sd += (v - mean) ** 2; sd = Math.sqrt(sd / (a.length || 1)) || 1; for (let i = 0; i < a.length; i++) a[i] = (a[i] - mean) / sd; };
+    z(full); z(low);
+    const env = new Float32Array(frames); for (let i = 0; i < frames; i++) env[i] = Math.max(0, full[i] + 1.5 * low[i]);
+    let m2 = 0; for (const v of env) m2 += v; m2 /= env.length || 1; let sd2 = 0; for (const v of env) sd2 += (v - m2) ** 2; sd2 = Math.sqrt(sd2 / (env.length || 1)) || 1;
+    for (let i = 0; i < env.length; i++) env[i] = Math.max(0, (env[i] - m2) / sd2);
     return env;
 }
 const FPS = SR / HOP; let ONSET_LAG = -0.0085; // measured: beats came out 8.5 ms early on synthetic tracks with known beat times
@@ -88,13 +93,21 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     grid.beat_events = tms.map((t, i) => { const bi = i - phase; return { time_seconds: Math.round(t * 1000) / 1000, source_sample: Math.round(t * sampleRate), beat_index: i, bar_index: Math.floor(bi / 4), beat_in_bar: ((bi % 4) + 4) % 4 + 1, confidence: Math.round(Math.min(1, strength[i] / smax) * 100) / 100, source: 'algorithm' as const }; });
     // tempo segments from windows of 16 beats
     const seg: BeatGrid['tempo_segments'] = []; for (let s = 0; s + 8 < tms.length; s += 16) { const e = Math.min(tms.length - 1, s + 16), b = 60 * (e - s) / (tms[e] - tms[s]); seg.push({ start_seconds: tms[s], end_seconds: tms[e], start_bpm: Math.round(b * 10) / 10, end_bpm: Math.round(b * 10) / 10 }); }
-    grid.tempo_segments = seg; const bp = seg.map((q) => q.start_bpm); grid.tempo.variable = bp.length > 1 && (Math.max(...bp) - Math.min(...bp)) / gbpm > 0.05;
+    grid.tempo_segments = seg; const bp = seg.map((q) => q.start_bpm); // steadiness: fit a straight line (beat number -> time), drop stray beats (tracker artefacts at the edges), refit, and report how far the rest sit from the line
+    const fitLine = (pts: number[][]) => { let a = 0, b = 0, c = 0, d = 0; for (const [i, t] of pts) { a += i; b += t; c += i * i; d += i * t; } const m = pts.length, sl = (m * d - a * b) / (m * c - a * a); return { sl, ic: (b - sl * a) / m }; };
+    let pts = beats.map((b, i) => [i, b]); let ln = fitLine(pts);
+    const per = slope; pts = pts.filter(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) < 0.25 * per); ln = fitLine(pts);
+    pts = pts.filter(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) < 0.25 * per); ln = fitLine(pts);
+    const res = pts.map(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) * HOP / SR * 1000).sort((p, q) => p - q);
+    const drift = res.length ? res[Math.floor(res.length * 0.97)] : 0;
+        grid.tempo.max_drift_ms = Math.round(drift);
+    grid.tempo.variable = (bp.length > 1 && (Math.max(...bp) - Math.min(...bp)) / gbpm > 0.05) || drift > 30;
     // confidence: regular spacing, beats on real onsets, and a clear winner among tempo candidates
     const dev = ints.map((v) => Math.abs(v - med) / med), reg = 1 - Math.min(1, dev.reduce((a, b) => a + b, 0) / dev.length * 8);
     const onset = strength.reduce((a, b) => a + (b > 0.5 ? 1 : 0), 0) / strength.length;
     const second = cands.find((c) => Math.abs(c.bpm / top.bpm - 1) > 0.08 && Math.abs(c.bpm / top.bpm - 2) > 0.1 && Math.abs(c.bpm / top.bpm - 0.5) > 0.05); const margin = second ? Math.min(1, 1 - second.score / top.score) : 1;
     grid.overall_confidence = Math.round((0.4 * reg + 0.35 * onset + 0.25 * margin) * 100) / 100;
     if (reg < 0.6) grid.low_confidence_reasons.push('beat spacing is uneven'); if (onset < 0.6) grid.low_confidence_reasons.push('weak transients at many beats'); if (margin < 0.3) grid.low_confidence_reasons.push('competing tempo candidates');
-    if (grid.tempo.variable) grid.low_confidence_reasons.push('tempo changes during the track'); if (grid.meter.downbeat_confidence < 0.3) grid.low_confidence_reasons.push('bar start (beat 1) is ambiguous');
+    if (grid.tempo.variable) grid.low_confidence_reasons.push(`tempo not steady: the beats drift up to ${grid.tempo.max_drift_ms} ms from a constant tempo, so a fixed grid will not stay on the beat`); if (grid.meter.downbeat_confidence < 0.3) grid.low_confidence_reasons.push('bar start (beat 1) is ambiguous');
     return grid;
 }
