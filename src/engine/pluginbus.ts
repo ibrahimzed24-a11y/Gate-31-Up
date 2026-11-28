@@ -200,7 +200,7 @@ export function buildPluginBus(ctx: BaseAudioContext, plugins: PluginInstance[] 
     const hs: PluginHandle[] = [];
     for (const p of plugins || []) {
         if (!p || !p.on || !PLUGIN_DEFS[p.plugin] || !PLUGIN_DEFS[p.plugin].audio) continue;
-        hs.push(runPlugin(ctx, ports, { target: p.target, plugin: p.plugin, startT: wallStartT + p.startBeat * beat, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat, mode: p.mode, echoChecks }));
+        hs.push(runPlugin(ctx, ports, { target: p.target, plugin: p.plugin, startT: wallStartT + (p.target === 'B' ? Math.max(0, p.startBeat) : p.startBeat) * beat, /* entry effects of the incoming track never start before the blend start (the phrase boundary of the outgoing track) */ lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat, mode: p.mode, echoChecks }));
     }
     return { stop: () => hs.forEach((h) => h.stop()) };
 }
