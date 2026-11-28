@@ -5,6 +5,7 @@ import { Tip } from './Tip';
 import { keyStyle } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { trackLabel, plainName } from '../engine/tags';
+import { CHAINS, applyChain, suggestChain, autoChainOn } from '../engine/chains';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
@@ -295,7 +296,9 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             const kept = prev.find((j) => j.aTrackId === a && j.bTrackId === b);
             if (kept) return kept;
             const ma = items.find((i) => i.meta.id === a)!.meta, mb = items.find((i) => i.meta.id === b)!.meta;
-            return { ...defaultSpec(ma, mb), masterBpm: setBpm };
+            const fresh = { ...defaultSpec(ma, mb), masterBpm: setBpm };
+            const sid = autoChainOn() ? suggestChain(ma.genre?.name, mb.genre?.name) : null, ch = sid ? CHAINS.find((c) => c.id === sid) : undefined;
+            return ch ? applyChain(fresh, ch) : fresh;
         });
 
     const lastReq = useRef(0);

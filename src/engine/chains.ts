@@ -57,3 +57,8 @@ export function suggestChain(outGenre?: string, inGenre?: string): string | null
     if (fi && fi !== fo) return 'echo-exit-8';
     return (CHAINS.find((c) => c.genres.includes(fo)) ?? null)?.id ?? null;
 }
+
+const AUTO_KEY = 'gate31.autoChain';
+/** Auto ready-made: on unless the DJ turned it off. Only new transitions get a suggested chain; saved ones are never touched. */
+export function autoChainOn(): boolean { try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } }
+export function setAutoChain(on: boolean) { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch { /* blocked */ } }

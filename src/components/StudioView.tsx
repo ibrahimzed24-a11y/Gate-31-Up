@@ -4,7 +4,7 @@ import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
 import { sectionBlend } from '../engine/sections';
 import { autoCuePoints } from '../engine/autocue';
-import { CHAINS, applyChain, suggestChain } from '../engine/chains';
+import { CHAINS, applyChain, suggestChain, autoChainOn, setAutoChain } from '../engine/chains';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
 import { barPlusOne } from '../engine/gridedit';
@@ -192,6 +192,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const [presets, setPresets] = useState<TransitionPreset[]>([]);
     const [presetName, setPresetName] = useState('');
     const [chainId, setChainId] = useState('');
+    const [autoCh, setAutoCh] = useState(true); useEffect(() => { setAutoCh(autoChainOn()); }, []);
     const [showAdv, setShowAdv] = useState(true);
     const [busy, setBusy] = useState('');
     const [playing, setPlaying] = useState(false);
@@ -513,6 +514,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 </div>}
                 </div>
                 <div className="g-posrow g-ready" role="group" aria-label="Ready-made transitions"><span className="g-klabel">READY-MADE</span>
+                    <button type="button" role="switch" aria-checked={autoCh} className={'g-btn tiny g-autosw' + (autoCh ? ' on' : '')} title="AUTO: new transitions get the suggested ready-made chain by themselves (a draft guess from the two genres). Saved transitions are never changed. Turn off to start every new transition empty." onClick={() => { setAutoChain(!autoCh); setAutoCh(!autoCh); }}>AUTO {autoCh ? 'ON' : 'OFF'}</button>
                     {CHAINS.map((c) => <button key={c.id} type="button" className={'g-btn tiny g-pos' + (chainId === c.id ? ' on' : '') + (sugChain === c.id ? ' sug' : '')} aria-pressed={chainId === c.id} disabled={spec.locked}
                         title={(sugChain === c.id ? 'Suggested for these two tracks (a draft guess from their genres). ' : '') + c.steps.map((x) => x.note).filter(Boolean).join('. ')} onClick={() => { stopPreview(); setPresetName(''); setChainId(c.id); setSpec(applyChain(spec, c)); }}>{c.name}<i>{c.bars} bars</i>{sugChain === c.id && <em className="g-sugtag">suggested</em>}</button>)}
                     {cands.length > 0 && <span className="g-readytools">
