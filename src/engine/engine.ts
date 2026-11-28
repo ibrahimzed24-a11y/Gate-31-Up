@@ -302,6 +302,7 @@ export class Deck {
     pos(): number {
         if (!this.buffer) return 0;
         if (!this.playing) return this.anchorPos;
+        if (this.braking) { const b = this.braking, tau = Math.min(this.e.ctx.currentTime - b.t0, b.dur); return Math.min(this.buffer.duration, b.p0 + b.r0 * (tau - tau * tau / (2 * b.dur))); }
         if (this.e.ctx.currentTime < this.anchorTime) return this.anchorPos; // latency-shifted start has not sounded yet
         let p = this.anchorPos + (this.e.ctx.currentTime - this.anchorTime) * this.rate;
         if (this.loop.on && p >= this.loop.end) { const L = this.loop.end - this.loop.start; p = this.loop.start + ((p - this.loop.start) % L); }
@@ -312,7 +313,7 @@ export class Deck {
         this.stopSrc(); this.playing = false; this.buffer = buf; this.loadStretch(); this.meta = meta; this.anchorPos = 0; this.cue = meta.firstBeat;
         this.loop = { on: false, start: 0, end: 0 }; this.cues = [null, null, null, null]; this.manualCues = [false, false, false, false]; this.autoCues = [false, false, false, false]; this.setRate(1); if (this.e.lockBpm && meta.bpm) this.setRate(this.e.lockBpm / meta.bpm); this.updateFx();
     }
-    private stopSrc() { if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
+    private stopSrc() { if (this.braking) { this.braking = null; if (this.brakeT) { clearTimeout(this.brakeT); this.brakeT = null; } } if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
     // ---- Phase 2: grid corrections (saved with the track; the analyzer's own values are kept for Reset)
     private taps: number[] = [];
     editGrid(op: 'half' | 'double' | 'first' | 'shift-' | 'shift+' | 'tap' | 'reset'): string {
@@ -353,7 +354,7 @@ export class Deck {
     /** pitch ratio for the classic fallback shifter: set-key shift on top of tempo compensation */
     private shiftRatio(): number { const s = this.keySemis(); if (!this.e.keyLock && s === 0) return 1; return Math.pow(2, s / 12) / this.rate; }
     /** true when playback goes through the stretch engine (key lock on and tempo is not 100%, or a set-key shift is active) */
-    useStretch(): boolean { return !!this.st && this.e.hqActive() && this.stLoaded === this.buffer && ((this.e.keyLock && Math.abs(this.rate - 1) > 0.002) || this.keySemis() !== 0); }
+    useStretch(): boolean { return !this.braking && !!this.st && this.e.hqActive() && this.stLoaded === this.buffer && ((this.e.keyLock && Math.abs(this.rate - 1) > 0.002) || this.keySemis() !== 0); }
     /** switch between the plain player and the stretch engine at the same playhead when the situation changes */
     syncMode() {
         if (!this.playing || this.scratching || this.useStretch() === this.stActive) return;
@@ -427,7 +428,7 @@ export class Deck {
         s.onended = () => { if (this.src === s && this.playing) { this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.src = null; this.onEnd?.(); } };
         this.src = s;
     }
-    play(auto = true) { if (!this.buffer || this.playing) return; if (this.anchorPos >= this.buffer.duration - 0.05) this.anchorPos = 0; if (auto) this.autoStart(); this.playing = true; this.startSrc(); }
+    play(auto = true) { if (!this.buffer || this.playing) return; { const back = this.slipTake(); if (back !== null) this.anchorPos = back; } if (this.anchorPos >= this.buffer.duration - 0.05) this.anchorPos = 0; if (auto) this.autoStart(); this.playing = true; this.startSrc(); }
     /** Auto-sync at the moment a deck starts: match the tempo and/or snap to the beat of the deck that is already playing, from any point of the track */
     autoStart() {
         const e = this.e; if (e.autoSync === 'off' || e.lockBpm || !this.meta || !this.meta.bpm) return;
@@ -435,10 +436,10 @@ export class Deck {
         const msg = e.autoSync === 'full' ? this.sync(o) : this.syncTempo(o);
         e.onAuto?.(msg || `Auto-sync: matched to ${(o.meta.bpm * o.rate).toFixed(1)} BPM${e.autoSync === 'full' ? ' and snapped to the beat' : ''}`);
     }
-    pause() { if (!this.playing) return; this.anchorPos = this.pos(); this.playing = false; this.stopSrc(); }
-    toggle() { this.playing ? this.pause() : this.play(); }
+    pause() { if (!this.playing) return; this.slipAt = null; this.anchorPos = this.pos(); this.playing = false; this.stopSrc(); }
+    toggle() { if (this.braking) { this.cancelBrake(); return; } this.playing ? this.pause() : this.play(); }
     seek(t: number) {
-        if (!this.buffer) return; t = Math.max(0, Math.min(t, this.buffer.duration - 0.01));
+        if (!this.buffer) return; this.slipAt = null; t = Math.max(0, Math.min(t, this.buffer.duration - 0.01));
         this.anchorPos = t; if (this.playing) { this.stopSrc(); this.startSrc(); }
     }
     // CUE: playing -> jump to cue & pause. Paused -> if at cue, preview while held; otherwise set cue here.
@@ -450,7 +451,7 @@ export class Deck {
     preview = false;
     cueUp() { if (this.preview) { this.preview = false; this.pause(); this.anchorPos = this.cue; } }
     setRate(r: number) {
-        r = Math.max(0.5, Math.min(1.5, r)); if (Math.abs(r - this.rate) < 1e-9) return; // avoid a pointless stretch reschedule (each one restarts the latency pipeline)
+        r = Math.max(0.5, Math.min(1.5, r)); if (this.braking) { this.rate = r; return; } // takes effect after the brake if (Math.abs(r - this.rate) < 1e-9) return; // avoid a pointless stretch reschedule (each one restarts the latency pipeline)
         if (this.playing) this.reanchor(); this.rate = r;
         if (this.src) this.src.playbackRate.setTargetAtTime(r, this.e.ctx.currentTime, 0.03); this.applyShift(); this.updateFx();
         if (this.playing && !this.scratching) { if (this.useStretch() !== this.stActive) this.syncMode(); else if (this.stActive) { this.st.schedule({ output: this.e.ctx.currentTime, rate: r, semitones: this.stSemis() }); this.armEnd(); } }
@@ -490,6 +491,25 @@ export class Deck {
         const a = this.slipAt; if (!a || !this.buffer) { this.slipAt = null; return null; } this.slipAt = null;
         const t = a.pos + (this.e.ctx.currentTime - a.time) * a.rate;
         return Math.min(this.buffer.duration - 0.05, t + (this.useStretch() ? STRETCH_INPUT_LATENCY : 0));
+    }
+    // ---- BRAKE: vinyl-style stop. Pitch and tempo fall together to a standstill over `sec` seconds, then the deck pauses. ----
+    braking: { t0: number; dur: number; r0: number; p0: number } | null = null; private brakeT: ReturnType<typeof setTimeout> | null = null;
+    brake(sec: number) {
+        if (!this.buffer || !this.playing || this.braking || this.scratching) return;
+        this.slipBegin();
+        const now = this.e.ctx.currentTime, p0 = this.pos(), r0 = this.rate, dur = Math.max(0.2, Math.min(6, sec));
+        const wasStretch = this.stActive;
+        this.braking = { t0: now, dur, r0, p0 };
+        if (wasStretch) this.syncMode(); // braking is set, so useStretch() is false: key-lock engine -> plain player at the same playhead
+        const r = this.src?.playbackRate; if (!r) { this.braking = null; return; }
+        r.cancelScheduledValues(now); r.setValueAtTime(r0, now); r.linearRampToValueAtTime(0, now + dur);
+        // the classic shifter keeps its ratio, so pitch falls with the speed (same as a platter)
+        this.brakeT = setTimeout(() => { this.brakeT = null; if (!this.braking) return; const end = this.pos(); this.braking = null; this.stopSrc(); this.playing = false; this.anchorPos = end; this.onBrakeEnd?.(); }, dur * 1000 + 30);
+    }
+    onBrakeEnd?: () => void;
+    /** PLAY pressed during a brake: back to full speed from where the platter is (after slip: from where the track would be) */
+    cancelBrake() {
+        if (!this.braking) return; const at = this.pos(), slipBack = this.slipTake(); this.stopSrc(); this.anchorPos = slipBack ?? at; this.startSrc();
     }
     setLoop(beats: number | null) {
         const b = this.beatLen(); if (!this.buffer) return;

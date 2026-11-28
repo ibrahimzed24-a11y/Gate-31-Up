@@ -146,12 +146,14 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
     const loopBtn = (n: number) => { const x = d(); if (!x) return; if (x.loop.on && Math.abs(x.loop.end - x.loop.start - n * x.beatLen()) < 0.001) x.setLoop(null); else x.setLoop(n); f(); };
     const toggleSlip = () => { const x = d(); if (!x) return; x.setSlip(!x.slip); setStatus(x.slip ? `Deck ${'AB'[idx]} slip on: loops return to where the track would be.` : `Deck ${'AB'[idx]} slip off.`); f(); };
+    const [brakeSec, setBrakeSec] = useState(1.5);
+    const doBrake = () => { const x = d(); if (!x || !x.playing) return; onManualTransport?.(); x.onBrakeEnd = () => { f(); bump(); }; x.brake(brakeSec); f(); };
     const [jumpSize, setJumpSize] = useState(4);
     const doJump = (dir: 1 | -1) => { const x = d(); if (!x) return; const r = x.jumpBeats(dir * jumpSize); if (r) setStatus(r); f(); };
     const nudge = (dv: number) => { if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM. Unlock to change it.'); return; } const v = Math.max(-16, Math.min(16, tempo + dv)); setTempo(v); d()?.setRate(1 + v / 100); f(); };
     const db = (v: number) => (v > 0 ? '+' : '') + v.toFixed(0);
-    const fnRef = useRef({ play, doSync, loopBtn, f, doJump, toggleSlip });
-    fnRef.current = { play, doSync, loopBtn, f, doJump, toggleSlip };
+    const fnRef = useRef({ play, doSync, loopBtn, f, doJump, toggleSlip, doBrake });
+    fnRef.current = { play, doSync, loopBtn, f, doJump, toggleSlip, doBrake };
     useEffect(() => {
         const L = 'AB'[idx], on = (v: number) => v > 0;
         const loopLen = () => { const x = d(); return x && x.loop.on && x.beatLen() ? Math.round((x.loop.end - x.loop.start) / x.beatLen()) : 0; };
@@ -163,6 +165,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
             syncphase: (v) => { if (on(v)) { d()?.syncPhase(engine.decks[1 - idx]); fnRef.current.f(); } },
             jog: (v) => d()?.jog(v), jogs: (v) => d()?.jog(v * 4), jogw: (v) => d()?.jog(v, true), touch: (v) => d()?.setTouch(v > 0),
             jumpback: (v) => { if (on(v)) fnRef.current.doJump(-1); }, jumpfwd: (v) => { if (on(v)) fnRef.current.doJump(1); },
+            brake: (v) => { if (on(v)) fnRef.current.doBrake(); },
             slip: (v) => { if (on(v)) fnRef.current.toggleSlip(); },
             loop4: (v) => { if (on(v)) fnRef.current.loopBtn(4); },
             loophalf: (v) => { const n = loopLen(); if (on(v) && n > 1) { d()?.setLoop(n / 2); fnRef.current.f(); } },
@@ -188,6 +191,8 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
         </div>
         <div className="g-row g-lj">{[1, 2, 4, 8].map((n) => <button type="button" key={n} disabled={!m} className={'g-btn' + (dk && dk.loop.on && m && Math.abs(dk.loop.end - dk.loop.start - n * dk.beatLen()) < 0.001 ? ' on' : '')} onClick={() => loopBtn(n)}>Loop {n}</button>)}
             <button type="button" disabled={!m} className={'g-btn tiny' + (dk?.slip ? ' on' : '') + (dk?.slipping ? ' armed' : '')} aria-pressed={!!dk?.slip} aria-label="Slip mode" title="Slip: while a loop holds the sound, the track keeps running underneath; when the loop ends you land where the track would be" onClick={toggleSlip}>SLIP</button>
+            <button type="button" disabled={!m || !dk?.playing || !!dk?.braking} className={'g-btn tiny' + (dk?.braking ? ' on' : '')} aria-label="Brake" title="Vinyl brake: pitch and speed fall to a stop. Press PLAY during it to cancel." onClick={doBrake}>BRAKE</button>
+            <select aria-label="Brake time" title="How long the brake takes to stop" value={brakeSec} onChange={(e) => setBrakeSec(parseFloat(e.target.value))}>{[0.5, 1, 1.5, 2, 3].map((n) => <option key={n} value={n}>{n} s</option>)}</select>
             <span className="g-sp" /><span className="g-jump" role="group" aria-label="Beat jump">
                 <button type="button" disabled={!m} className="g-btn ghost" onClick={() => doJump(-1)} aria-label={`Jump back ${jumpSize} beats`} title="Jump back, keeps the beat phase">◀</button>
                 <select aria-label="Beat jump size" value={jumpSize} onChange={(e) => setJumpSize(parseFloat(e.target.value))}>{[0.25, 0.5, 1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={n}>{n < 1 ? (n === 0.5 ? '1/2' : '1/4') : n} beat{n > 1 ? 's' : ''}</option>)}</select>
