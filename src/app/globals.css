@@ -627,3 +627,9 @@ body { background: var(--bg); }
 .g-dhead .g-art { width: 44px; height: 44px; border-radius: 12px; }
 .g-lib .g-track .g-art { width: 28px; height: 28px; border-radius: 8px; font-size: 12px; }
 .g-track .g-tn { display: flex; align-items: center; gap: 8px; } .g-track .g-tt { min-width: 0; flex: 1 1 auto; } .g-track .g-tt b, .g-track .g-tt span { display: block; } .g-track .g-tt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* honesty labels must never be hidden by the compact layouts that hide generic hints */
+.g-hint.g-hpnote { display: inline !important; color: #c47f00; font-size: 11px; margin: 0 6px; white-space: nowrap; }
+/* per-deck loop row: one line per button, wrap whole buttons instead of their labels */
+.g-lj { flex-wrap: wrap; row-gap: 6px; } .g-lj .g-btn, .g-lj select { white-space: nowrap; }
+.g-deck > .g-lj .g-btn { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }

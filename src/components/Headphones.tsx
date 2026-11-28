@@ -25,7 +25,7 @@ export function Headphones({ engine, setStatus }: { engine: Engine; setStatus: (
             {open && <select aria-label="Headphone output device" value="" onChange={(e) => { const d = list.find((x) => x.deviceId === e.target.value); if (d) void use(d); }}><option value="">Pick a device…</option>{list.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}</select>}
             {(['A', 'B'] as const).map((L, i) => <button type="button" key={L} className={'g-btn tiny' + (on[i] ? ' on' : '')} aria-pressed={on[i]} aria-label={`Cue deck ${L} in headphones`} onClick={() => toggle(i as 0 | 1)}>CUE {L}</button>)}
             <label className="g-hpk" title="Cue only on the left, main mix added on the right"><span className="g-klabel">CUE</span><input type="range" min={0} max={1} step={0.01} value={mix} aria-label="Headphone cue to main mix" onChange={(e) => { const v = parseFloat(e.target.value); setMix(v); bus().setMix(v); }} /><span className="g-klabel">+MAIN</span></label>
-            <small className="g-hint" title="Headphone cue has been checked in software only, not with real headphone hardware">not tested with hardware</small>
+            <small className="g-hint g-hpnote" title="Headphone cue has been checked in software only, not with real headphone hardware">not tested with hardware</small>
             <label className="g-hpk"><span className="g-klabel">VOL</span><input type="range" min={0} max={1} step={0.01} value={vol} aria-label="Headphone volume" onChange={(e) => { const v = parseFloat(e.target.value); setVol(v); bus().setVolume(v); }} /></label>
         </div>
     );
