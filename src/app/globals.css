@@ -719,3 +719,5 @@ body { background: var(--bg); }
 .g-vo { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; } .g-vo .g-seg { display: inline-flex; gap: 4px; } .g-vo .g-btn.on { color: var(--accent); } .g-vo-note { color: var(--ink2); font-size: 11px; }
 
 .g-vo-note.warn { color: #c77a1d; }
+/* the guide floats above the page so it is always on screen when opened */
+.g-steps { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(560px, calc(100vw - 20px)); margin: 0; z-index: 60; background: var(--bg, #e9eef2); box-shadow: 6px 6px 16px var(--sh), -4px -4px 12px var(--hi); }
