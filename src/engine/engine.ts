@@ -266,6 +266,8 @@ export class Deck {
     low: BiquadFilterNode; mid: BiquadFilterNode; high: BiquadFilterNode; filt: BiquadFilterNode;
     vol: GainNode; xfade: GainNode; analyser: AnalyserNode;
     dry: GainNode; wet: GainNode; fxIn: GainNode;
+    /** insert point for transition plugins (Live firing): pass-through between the deck FX and the channel fader */
+    plIn: GainNode; plOut: GainNode;
     delay: DelayNode; fb: GainNode; echoWet: GainNode; verb: ConvolverNode; verbWet: GainNode;
     flDelay: DelayNode; flLfo: OscillatorNode; flDepth: GainNode; flWet: GainNode; flFb: GainNode;
     fx: FxType = 'echo'; fxAmt = 0;
@@ -283,7 +285,8 @@ export class Deck {
         this.vol = c.createGain(); this.vol.gain.value = 0.9; this.xfade = c.createGain(); this.analyser = c.createAnalyser(); this.analyser.fftSize = 512;
         this.kd.connect(this.trimG); this.kw.connect(this.trimG); this.trimG.connect(this.low);
         this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.fxIn);
-        this.fxIn.connect(this.dry); this.dry.connect(this.vol); this.wet.connect(this.vol);
+        this.plIn = c.createGain(); this.plOut = c.createGain(); this.plIn.connect(this.plOut); this.plOut.connect(this.vol);
+        this.fxIn.connect(this.dry); this.dry.connect(this.plIn); this.wet.connect(this.plIn);
         // echo
         this.delay = c.createDelay(2); this.fb = c.createGain(); this.fb.gain.value = 0.45; this.echoWet = c.createGain(); this.echoWet.gain.value = 0;
         this.fxIn.connect(this.delay); this.delay.connect(this.fb); this.fb.connect(this.delay); this.delay.connect(this.echoWet); this.echoWet.connect(this.wet);

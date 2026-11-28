@@ -3,6 +3,8 @@
 // move the same parameters the same way. Pure functions are unit-tested; the runner drives the real decks.
 
 import type { Deck, Engine } from './engine';
+import { LivePlugins } from './livepl';
+import type { PluginFire } from './plugins';
 import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
 
 export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; builtin: boolean; fxIgnored: boolean }
@@ -100,6 +102,10 @@ export class LiveTransitionRunner {
     /** called ~20x/s with the crossfader position the blend is at (0 = A, 1 = B), so the on-screen slider moves with it; also used once when arming moves the crossfader */
     onProgress: (xf: number) => void = () => undefined;
     constructor(private e: Engine) {}
+    private pl: LivePlugins | null = null;
+    /** fire one transition plugin by hand on the playing deck (beat-quantised). Returns an error text, or the seconds until it ends. */
+    firePlugin(f: PluginFire): { error: string } | { endsInSec: number; startsInSec: number } { const pl = (this.pl ||= new LivePlugins(this.e)); return pl.fire(f, this.plan ? this.plan.from : null); }
+    killPlugins() { this.pl?.killAll(); }
     private plan: { lanes: LaneSet; startAt: number; from: 0 | 1 } | null = null;
     /** For the waveform drawing: what the running transition is doing to each deck RIGHT NOW (planned values at the current audio time).
      *  null when nothing is armed. Index = deck (0 = A, 1 = B). Cheap: safe to call every animation frame. */

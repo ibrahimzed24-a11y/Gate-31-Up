@@ -14,7 +14,7 @@ export class CueBus {
     constructor(private e: Engine) {
         const c = e.ctx; this.bus = c.createGain(); this.mixM = c.createGain(); this.out = c.createGain(); this.dest = c.createMediaStreamDestination();
         this.meter = c.createAnalyser(); this.meter.fftSize = 2048;
-        for (let i = 0; i < 2; i++) { const s = c.createGain(); s.gain.value = 0; const d = e.decks[i]; d.dry.connect(s); d.wet.connect(s); s.connect(this.bus); this.sends.push(s); }
+        for (let i = 0; i < 2; i++) { const s = c.createGain(); s.gain.value = 0; const d = e.decks[i]; d.plOut.connect(s); s.connect(this.bus); this.sends.push(s); }
         e.post.connect(this.mixM); this.mixM.connect(this.bus); this.bus.connect(this.out); this.out.connect(this.meter); this.out.connect(this.dest);
         this.audio = new Audio(); this.audio.srcObject = this.dest.stream; this.audio.setAttribute('playsinline', '');
         try { const s = JSON.parse(localStorage.getItem('gate31.cue') || '{}'); if (typeof s.mix === 'number') this.mix = s.mix; if (typeof s.volume === 'number') this.volume = s.volume; } catch { /* blocked */ }

@@ -4,8 +4,10 @@ import type { PluginCurve, PluginId, PluginInstance } from './plugins';
 import { PLUGIN_DEFS } from './plugins';
 import { makeIR } from './fx';
 
+/** what runPlugin needs from a deck path: Studio uses Tap, Live uses LiveTap */
+export interface TapLike { insert(input: AudioNode, output: AudioNode): void; send(input: AudioNode, output: AudioNode): void; sendFrom(src: AudioNode, input: AudioNode, output: AudioNode): void; readonly context: BaseAudioContext }
 /** a signal path "src -> dest" that plugins can be spliced into, in order */
-export class Tap {
+export class Tap implements TapLike {
     private head: AudioNode;
     constructor(private ctx: BaseAudioContext, src: AudioNode, private dest: AudioNode) { this.head = src; src.disconnect(); src.connect(dest); }
     /** serial insert: head -> input ... output -> dest */
@@ -17,7 +19,7 @@ export class Tap {
     get context() { return this.ctx; }
 }
 /** aPre: the outgoing deck before its fader, so echo and reverb tails keep the full level while the deck fades */
-export interface PluginPorts { a: Tap; b: Tap; aPre?: AudioNode }
+export interface PluginPorts { a: TapLike; b: TapLike; aPre?: AudioNode }
 /** a DelayNode inside a feedback loop adds one render quantum (128 samples) in Chrome; subtract it so loops stay on the beat */
 const QUANTUM = 128;
 const loopDelay = (ctx: BaseAudioContext, t: number) => Math.max(QUANTUM / ctx.sampleRate, t - QUANTUM / ctx.sampleRate);
