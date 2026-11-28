@@ -717,3 +717,5 @@ body { background: var(--bg); }
 .g-autopick { font-weight: 800; letter-spacing: .06em; }
 
 .g-vo { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; } .g-vo .g-seg { display: inline-flex; gap: 4px; } .g-vo .g-btn.on { color: var(--accent); } .g-vo-note { color: var(--ink2); font-size: 11px; }
+
+.g-vo-note.warn { color: #c77a1d; }

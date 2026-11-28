@@ -19,3 +19,13 @@ describe('tempoRoute', () => {
         expect(tempoRoute(0, 120).tier).toBe('bridge');
     });
 });
+describe('key line under vocals', () => {
+    const mv = (bpm: number, camelot: string) => ({ ...(m(bpm, camelot) as object), vocal: { present: true, confidence: 0.5, regions: [[0, 190]] } }) as never;
+    it('is strict only when both vocal maps overlap the window, and says why', () => {
+        const bad = checklist(c, mv(120, '8A'), mv(120, '8B')).find((r) => r.label === 'Key')!;
+        expect(bad.ok).toBe(false); expect(bad.text).toContain('vocals overlap');
+        const good = checklist(c, mv(120, '8A'), mv(120, '9A')).find((r) => r.label === 'Key')!; expect(good.ok).toBe(true);
+        const plain = checklist(c, m(120, '8A'), m(120, '8B')).find((r) => r.label === 'Key')!; expect(plain.ok).toBe(true); // no vocals: the normal rule
+    });
+    it('notes a +2 energy boost', () => { expect(checklist(c, m(124, '8A'), m(124, '10A')).find((r) => r.label === 'Key')!.text).toContain('+2 energy boost'); });
+});

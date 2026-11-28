@@ -1,6 +1,7 @@
 import type { TrackMeta } from './engine';
 import { downbeats, shapeFor } from './seamless';
 import { genreFactor } from './genre';
+import { keyAdvice } from './keyrules';
 export { shapeFor };
 // ---- Transition Position Engine, batch 1: pure analysis + candidate windows + scoring. No audio, no UI.
 // Rule: find phrase boundaries first (8-bar phrases on the measured grid), label sections from per-bar energy,
@@ -95,7 +96,10 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
         if (clash < 1) reasons.push('two drops overlap');
         if (!(A.sure && B.sure)) reasons.push('grid is from BPM only');
         const gf = genreFactor(a.genre, b.genre); if (gf.note) reasons.push(gf.note);
-        const score = Math.round(100 * gf.factor * (0.38 * energyFit + 0.22 * tempoFit + 0.2 * keyFit + 0.2 * grid) * clash * keyClash * jumpF * alignF * midF * (lowDb ? 0.9 : 1) * prior);
+        // strict key rule while both tracks are estimated to sing in the window (vocal maps; rarely triggers until they are reliable)
+        const ka = keyAdvice({ startBeatA: Math.max(0, (A.bars[aBar] - a.firstBeat) * a.bpm / 60), lengthBeats: bars * 4, slideBeats: 0, bInBeat: Math.max(0, (B.bars[bBar] - b.firstBeat) * b.bpm / 60) }, a, b);
+        const keyVocal = ka.strict && ka.ok === false ? 0.6 : 1; if (keyVocal < 1) reasons.push(ka.note);
+        const score = Math.round(100 * gf.factor * (0.38 * energyFit + 0.22 * tempoFit + 0.2 * keyFit + 0.2 * grid) * clash * keyClash * keyVocal * jumpF * alignF * midF * (lowDb ? 0.9 : 1) * prior);
         out.push({ kind, title, plugin, bars, aBar, bBar, aSec: A.bars[aBar], bSec: B.bars[bBar], score, reasons });
     };
     const pa = A.phrases, pb = B.phrases;
