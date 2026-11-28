@@ -318,14 +318,11 @@ export function App() {
             return;
         }
         const playing = [A, B].filter((d) => d.playing && d.meta && d.buffer);
-        if (playing.length === 0) {
-            const q = sortedRef.current; if (!q.length) return;
-            st.phase = 'loading'; await loadTo(q[0], 0);
-            if (!autoDjOnRef.current) { st.phase = 'idle'; return; } // disengaged while the track was loading
-            const dk = engine.decks[0]; dk.seek(dk.meta?.firstBeat || 0); dk.play(false);
-            engine.setCrossfader(0); setXf(0);
-            st.phase = 'idle'; st.lastName = q[0].meta.name; setStatus(`Auto-DJ: started "${q[0].meta.name}".`); bump(); return;
+        if (playing.length === 0) { // Auto-DJ never starts or stops playback: it only does the transitions. With nothing playing it waits for the DJ to press Play.
+            if (!(st as { waited?: boolean }).waited) { (st as { waited?: boolean }).waited = true; setStatus('Auto-DJ is on and waiting: press PLAY on a deck. It will only handle the transitions.'); }
+            return;
         }
+        (st as { waited?: boolean }).waited = false;
         if (playing.length !== 1) return; // both decks playing outside a fade = the user is mixing; leave them to it
         const P = playing[0], Qi = P === A ? 1 : 0, pm = P.meta!;
         if (P.loop.on || P.scratching) return; // guardrails: never start a transition out of a loop or a scratch
