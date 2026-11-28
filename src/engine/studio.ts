@@ -16,6 +16,7 @@ import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
 import { withVocalOut, gradualBassOn } from './vocalout';
 import { applyEqRecipe } from './recipe';
+import { phrasePoints } from './autocue';
 import { soundBounds } from './sections';
 import { loudnessDb, matchTrimDb } from './loudness';
 import { buildPluginBus, Tap } from './pluginbus';
@@ -353,6 +354,24 @@ function scheduleBassSwap(pa: AudioParam, pb: AudioParam, tl: StudioTimeline, sp
     pb.linearRampToValueAtTime(0, w(L) + 0.5 * beatLenMaster); pa.setValueAtTime(cut, w(S) + 0.001);
 }
 
+/** Master beats from the blend start to the end of the outgoing track's current phrase (next 8-bar boundary; a full 32 beats when the blend starts on a phrase boundary).
+ *  Incoming highs wait for it (Ibrahim: nothing new from B before the end of the current phrase), even when the blend is longer than a phrase. */
+export function phraseEndBeat(spec: Pick<TransitionSpec, 'startBeatA' | 'masterBpm'>, metaA?: TrackMeta): number {
+    const fallback = 32;
+    if (!metaA || !(metaA.bpm > 0)) return fallback;
+    const t0 = metaA.firstBeat + spec.startBeatA * 60 / metaA.bpm, cues = phrasePoints(metaA);
+    if (!cues) return fallback;
+    const next = cues.find((c) => c.t > t0 + 0.25 * 60 / metaA.bpm); // a start on a cue counts as the start of its phrase, so the phrase ends at the following cue
+    const sec = next ? next.t - t0 : (cues.length ? 32 * 60 / metaA.bpm : fallback * 60 / spec.masterBpm);
+    return Math.max(1, sec * spec.masterBpm / 60);
+}
+/** the incoming-highs lane with the phrase gate applied: held closed until the gate, then it opens gradually over the rest of the blend (at least 8 beats, so it never steps) */
+export function gateHighLane(curve: CurvePoint[], L: number, gate: number): CurvePoint[] {
+    if (L <= 8) return curve;
+    const g = Math.max(0, Math.min(gate, L - 8)), sm = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
+    return Array.from({ length: Math.round(L) + 1 }, (_, i) => ({ beat: i, v: i <= g ? 0 : evalCurve(curve, i) * sm((i - g) / Math.max(8, L - g)) }));
+}
+
 function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: StudioTimeline, t0: number, metaA?: TrackMeta) {
     // A: outgoing. Filter lane drives a low-pass sweep down. B: incoming, high-pass opens up.
     a.filt.type = 'lowpass'; b.filt.type = 'highpass';
@@ -362,7 +381,8 @@ function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: Studio
     for (const [lane, key] of [['eqLow', 'eqL'], ['eqMid', 'eqM'], ['eqHigh', 'eqH']] as const) {
         if (lane === 'eqLow' && spec.bassSwapBeat !== undefined) { scheduleBassSwap(a.eqL.gain, b.eqL.gain, tl, spec, t0, gradualBassOn(spec, metaA)); continue; }
         scheduleLane(a[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBA, { pre: 0, post: 1, t0 });
-        scheduleLane(b[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBB, { pre: 0, post: 1, t0 });
+        const hiGate = lane === 'eqHigh' && (spec as { gateHighs?: boolean }).gateHighs !== false;
+        scheduleLane(b[key].gain, tl, spec, hiGate ? gateHighLane(spec.curves[lane], spec.lengthBeats, phraseEndBeat(spec, metaA)) : spec.curves[lane], (v) => eqDb(v).dBB, { pre: 0, post: 1, t0 });
     }
     scheduleLane(a.filt.frequency, tl, spec, spec.curves.filter, filterHzA, { pre: 0, post: 1, t0 });
     scheduleLane(b.filt.frequency, tl, spec, spec.curves.filter, filterHzB, { pre: 0, post: 0, t0 });
