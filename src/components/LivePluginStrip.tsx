@@ -3,9 +3,9 @@ import React from 'react';
 import { PLUGIN_DEFS, type PluginInstance } from '../engine/plugins';
 
 /** Live strip: the transition plugins of the next transition as big, hand-fired buttons. Presentational: the parent owns the runner. */
-export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onKillAll, onTakeOver, manualOnly }: {
+export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onTakeOver, manualOnly }: {
     items: PluginInstance[]; secondsToStart: number | null; firedIds: string[];
-    onFire: (p: PluginInstance) => void; onKillAll: () => void; onTakeOver: () => void; manualOnly?: boolean;
+    onFire: (p: PluginInstance) => void; onTakeOver: () => void; manualOnly?: boolean;
 }) {
     items = items.filter((p) => PLUGIN_DEFS[p.plugin].audio);
     if (!items.length) return null;
@@ -22,7 +22,6 @@ export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onKil
                 </button>;
             })}
             <span className="g-sp" />
-            <button type="button" className="g-btn" style={{ color: '#e8745f' }} onClick={onKillAll} title="Cut every plugin effect right now">KILL ALL FX</button>
             <button type="button" className="g-btn" onClick={onTakeOver} title="Stop all AUTO triggers. Only your taps fire from here">TAKE OVER · FULL MANUAL</button>
         </div>
     </section>;

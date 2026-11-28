@@ -118,7 +118,6 @@ export class LiveTransitionRunner {
     private pl: LivePlugins | null = null;
     /** fire one transition plugin by hand on the playing deck (beat-quantised). Returns an error text, or the seconds until it ends. */
     firePlugin(f: PluginFire): { error: string } | { endsInSec: number; startsInSec: number } { const pl = (this.pl ||= new LivePlugins(this.e)); return pl.fire(f, this.plan ? this.plan.from : null); }
-    killPlugins() { this.pl?.killAll(); }
     private tracker: PhaseTracker | null = null;
     /** diagnostics of the last blend's phase tracking */
     get trackLog() { return this.tracker ? this.tracker.log : []; }
