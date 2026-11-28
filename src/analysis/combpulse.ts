@@ -1,8 +1,9 @@
 // Pulse check that does NOT trust the printed beats. Window of 16 beats: does the low-mid band (100 to 300 Hz) show a regular pulse at the track tempo?
 // Score = best comb phase / median comb phase, with the tempo refined +-3% per window (tracks drift). Control: the same score at a tempo 12% too fast or too slow must stay low (null).
 // Measured on six real tracks (local, private): see docs/knowledge/DJ-RULES.md. Sources: Ellis 2007 (regular pulse), UvA 2013 (low band for the first bass drum) in src/knowledge/beatsources.ts.
-import { kickEnvelope } from './drumlock';
-import type { TrustSpan } from './beattrust';
+import { kickEnvelope, KICK_DELAY_MS } from './drumlock';
+const FRAME_CENTRE_S = 512 / 2 / 22050;
+import type { TrustSpan, BeatLike } from './beattrust';
 
 export const PULSE_BAND: [number, number] = [100, 300];
 export const PULSE_RATIO = 1.5;
@@ -47,7 +48,7 @@ export function pulseSpans(e: Env, durationSec: number, P: number, minSeconds = 
 }
 
 import { kickAtBeats } from './drumlock';
-import { BeatLike } from './beattrust';
+
 export const ALIGN_MS = 12;
 const med = (v: number[]) => { const s = v.filter((n) => !Number.isNaN(n)).sort((a, b) => a - b); return s.length ? s[s.length >> 1] : NaN; };
 /** period of the trusted beats (median spacing), seconds; NaN when there are too few */
@@ -75,4 +76,49 @@ export function pulseAlignedSpans(x: Float32Array, sr: number, beats: BeatLike[]
         if (inside.length >= 2) trimmed.push({ from: inside[0].time_seconds, to: inside[inside.length - 1].time_seconds });
     }
     return trimmed.filter((s) => s.to - s.from >= minSeconds);
+}
+
+export interface PulseFit { ratio: number; period: number; first: number; madMs: number }
+/** the beat grid the pulse itself implies for the window at t0 (16 beats): period, time of the first beat, and how tightly the real hits sit on that grid. Independent of the printed beats. */
+export function pulseFit(e: Env, t0: number, P: number, nb = PULSE_BEATS): PulseFit | null {
+    let best: { ratio: number; per: number; k: number } | null = null;
+    for (const s of [0.97, 0.98, 0.99, 1, 1.01, 1.02, 1.03]) for (let k = 0; k < PHASES; k++) {
+        let sum = 0; for (let j = 0; j < nb; j++) { const c = Math.round((t0 + (k / PHASES + j) * P * s) * e.rate) - 2; let m = 0; for (let i = Math.max(0, c); i < Math.min(e.env.length, c + 5); i++) if (e.env[i] > m) m = e.env[i]; sum += m; }
+        const r = sum / nb; if (!best || r > best.ratio) best = { ratio: r, per: P * s, k };
+    }
+    if (!best) return null;
+    const per = best.per, g0 = t0 + best.k / PHASES * per, offs: number[] = [];
+    for (let j = 0; j < nb; j++) { const c = (g0 + j * per) * e.rate, a = Math.max(0, Math.round(c) - 4), z = Math.min(e.env.length - 1, Math.round(c) + 4); let k = a; for (let i = a; i <= z; i++) if (e.env[i] > e.env[k]) k = i; offs.push((k - c) / e.rate * 1000); }
+    const md = med(offs), mad = med(offs.map((v) => Math.abs(v - md)));
+    // envelope frames are centred on their window (N/2 samples at 22050 Hz) and the kick delay is calibrated in drumlock: same correction as kickAtBeats
+    return { ratio: best.ratio, period: per, first: g0 + md / 1000 + FRAME_CENTRE_S - KICK_DELAY_MS / 1000, madMs: mad };
+}
+
+export interface PulseRun { from: number; to: number; period: number; first: number; windows: number; fits: { t0: number; f: PulseFit }[] }
+/** runs of consecutive pulsed windows whose fitted grids continue each other (the next window's first beat lands on the previous grid within TOL_MS, period within 1.5%). One run = one steady beat grid (first + k * period) that holds for from..to. */
+export const RUN_TOL_MS = 12;
+export function pulseRuns(e: Env, durationSec: number, P: number, minWindows = 3): PulseRun[] {
+    const len = PULSE_BEATS * P, runs: PulseRun[] = []; let cur: { fits: { t0: number; f: PulseFit }[] } | null = null;
+    const close = () => { if (cur && cur.fits.length >= minWindows) { const m = cur.fits; const per = med(m.map((v) => v.f.period)); const first = m[0].f.first; runs.push({ from: m[0].t0, to: m[m.length - 1].t0 + len, period: per, first, windows: m.length, fits: m }); } cur = null; };
+    for (const w of pulseWindows(e, durationSec, P)) {
+        const f = w.ok ? pulseFit(e, w.t0, P) : null;
+        if (!f) { close(); continue; }
+        if (cur) { const p = cur.fits[cur.fits.length - 1].f, ph = (f.first - p.first) / p.period, d = (ph - Math.round(ph)) * p.period * 1000; if (Math.abs(d) <= RUN_TOL_MS && Math.abs(f.period / p.period - 1) < 0.015) cur.fits.push({ t0: w.t0, f }); else { close(); cur = { fits: [{ t0: w.t0, f }] }; } }
+        else cur = { fits: [{ t0: w.t0, f }] };
+    }
+    close(); return runs;
+}
+
+/** where the beat tracker is NOT trusted but a steady pulse run exists, the pulse's own grid (the fit of the nearest window, so tempo drift does not add up) gives the beat times. Returns a new list; beats are replaced only when the pulse beat is within 0.35 of a beat, otherwise left as printed. */
+export function repairBeats<B extends BeatLike>(beats: B[], runs: PulseRun[], trusted: TrustSpan[], len: number): { beats: B[]; replaced: number } {
+    let replaced = 0;
+    const out = beats.map((b) => {
+        if (b.confidence >= 0.25 && trusted.some((s) => b.time_seconds >= s.from - 0.01 && b.time_seconds <= s.to + 0.01)) return b;
+        const r = runs.find((q) => b.time_seconds >= q.from && b.time_seconds < q.to); if (!r) return b;
+        let w = r.fits[0], bd = Infinity; for (const v of r.fits) { const d = Math.abs(v.t0 + len / 2 - b.time_seconds); if (d < bd) { bd = d; w = v; } }
+        const k = Math.round((b.time_seconds - w.f.first) / w.f.period), ideal = w.f.first + k * w.f.period;
+        if (Math.abs(ideal - b.time_seconds) > 0.35 * w.f.period) return b;
+        replaced++; return { ...b, time_seconds: Math.round(ideal * 1000) / 1000, confidence: Math.max(b.confidence, 0.5) };
+    });
+    return { beats: out, replaced };
 }
