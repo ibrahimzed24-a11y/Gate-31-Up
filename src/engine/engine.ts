@@ -154,7 +154,9 @@ export class Engine {
     init() {
         if (this.ready) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
         const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
-        this.ctx = new AC();
+        // 'interactive' (the default) uses the smallest output buffer and is the first to underrun when the main thread is busy (scrolling, big canvases). 'balanced' trades a few ms of latency for headroom; override with localStorage g31-latency = interactive | balanced | playback.
+        let hint: AudioContextLatencyCategory = 'balanced'; try { const v = localStorage.getItem('g31-latency'); if (v === 'interactive' || v === 'balanced' || v === 'playback') hint = v; } catch { /* storage blocked */ }
+        try { this.ctx = new AC({ latencyHint: hint }); } catch { this.ctx = new AC(); }
         const comp = this.ctx.createDynamicsCompressor();
         comp.threshold.value = -1; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.002; comp.release.value = 0.12; this.comp = comp;
         this.master = this.ctx.createGain(); this.master.gain.value = 0.8;
