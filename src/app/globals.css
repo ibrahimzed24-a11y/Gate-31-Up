@@ -414,7 +414,7 @@ body { background: var(--bg); }
 .g-inspect { margin-top: 14px; }
 @media (max-width: 900px) {
   .g-studiobody { grid-template-columns: 1fr; }
-  .g-lib { display: none; max-height: 340px; } .g-lib.open { display: flex; }
+  .g-studiobody .g-lib { display: none; max-height: 340px; } .g-studiobody .g-lib.open { display: flex; }
   .g-libtoggle { display: inline-flex; }
   .g-trans { gap: 10px; padding: 10px 12px; } .g-tnum { font-size: 20px; }
   .g-tlhead { width: 104px !important; } .g-tlhn b { font-size: 11px; } .g-tlhn .g-arrmeta { display: none; } .g-tlh .g-arrnum { display: none; }
@@ -766,3 +766,9 @@ body { background: var(--bg); }
 .g-pp-card .g-pp-sde select { min-width: 96px; }
 .g-pp-card .g-pp-opts > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .g-pp-devh { flex-wrap: wrap; } .g-pp-devname { flex: 1 1 140px; } .g-pp-devh .g-switch { flex: none; position: relative; }
+/* Phone Live view: Library first, then the decks, then the auto controls */
+@media (max-width: 820px) {
+  .g-app { display: flex; flex-direction: column; }
+  .g-app > .g-lower { order: 1; } .g-app > .g-decktabs { order: 2; } .g-app > .g-decks { order: 3; } .g-app > .g-livestrip { order: 4; }
+  .g-app > .g-lower { margin-bottom: 10px; }
+}

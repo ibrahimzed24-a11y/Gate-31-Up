@@ -260,7 +260,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth);
         return () => ro.disconnect();
     }, [items.length]);
-    const setBpm = joins.length ? joins[0].masterBpm : 120;
+    const firstTrackBpm = (() => { const m = items.find((i) => i.meta.id === trackIds[0])?.meta; return m && m.bpm > 0 ? Math.round(m.bpm) : 120; })();
+    const setBpm = joins.length ? joins[0].masterBpm : firstTrackBpm;
     const [loopsOpen, setLoopsOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.loopsOpen') === '1'; } catch { return false; } });
     useEffect(() => { engine.studioBpm = active && joins.length ? setBpm : null; return () => { engine.studioBpm = null; }; }, [active, setBpm, joins.length, engine]);
 
