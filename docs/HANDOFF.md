@@ -1,5 +1,7 @@
 # Handoff (written 11:18, Nov 28)
 
+Ear result on repaired parts: Deep Rolling Groove NO (late), Ethereal YES, Call and Answer pending (see DJ-RULES.md).
+
 Branch integration, HEAD after this commit. Production = main 93e0970 (https://gate-31-up.vercel.app). Rollbacks: 982d429, d7ab5fc, eb218c1 (see deploy notes of the parent chat).
 
 ## Not deployed since 93e0970
