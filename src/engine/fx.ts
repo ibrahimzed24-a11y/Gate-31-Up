@@ -30,7 +30,7 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const knob = (v: number) => clamp01(v / 100);
 
 /** generated stereo impulse response: exponentially decaying noise (no IR files, fully self-contained) */
-function makeIR(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+export function makeIR(ctx: BaseAudioContext, seconds: number): AudioBuffer {
     const n = Math.max(1, Math.ceil(seconds * ctx.sampleRate));
     const buf = ctx.createBuffer(2, n, ctx.sampleRate);
     for (let c = 0; c < 2; c++) {

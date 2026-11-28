@@ -6,6 +6,7 @@
 import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
+import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
 export type { FxSlot, FxType } from './fx';
 export { FX_DEFS, MAX_FX_SLOTS, defaultFx } from './fx';
@@ -164,7 +165,7 @@ function scheduleLane(p: AudioParam, tl: StudioTimeline, spec: TransitionSpec, p
 }
 
 export interface BuiltTrack {
-    gain: GainNode; eqL: BiquadFilterNode; eqM: BiquadFilterNode; eqH: BiquadFilterNode; filt: BiquadFilterNode;
+    out: GainNode; gain: GainNode; eqL: BiquadFilterNode; eqM: BiquadFilterNode; eqH: BiquadFilterNode; filt: BiquadFilterNode;
     stop(): void;
 }
 
@@ -184,12 +185,12 @@ export function bufferAtRate(ctx: BaseAudioContext, buf: AudioBuffer): Promise<A
 }
 
 export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<BuiltTrack> {
-    const gain = ctx.createGain();
+    const gain = ctx.createGain(); const out = ctx.createGain();
     const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
     const eqM = ctx.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1200; eqM.Q.value = 0.7;
     const eqH = ctx.createBiquadFilter(); eqH.type = 'highshelf'; eqH.frequency.value = 4000;
     const filt = ctx.createBiquadFilter(); filt.Q.value = 1;
-    eqL.connect(eqM); eqM.connect(eqH); eqH.connect(filt); filt.connect(gain); gain.connect(dest);
+    eqL.connect(eqM); eqM.connect(eqH); eqH.connect(filt); filt.connect(gain); gain.connect(out); out.connect(dest);
     let stop: () => void = () => undefined;
     const useStretch = !!stretchFn && Math.abs(rate - 1) > 0.002;
     if (useStretch) {
@@ -214,7 +215,7 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
         s.connect(eqL); s.start(startWall, Math.min(startSrc, tr.buf.duration - 0.001)); s.stop(Math.max(startWall + 0.01, stopWall));
         stop = () => { try { s.stop(); } catch { /* */ } try { s.disconnect(); } catch { /* */ } };
     }
-    return { gain, eqL, eqM, eqH, filt, stop };
+    return { out, gain, eqL, eqM, eqH, filt, stop };
 }
 
 export interface StudioHandle {
@@ -238,9 +239,10 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0);
+    const plug = buildPluginBus(ctx, spec.plugins, t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt });
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
-        stop: () => { a.stop(); b.stop(); fxBus.stop(); },
+        stop: () => { a.stop(); b.stop(); fxBus.stop(); plug.stop(); },
         elapsed: (now: number) => Math.max(0, Math.min(tl.duration, now - t0)),
     };
 }

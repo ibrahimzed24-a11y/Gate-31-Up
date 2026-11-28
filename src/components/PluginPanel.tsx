@@ -61,7 +61,7 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
                     style={{ left: `${(p.startBeat / L) * 100}%`, width: `${(p.lengthBeats / L) * 100}%`, top: 6 + (rowOf[p.id] ?? 0) * 26, background: d.color }}
                     onPointerDown={down(p, 'move')} onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => { if (e.key === 'Delete' || e.key === 'Backspace') { if (!locked) { onChange(plugins.filter((q) => q.id !== p.id)); setSel(null); } } }}>
-                    <span>{d.label.toUpperCase()}{p.trigger === 'manual' ? ' · MANUAL' : ''}{d.audio ? '' : ' · NO SOUND YET'}</span>
+                    <span>{d.label.toUpperCase()}</span>
                     <i className="g-pp-edge" onPointerDown={down(p, 'len')} aria-label="Drag to change the length" />
                 </div>;
             })}
@@ -97,11 +97,9 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
                     </div>
                     <div className="g-pp-opts">
                         {Seg({ label: 'SYNC', value: cur.sync, opts: [['beat', 'BEAT'], ['free', 'FREE']], onSet: (v) => upd(cur.id, { sync: v }) })}
-                        {Seg<PluginCurve>({ label: 'CURVE', value: cur.curve, opts: [['lin', 'LIN'], ['ease', 'EASE'], ['step', 'STEP'], ['draw', 'DRAW']], onSet: (v) => upd(cur.id, { curve: v }) })}
-                        {Seg({ label: 'TRIGGER', value: cur.trigger, opts: [['auto', 'AUTO'], ['manual', 'MANUAL']], onSet: (v) => upd(cur.id, { trigger: v }) })}
+                        {Seg<PluginCurve>({ label: 'CURVE', value: cur.curve, opts: [['lin', 'LIN'], ['ease', 'EASE'], ['step', 'STEP']], onSet: (v) => upd(cur.id, { curve: v }) })}
                     </div>
-                    <p className="g-libhint">AUTO fires when the transition reaches this beat. MANUAL gives you a button on the Live strip and you fire it yourself. DRAW curve editing comes with the engine.</p>
-                </> : <p className="g-libhint">Select a block on the lane to edit it. Drag a block to move it, drag its right edge to stretch it, Delete removes it.</p>}
+                </> : <p className="g-libhint">Select a block to edit it.</p>}
             </div>
         </div>
     </div>;

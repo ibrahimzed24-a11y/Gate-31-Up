@@ -11,6 +11,7 @@
 // that join's absolute blend window. Outside every window the bus is transparent.
 
 import type { TrackMeta } from './engine';
+import { buildPluginBus, Tap } from './pluginbus';
 import {
     TransitionSpec, StudioTrack, StudioTimeline, StudioHandle, BuiltTrack, buildTrack,
     timeline, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS,
@@ -266,9 +267,12 @@ export async function buildSet(
         nodes.push(nd); hps.push(hp);
     }
     nodes.forEach((nd, i) => automateSetTrack(nd, hps[i], i, joins, plan, t0));
+    // transition plugins: each track keeps one tap on its output, so a track that is B in one join and A in the next chains both
+    const taps = nodes.some((_, i) => i < nJ && joins[i].plugins?.length) ? nodes.map((nd) => new Tap(ctx, nd.out, fxBus.input)) : [];
+    const plugs = taps.length ? joins.map((j, i) => buildPluginBus(ctx, j.plugins, t0 + plan.joinStart[i], plan.tls[i].beatLenMaster, { a: taps[i], b: taps[i + 1], aPre: nodes[i].filt })) : [];
     return {
         duration: plan.duration, timeline: plan.tls[0], startedAt: t0,
-        stop: () => { nodes.forEach((nd) => nd.stop()); fxBus.stop(); },
+        stop: () => { nodes.forEach((nd) => nd.stop()); fxBus.stop(); plugs.forEach((h) => h.stop()); },
         elapsed: (now: number) => Math.max(0, Math.min(plan.duration, now - t0)),
     };
 }
