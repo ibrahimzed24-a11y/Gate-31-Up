@@ -542,24 +542,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 <div className="g-faderrow">
                             <VFader label="FILTER" top="HPF" bottom="LPF" value={macros.filter} onChange={setMacro('filter')} onNudge={nudgeMacro('filter')} disabled={spec.locked} />
                 </div>
-                        <div className="g-tmixfx"><span className="g-cptitle">FX SLOTS</span>
-                        <div className="g-fxslots">
-                            {(spec.fx || []).slice(0, 3).map((slot, si) => {
-                                const def = FX_DEFS[slot.type] || FX_DEFS.filter;
-                                const setSlot = (patch: Partial<FxSlot>) => setSpec({ ...spec, fx: spec.fx.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
-                                return <div key={si} className={'g-fxrow' + (slot.on ? ' on' : '')}>
-                                    <select className="g-in sm" aria-label={`FX slot ${si + 1} type`} value={slot.type} disabled={spec.locked} onChange={(e) => setSlot({ type: e.target.value as FxType })}>
-                                        {(Object.keys(FX_DEFS) as FxType[]).map((t) => <option key={t} value={t}>{FX_DEFS[t].label}</option>)}
-                                    </select>
-                                    <div className="g-fxknobs">
-                                        <KnobSm label={def.k1} value={slot.k1} onChange={(v) => setSlot({ k1: v })} disabled={spec.locked || !slot.on} />
-                                        <KnobSm label={def.k2} value={slot.k2} onChange={(v) => setSlot({ k2: v })} disabled={spec.locked || !slot.on} />
-                                    </div>
-                                    <button type="button" role="switch" aria-checked={slot.on} aria-label={`FX slot ${si + 1} ${def.label} on/off`} className={'g-switch sm' + (slot.on ? ' on' : '')} disabled={spec.locked} onClick={() => setSlot({ on: !slot.on })}><i /></button>
-                                </div>;
-                            })}
-                        </div>
-                        <span className="g-cphint">Real effects on the transition window; up to 3 active, beat-synced</span></div>
+                        
                 </div>
 </div></section>
                 <section className="g-tcard g-tcplay" aria-label="Play and export">
