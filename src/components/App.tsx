@@ -45,6 +45,9 @@ const LOGO = <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden><path d
 
 function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => TransitionSnapshot | null; idx?: 0 | 1 }) {
     const zoom = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null);
+    // view: free scroll + zoom. While Follow is on the view centres on the playhead; a manual scroll turns it off until "Follow" is pressed again.
+    const view = useRef({ follow: true, center: 0, span: 8 }); const [follow, setFollowUi] = useState(true);
+    const setFollow = (v: boolean) => { view.current.follow = v; setFollowUi(v); };
     useEffect(() => {
         let raf = 0; let colors: { t: number; wave: string; ink: string; accent: string } | null = null; let ovCache: { key: unknown; w: number; h: number; wave: string; ink: string; cv: HTMLCanvasElement } | null = null;
         const draw = () => {
@@ -57,7 +60,9 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
             const zc = z.getContext('2d')!, oc = o.getContext('2d')!;
             zc.clearRect(0, 0, z.width, z.height); oc.clearRect(0, 0, o.width, o.height);
             if (!d || !m) return;
-            const p = d.pos(), hi = m.hi, span = 8, W = z.width, H = z.height, mid = H / 2;
+            const pp = d.pos(), hi = m.hi, span = view.current.span, W = z.width, H = z.height, mid = H / 2;
+            if (view.current.follow) view.current.center = pp; view.current.center = Math.max(0, Math.min(m.duration, view.current.center));
+            const p = view.current.center, phx = ((pp - p) / span + 0.5) * W;
             zc.fillStyle = wave;
             const bd = m.bands;
             // band heights follow what the deck is really doing right now: EQ and kills, the filter, and channel x crossfader level (so manual moves and auto transitions both show)
@@ -72,7 +77,7 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
                 oc.fillRect(0, OH - bh, OW * (sn.phase === 'running' ? sn.progress : 0), bh);
                 oc.font = `${Math.round(10 * (window.devicePixelRatio || 1))}px sans-serif`; oc.fillText(sn.phase === 'armed' ? `transition ${inv} in ${Math.max(0, sn.secondsToStart).toFixed(1)}s` : `transition ${inv} ${Math.round(sn.progress * 100)}%`, 6, OH - bh - 4); oc.globalAlpha = 1; }
             const lvl = Math.min(1, Math.max(0, mx.gain / 0.9)) ** 0.5; gn = [gn[0] * lvl, gn[1] * lvl, gn[2] * lvl];
-            for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; zc.globalAlpha = x < W / 2 ? 0.55 : 1;
+            for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; zc.globalAlpha = x < phx ? 0.55 : 1;
                 if (bd && i < bd.low.length) drawBandColumn(zc, x, 2, mid, mid * 0.95, [bd.low[i], bd.mid[i], bd.high[i]], gn); else { const a = Math.max(1, hi[i] * mid * 0.95); zc.fillRect(x, mid - a, 1.6, a * 2); } }
             zc.globalAlpha = 1;
             const bl = d.beatLen();
@@ -90,7 +95,7 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
             if (d.loop.on) { const x1 = ((d.loop.start - p) / span + 0.5) * W, x2 = ((d.loop.end - p) / span + 0.5) * W; zc.fillStyle = 'rgba(255,176,32,.22)'; zc.fillRect(x1, 0, x2 - x1, H); }
             for (const c of d.phraseCues()) { const x = ((c.t - p) / span + 0.5) * W; if (x < -2 || x > W + 2) continue; zc.fillStyle = 'rgba(255,255,255,.9)'; zc.fillRect(x - 1, 0, 3, H * 0.6); zc.fillStyle = 'rgba(0,0,0,.55)'; zc.fillRect(x + 2, 0, 22, 12); zc.fillStyle = '#fff'; zc.font = 'bold 10px sans-serif'; zc.fillText(String(c.bar), x + 4, 10); }
             d.cues.forEach((c, i) => { if (c === null) return; const x = ((c - p) / span + 0.5) * W; zc.fillStyle = ['#ff5470', '#ffb020', '#34d399', accent][i]; zc.fillRect(x, 0, 3, H); });
-            zc.fillStyle = accent; zc.fillRect(W / 2 - 1, 0, 2, H);
+            zc.fillStyle = accent; if (phx > -4 && phx < W + 4) zc.fillRect(phx - 1, 0, 2, H);
             const OW = o.width, OH = o.height;
             // the overview (whole-track waveform + bar ticks) only changes with the track or the canvas size, so it is drawn once into a cache and blitted per frame
             if (!ovCache || ovCache.key !== m || ovCache.w !== OW || ovCache.h !== OH || ovCache.wave !== wave || ovCache.ink !== ink) {
@@ -100,12 +105,30 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
                 for (let x = 0; x < OW; x++) { let mx = 0; const s0 = Math.floor(x * per), e = Math.max(s0 + 1, Math.floor((x + 1) * per)); for (let i = s0; i < e; i += Math.max(1, Math.floor((e - s0) / 4))) mx = Math.max(mx, hi[i] || 0); const a = Math.max(1, mx * OH * 0.48); bc.fillRect(x, OH / 2 - a, 1, a * 2); }
                 ovCache = { key: m, w: OW, h: OH, wave, ink, cv };
             }
-            oc.globalAlpha = 1; oc.drawImage(ovCache.cv, 0, 0); oc.fillStyle = accent; oc.fillRect((p / m.duration) * OW - 1, 0, 2, OH);
+            oc.globalAlpha = 1; oc.drawImage(ovCache.cv, 0, 0); oc.fillStyle = accent; oc.fillRect((pp / m.duration) * OW - 1, 0, 2, OH);
+            if (!view.current.follow) { oc.globalAlpha = 0.9; oc.strokeStyle = accent; oc.lineWidth = Math.max(1, OH * 0.06); const vx0 = ((p - span / 2) / m.duration) * OW, vx1 = ((p + span / 2) / m.duration) * OW; oc.strokeRect(vx0, 1, Math.max(3, vx1 - vx0), OH - 2); oc.globalAlpha = 1; }
         };
         raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf);
     }, [deck]);
     const seek = (e: React.PointerEvent) => { const d = deck(); if (!d || !d.meta) return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); d.seek(((e.clientX - r.left) / r.width) * d.meta.duration); };
-    return <div className="g-wave"><canvas ref={zoom} className="g-zoom" /><canvas ref={over} className="g-over" onPointerDown={seek} aria-label="Track overview, tap to seek" /></div>;
+    const ptrs = useRef(new Map<number, { x: number }>()); const pinch = useRef<{ d: number; span: number } | null>(null);
+    const manual = (sec: number) => { const d = deck(); if (!d || !d.meta) return; const v = view.current; if (v.follow) { v.follow = false; v.center = d.pos(); setFollowUi(false); } v.center = Math.max(0, Math.min(d.meta.duration, v.center + sec)); };
+    const zoomBy = (f: number) => { const v = view.current; v.span = Math.max(1.5, Math.min(90, v.span * f)); };
+    useEffect(() => {
+        const el = zoom.current; if (!el) return;
+        const onWheel = (e: WheelEvent) => { e.preventDefault(); const v = view.current;
+            if (e.ctrlKey || e.metaKey) { zoomBy(Math.exp(e.deltaY * 0.01)); return; }
+            const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; manual((dx / Math.max(1, el.clientWidth)) * v.span); };
+        el.addEventListener('wheel', onWheel, { passive: false }); return () => el.removeEventListener('wheel', onWheel);
+    }, [deck]);
+    const zDown = (e: React.PointerEvent<HTMLCanvasElement>) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); ptrs.current.set(e.pointerId, { x: e.clientX }); if (ptrs.current.size === 2) { const [a, b] = [...ptrs.current.values()]; pinch.current = { d: Math.abs(a.x - b.x) || 1, span: view.current.span }; } };
+    const zMove = (e: React.PointerEvent<HTMLCanvasElement>) => { const pt = ptrs.current.get(e.pointerId); if (!pt) return; const w = e.currentTarget.clientWidth || 1;
+        if (ptrs.current.size === 2 && pinch.current) { pt.x = e.clientX; const [a, b] = [...ptrs.current.values()]; const dist = Math.abs(a.x - b.x) || 1; view.current.span = Math.max(1.5, Math.min(90, pinch.current.span * (pinch.current.d / dist))); return; }
+        const dx = e.clientX - pt.x; pt.x = e.clientX; if (dx) manual((-dx / w) * view.current.span); };
+    const zUp = (e: React.PointerEvent<HTMLCanvasElement>) => { ptrs.current.delete(e.pointerId); if (ptrs.current.size < 2) pinch.current = null; };
+    return <div className="g-wave"><canvas ref={zoom} className="g-zoom" style={{ touchAction: 'pan-y' }} onPointerDown={zDown} onPointerMove={zMove} onPointerUp={zUp} onPointerCancel={zUp} aria-label="Waveform: drag or scroll sideways to look around, pinch or Ctrl+scroll to zoom" /><canvas ref={over} className="g-over" onPointerDown={seek} aria-label="Track overview, tap to seek" />
+        <div className="g-wctl" role="group" aria-label="Waveform view"><button type="button" className="g-btn tiny" aria-label="Zoom out" onClick={() => zoomBy(1.4)}>−</button><button type="button" className="g-btn tiny" aria-label="Zoom in" onClick={() => zoomBy(1 / 1.4)}>+</button>
+            <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button>{!follow && <span className="g-wnote">Free view. Press Follow to jump back to the music.</span>}</div></div>;
 }
 
 function LoopBar({ slot }: { slot?: LoopSlot }) {

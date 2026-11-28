@@ -162,9 +162,12 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const [takeIx, setTakeIx] = useState<Record<string, number>>({});
     const [query, setQuery] = useState('');
     const [genreSel, setGenreSel] = useState('');
-    const [zoom, setZoom] = useState(1);
+    const [zoom, setZoom] = useState(1); const zoomRef = useRef(1); zoomRef.current = zoom;
     const [boxW, setBoxW] = useState(900);
     const scrollRef = useRef<HTMLDivElement | null>(null);
+    // Follow: the view chases the playhead. Any manual scroll or zoom gesture turns it off until the Follow button is pressed.
+    const followRef = useRef(true), progAt = useRef(0); const [follow, setFollowUi] = useState(true);
+    const setFollow = (v: boolean) => { followRef.current = v; setFollowUi(v); };
     const [exportPct, setExportPct] = useState<number | null>(null);
     const [hydrated, setHydrated] = useState(false);
     const bufsRef = useRef(new Map<string, AudioBuffer>());
@@ -190,10 +193,10 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             if (e >= h.duration) { stopSet(); setStatus('Set preview finished.'); return; }
             playXRef.current = e; const L = liveRef.current;
             // layout reads first, then writes: reading scrollLeft/clientWidth after writing the playhead position forced a synchronous layout of the whole set view every frame
-            const sc = scrollRef.current, x = e * L.pps; let nl = -1; if (sc) { const sl = sc.scrollLeft, cw = sc.clientWidth; if (x < sl + 20 || x > sl + cw - 60) nl = Math.max(0, x - cw * 0.25); }
+            const sc = scrollRef.current, x = e * L.pps; let nl = -1; if (sc && followRef.current) { const sl = sc.scrollLeft, cw = sc.clientWidth; if (x < sl + 20 || x > sl + cw - 60) nl = Math.max(0, x - cw * 0.25); }
             if (headEl.current) headEl.current.style.left = x + 'px';
             if (timeEl.current) timeEl.current.firstChild && (timeEl.current.firstChild.textContent = fmt(e));
-            if (sc && nl >= 0) sc.scrollLeft = nl;
+            if (sc && nl >= 0) { progAt.current = performance.now(); sc.scrollLeft = nl; }
             if (L.starts) { let k = 0; for (let i = 0; i < L.starts.length; i++) if (e >= L.starts[i]) k = i; setNowIx(k); }
         };
         raf = requestAnimationFrame(u);
@@ -257,8 +260,17 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
 
         useEffect(() => {
         const el = scrollRef.current; if (!el) return;
+        const pts = new Map<number, number>(); let pd = 0, pz = 1;
+        const onScroll = () => { if (performance.now() - progAt.current > 120 && followRef.current) setFollow(false); };
+        const onWheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setFollow(false); setZoom((z) => Math.max(0.5, Math.min(6, z * Math.exp(-e.deltaY * 0.01)))); } else if (e.deltaX || e.shiftKey) setFollow(false); };
+        const pdn = (e: PointerEvent) => { if (e.pointerType !== 'touch') return; pts.set(e.pointerId, e.clientX); if (pts.size === 2) { const [a, b] = [...pts.values()]; pd = Math.abs(a - b) || 1; pz = zoomRef.current; } };
+        const pmv = (e: PointerEvent) => { if (e.pointerType !== 'touch' || !pts.has(e.pointerId)) return; pts.set(e.pointerId, e.clientX); if (pts.size === 2) { const [a, b] = [...pts.values()]; setFollow(false); setZoom(Math.max(0.5, Math.min(6, pz * (Math.abs(a - b) || 1) / pd))); } };
+        const pup = (e: PointerEvent) => { pts.delete(e.pointerId); };
+        el.addEventListener('scroll', onScroll, { passive: true }); el.addEventListener('wheel', onWheel, { passive: false });
+        el.addEventListener('pointerdown', pdn); el.addEventListener('pointermove', pmv); el.addEventListener('pointerup', pup); el.addEventListener('pointercancel', pup);
+        const off = () => { el.removeEventListener('scroll', onScroll); el.removeEventListener('wheel', onWheel); el.removeEventListener('pointerdown', pdn); el.removeEventListener('pointermove', pmv); el.removeEventListener('pointerup', pup); el.removeEventListener('pointercancel', pup); };
         const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth);
-        return () => ro.disconnect();
+        return () => { ro.disconnect(); off(); };
     }, [items.length]);
     const firstTrackBpm = (() => { const m = items.find((i) => i.meta.id === trackIds[0])?.meta; return m && m.bpm > 0 ? Math.round(m.bpm) : 120; })();
     const setBpm = joins.length ? joins[0].masterBpm : firstTrackBpm;
@@ -504,7 +516,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <div className="g-tread"><span className="g-ptitle">SET BPM</span>
                 <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span></div>
             <span className="g-sp" />
-            <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 6} onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button></div>
+            <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 6} onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button>
+                <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>
             {loops && <button type="button" className={'g-btn tiny' + (loopsOpen ? ' on' : '')} aria-expanded={loopsOpen} onClick={() => setLoopsOpen((v) => { try { localStorage.setItem('gate31.studio.loopsOpen', v ? '0' : '1'); } catch { /* blocked */ } return !v; })}>LOOPS</button>}
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
