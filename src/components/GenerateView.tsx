@@ -2,11 +2,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 /**
- * GENERATE — instrumental club tracks from Gate 31's own local engine.
+ * GENERATE — instrumental club tracks from Gate 31's own engine.
  * The engine is a small local service (see /generator) that runs ACE-Step 1.5
  * (MIT license, commercial use allowed) fully on this device: no cloud, no
- * subscription, no account. The finished master lands in the library like any
- * imported track.
+ * subscription, no account. The model weights come from Gate 31's own release
+ * and download once, inside this tab, on first run. The finished master lands
+ * in the library like any imported track.
  */
 
 const ENGINE_URL = 'http://127.0.0.1:8787';
@@ -25,7 +26,8 @@ const STYLES: StylePreset[] = [
 
 const KEYS = ['A minor', 'A# minor', 'B minor', 'C minor', 'C# minor', 'D minor', 'D# minor', 'E minor', 'F minor', 'F# minor', 'G minor', 'G# minor', 'A major', 'B major', 'C major', 'D major', 'E major', 'F major', 'G major'];
 
-type EngineInfo = { ok: boolean; device?: string; model?: string; busy?: boolean };
+type WeightsState = { state: 'missing' | 'downloading' | 'verifying' | 'extracting' | 'ready' | 'error'; progress: number; detail: string; error: string };
+type EngineInfo = { ok: boolean; device?: string; model?: string; busy?: boolean; weights?: WeightsState };
 type GenResult = { url: string; file: File; name: string; qc: string };
 
 export function GenerateView({ setStatus, onAddToLibrary }: { setStatus: (s: string) => void; onAddToLibrary: (f: File) => void }) {
@@ -41,6 +43,10 @@ export function GenerateView({ setStatus, onAddToLibrary }: { setStatus: (s: str
     const [result, setResult] = useState<GenResult | null>(null);
     const timer = useRef<number>(0);
 
+    const downloading = !!eng.ok && !!eng.weights && eng.weights.state !== 'ready' && eng.weights.state !== 'error';
+    const dlFailed = !!eng.ok && eng.weights?.state === 'error';
+    const ready = !!eng.ok && eng.weights?.state === 'ready';
+
     const check = async () => {
         try {
             const r = await fetch(`${ENGINE_URL}/health`, { signal: AbortSignal.timeout(2500) });
@@ -48,7 +54,16 @@ export function GenerateView({ setStatus, onAddToLibrary }: { setStatus: (s: str
             setEng(await r.json());
         } catch { setEng({ ok: false }); }
     };
-    useEffect(() => { void check(); const id = window.setInterval(() => { if (!busy) void check(); }, 15000); return () => window.clearInterval(id); }, [busy]);
+    useEffect(() => {
+        void check();
+        const id = window.setInterval(() => { void check(); }, downloading ? 2000 : 15000);
+        return () => window.clearInterval(id);
+    }, [downloading]);
+
+    const retryDownload = async () => {
+        try { await fetch(`${ENGINE_URL}/weights/retry`, { method: 'POST' }); } catch { /* shown by next health poll */ }
+        void check();
+    };
 
     const pickPreset = (id: string) => {
         const p = STYLES.find((s) => s.id === id); if (!p) return;
@@ -63,6 +78,7 @@ export function GenerateView({ setStatus, onAddToLibrary }: { setStatus: (s: str
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ prompt: caption, bpm, key_scale: key, audio_duration: seconds, quality }),
             });
+            if (r.status === 425) { setStatus('The model is still downloading - it starts generating as soon as the download finishes.'); return; }
             if (!r.ok) throw new Error(await r.text().catch(() => `engine error ${r.status}`));
             const blob = await r.blob();
             const name = r.headers.get('X-Track-Name') || `generated-${bpm}bpm`;
@@ -80,11 +96,25 @@ export function GenerateView({ setStatus, onAddToLibrary }: { setStatus: (s: str
         <p className="g-hint">Your own instrumental tracks, made on this device by Gate 31's engine. No cloud, no subscription, yours to keep and sell. Pick a style, set the tempo and key, generate, then add the master to your library.</p>
 
         {!eng.ok && <div className="g-warn" style={{ marginBottom: 12 }}>
-            Engine not running on this device yet. Start it once and this tab comes alive:
+            Engine not running on this device. In the Gate 31 desktop app it starts by itself with the app. Running the web version? Start the engine once:
             <code style={{ display: 'block', marginTop: 6, direction: 'ltr' }}>cd generator &amp;&amp; ./start.sh</code>
-            (first run downloads the model, a few GB, then it works offline forever)
+            It downloads the model once (from Gate 31's own release, about 11 GB), then works offline forever.
         </div>}
-        {eng.ok && <p className="g-hint" style={{ marginTop: 0 }}>Engine: running ({eng.device || 'device'}{eng.model ? `, ${eng.model}` : ''}{eng.busy ? ', busy' : ''})</p>}
+
+        {downloading && eng.weights && <div style={{ marginBottom: 12 }}>
+            <span className="g-klabel">FIRST RUN - DOWNLOADING THE MODEL · {Math.round((eng.weights.progress || 0) * 100)}%</span>
+            <div style={{ height: 8, background: 'var(--line, #ddd)', borderRadius: 4, overflow: 'hidden', margin: '6px 0' }}>
+                <div style={{ height: '100%', width: `${Math.round((eng.weights.progress || 0) * 100)}%`, background: 'currentColor', transition: 'width 1s linear' }} />
+            </div>
+            <p className="g-hint" style={{ margin: 0 }}>{eng.weights.detail || 'working'} · about 11 GB, one time only, from Gate 31's own release. It resumes by itself if the connection drops.</p>
+        </div>}
+
+        {dlFailed && eng.weights && <div className="g-warn" style={{ marginBottom: 12 }}>
+            The model download failed: {eng.weights.error}
+            <button type="button" className="g-btn tiny" style={{ marginLeft: 8 }} onClick={() => void retryDownload()}>RETRY</button>
+        </div>}
+
+        {ready && <p className="g-hint" style={{ marginTop: 0 }}>Engine: ready ({eng.device || 'device'}{eng.model ? `, ${eng.model}` : ''}{eng.busy ? ', busy' : ''})</p>}
 
         <span className="g-klabel">STYLE</span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '6px 0 12px' }}>
@@ -108,7 +138,7 @@ export function GenerateView({ setStatus, onAddToLibrary }: { setStatus: (s: str
             <button type="button" role="tab" aria-selected={quality === 'hifi'} className={'g-btn tiny' + (quality === 'hifi' ? ' on' : '')} onClick={() => setQuality('hifi')}>HI-FI · SLOWER</button>
         </div>
 
-        <button type="button" className="g-btn" style={{ width: '100%', minHeight: 48, fontSize: 16 }} disabled={busy || !eng.ok} onClick={() => void generate()}>
+        <button type="button" className="g-btn" style={{ width: '100%', minHeight: 48, fontSize: 16 }} disabled={busy || !ready} onClick={() => void generate()}>
             {busy ? `Generating… ${elapsed}s` : 'GENERATE TRACK'}
         </button>
         {busy && <p className="g-hint">Keep this tab open. On a GPU this takes seconds; on a CPU it can take minutes - the engine is doing real work on your device.</p>}

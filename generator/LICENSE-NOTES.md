@@ -7,6 +7,10 @@ Gate 31's generate engine is built so that everything about it is yours:
 - Source: https://github.com/ace-step/ACE-Step-1.5 (code) and
   https://huggingface.co/ACE-Step (weights), used through the Hugging Face
   `diffusers` library (Apache-2.0).
+- Gate 31 ships its own unmodified copy of the weights from its own release
+  (engine-weights-v1 on the Gate-31-Up repo), with the MIT license and
+  attribution inside the archive, so installing and running never depends on
+  Hugging Face or any other third party.
 - The ACE-Step 1.5 model card states the model is **Commercial-Ready**: trained
   on licensed, royalty-free/public-domain and synthetic data, and generated
   music may be used commercially.

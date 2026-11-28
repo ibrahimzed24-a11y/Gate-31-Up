@@ -11,8 +11,12 @@ The GENERATE tab in Gate 31 Studio talks to this small local service on
 and length, and the engine renders a mastered 48 kHz WAV that drops straight
 into your Gate 31 library.
 
-- **DRAFT**: turbo model, 8 steps - seconds on a GPU, minutes on a CPU. For trying ideas.
-- **HI-FI**: full SFT model, 40 steps - the highest quality render. Slower; use it for the take you keep.
+- **DRAFT**: 4 steps - fastest preview. For trying ideas.
+- **HI-FI**: 8 steps - the full-quality render. Use it for the take you keep.
+
+Both tiers run on the same ACE-Step 1.5 xl-turbo pipeline, which its model card
+rates "Very High" - above the older sft checkpoint - so one model (about 11 GB)
+covers both.
 
 Every render is quality-checked (clipping, silence, DC offset) and club-mastered
 (high-pass, loudness to -9 LUFS, true-peak limiter) before it reaches you.
@@ -35,8 +39,18 @@ python -m venv .venv
 .venv\Scripts\python server.py
 ```
 
-The first run downloads the model (a few GB) from Hugging Face. That's the only
-time the engine ever needs the internet.
+The first run downloads the model (about 11 GB) from **Gate 31's own release**
+(https://github.com/ibrahimzed24-a11y/gate31-engine-weights/releases/tag/engine-weights-v1),
+not from any third party. The GENERATE tab shows live progress; the download
+resumes by itself if the connection drops and every part is verified (SHA-256).
+That's the only time the engine ever needs the internet.
+
+## Measure real speed on your device
+
+```bash
+./.venv/bin/python server.py --bench 30
+```
+Prints model load time and render time for a 30-second draft as JSON.
 
 ## Hardware expectations (honest)
 
