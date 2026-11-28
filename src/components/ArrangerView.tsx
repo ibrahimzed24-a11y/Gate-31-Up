@@ -498,7 +498,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         pushUndo();
         setTrackIds(ids); setJoins(nj); setOpenJoin(null);
         const big = bigStretches(ordered.map((m, i) => ({ name: plainName(m.name), bpm: tr[ord[i]].bpm, bpmSure: tr[ord[i]].bpmSure })), bpm).map((x) => `${x.name} is ${Math.round(x.bpm)} BPM and would be stretched ${x.pct.toFixed(0)}% to match ${bpm}. Past ${MAX_STRETCH_PCT}% it can sound unnatural: leave it out or put it in another set`);
-        const unsure = metas.map((m) => ({ n: plainName(m.name), t: trust(m) })).filter((x) => !x.t.bpmSure || !x.t.keySure).map((x) => `${x.n}: ${[!x.t.bpmSure && 'tempo not sure', !x.t.keySure && x.t.keyWhy].filter(Boolean).join(', ')}`);
+        const unsure = metas.map((m) => ({ n: plainName(m.name), t: trust(m) })).filter((x) => !x.t.bpmSure || !x.t.keySure || !x.t.beatsSure).map((x) => `${x.n}: ${[!x.t.bpmSure && 'tempo not sure', !x.t.keySure && x.t.keyWhy, !x.t.beatsSure && 'beats not sure outside the checked parts'].filter(Boolean).join(', ')}`);
         const viol = auditSet(ordered, nj, bpm, (m) => plainName(m.name)).filter((x) => x.rule !== 'R6-stretch-limit').map((x) => `Rule check, ${x.where}: ${x.text}`);
         setAutoRep({ lines: [...viol, ...big.map((x) => 'Big tempo jump: ' + x + '.'), ...(unsure.length ? ['Check first, not sure about: ' + unsure.join(' | ') + '. Those values were not used to pick anything.'] : ['Check first: tempo and key are sure on every track.']), `Opens with ${plainName(ordered[0].name)} at ${bpm} BPM. Set BPM is now ${bpm}.`, ...lines], bpm });
         setStatus(`Auto set: ${ids.length} tracks ordered, ${nj.length} transitions picked. You can undo it.`);

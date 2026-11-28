@@ -3,6 +3,7 @@
 // Measured on six real tracks (local, private): see docs/knowledge/DJ-RULES.md. Sources: Ellis 2007 (regular pulse), UvA 2013 (low band for the first bass drum) in src/knowledge/beatsources.ts.
 import { kickEnvelope, KICK_DELAY_MS } from './drumlock';
 const FRAME_CENTRE_S = 512 / 2 / 22050;
+import { trustedSpans as trustedSpansOf } from './beattrust';
 import type { TrustSpan, BeatLike } from './beattrust';
 
 export const PULSE_BAND: [number, number] = [100, 300];
@@ -121,4 +122,25 @@ export function repairBeats<B extends BeatLike>(beats: B[], runs: PulseRun[], tr
         replaced++; return { ...b, time_seconds: Math.round(ideal * 1000) / 1000, confidence: Math.max(b.confidence, 0.5) };
     });
     return { beats: out, replaced };
+}
+
+export const REPAIR_MIN_WINDOWS = 40, REPAIR_MIN_AGREE = 0.95, REPAIR_AGREE_MS = 15;
+export interface PulseRepairInfo { status: 'applied' | 'rejected'; reason: string; windows: number; agree: number; replaced: number }
+/** Safe-to-repair test, computed per track from the audio itself: in windows where the tracker IS trusted, the pulse's own grid must agree with the printed beats (within 15 ms) in at least 95% of at least 40 windows. A track that cannot show that (too little trusted material, or too many wrong phases) is NOT repaired and its untrusted parts stay NOT SURE. */
+export function repairIfSafe<B extends BeatLike>(x: Float32Array, sr: number, beats: B[]): { beats: B[]; info: PulseRepairInfo } {
+    const none = (reason: string, windows = 0, agree = 0): { beats: B[]; info: PulseRepairInfo } => ({ beats, info: { status: 'rejected', reason, windows, agree, replaced: 0 } });
+    const P = trustedPeriod(beats); if (Number.isNaN(P)) return none('too few trusted beats to learn the tempo');
+    const e = pulseEnvelope(x, sr); if (!e.env.length) return none('no usable audio');
+    const dur = x.length / sr, len = PULSE_BEATS * P, tr = trustedSpansOf(beats); let n = 0, ok = 0;
+    for (const w of pulseWindows(e, dur, P)) {
+        if (!w.ok || !tr.some((s) => s.from <= w.t0 && s.to >= w.t0 + len)) continue;
+        const f = pulseFit(e, w.t0, P); if (!f) continue;
+        const near = beats.filter((q) => q.confidence >= 0.25 && q.time_seconds >= w.t0 && q.time_seconds < w.t0 + len); if (near.length < 8) continue;
+        const d = med(near.map((q) => { const ph = (q.time_seconds - f.first) / f.period; return (ph - Math.round(ph)) * f.period * 1000; })); n++; if (Math.abs(d) <= REPAIR_AGREE_MS) ok++;
+    }
+    const agree = n ? ok / n : 0;
+    if (n < REPAIR_MIN_WINDOWS) return none(`only ${n} trusted windows to check against (need ${REPAIR_MIN_WINDOWS})`, n, agree);
+    if (agree < REPAIR_MIN_AGREE) return none(`the pulse grid agrees with the trusted beats in only ${Math.round(agree * 100)}% of windows (need ${REPAIR_MIN_AGREE * 100}%)`, n, agree);
+    const r = repairBeats(beats, pulseRuns(e, dur, P), tr, len);
+    return { beats: r.beats, info: { status: 'applied', reason: 'the pulse grid agrees with the trusted beats', windows: n, agree, replaced: r.replaced } };
 }

@@ -17,10 +17,11 @@ export function levelOf(m: TrackMeta): number {
 }
 export const BPM_SURE = 0.5, KEY_SURE = 0.35;
 /** step zero: is the tempo / key trustworthy? Tempo: the detector is confident, or the beat-grid analyser agrees with it. Key: the key detector's own confidence (unknown = not sure). */
-export function trust(m: TrackMeta): { bpmSure: boolean; keySure: boolean; bpmWhy: string; keyWhy: string } {
+export function trust(m: TrackMeta): { bpmSure: boolean; keySure: boolean; beatsSure: boolean; bpmWhy: string; keyWhy: string } {
     const tv = tempoVerdict(m), bpmSure = tv.label === 'sure' || (tv.label === 'check' && !tv.octaveRisk && m.bpmConf >= BPM_SURE);
     const keySure = m.camelot !== '?' && m.keyConf !== undefined && m.keyConf >= KEY_SURE;
-    return { bpmSure, keySure, bpmWhy: bpmSure ? 'tempo sure' : 'tempo not sure' + (tv.reasons.length ? ' (' + tv.reasons[0] + ')' : ''), keyWhy: keySure ? 'key sure' : m.keyConf === undefined ? 'key not checked' : 'key not sure' };
+    const beatsSure = m.grid?.pulse_repair?.status !== 'rejected'; // R23: the pulse repair could not be checked on this track, so the beats outside the trusted parts stay NOT SURE
+    return { bpmSure, keySure, beatsSure, bpmWhy: bpmSure ? 'tempo sure' : 'tempo not sure' + (tv.reasons.length ? ' (' + tv.reasons[0] + ')' : ''), keyWhy: keySure ? 'key sure' : m.keyConf === undefined ? 'key not checked' : 'key not sure' };
 }
 export const asTrack = (m: TrackMeta): AsTrack => { const t = trust(m); return { id: m.id, bpm: m.bpm, camelot: m.camelot, bpmConf: m.bpmConf, bpmSure: t.bpmSure, keySure: t.keySure, level: levelOf(m), genre: m.genre?.name }; };
 

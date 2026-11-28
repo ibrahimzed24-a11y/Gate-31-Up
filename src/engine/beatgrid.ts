@@ -2,6 +2,7 @@
 // No code copied from Essentia, librosa or Mixxx. Pure functions: runs in a Web Worker, never in the audio thread.
 export interface BeatEvent { time_seconds: number; source_sample: number; beat_index: number; bar_index: number; beat_in_bar: number; confidence: number; source: 'algorithm' | 'manual' | 'corrected' }
 import { drumBackedSpans } from '../analysis/drumlock';
+import { repairIfSafe, PulseRepairInfo } from '../analysis/combpulse';
 export interface BeatGrid {
     analysis_version: string; duration_seconds: number; sample_rate: number;
     tempo: { global_bpm: number; candidates_bpm: number[]; variable: boolean; /** largest distance (ms) between a detected beat and a perfectly steady grid fitted to the track */ max_drift_ms?: number };
@@ -10,8 +11,10 @@ export interface BeatGrid {
     overall_confidence: number; low_confidence_reasons: string[]; user_corrections: unknown[];
     /** seconds where the beats are steady AND real kicks sit on them (the only places a transition may start or end); missing on grids made before beatgrid-v4 */
     drum_spans?: { from: number; to: number }[];
+    /** what the pulse repair did (rule R23): applied (untrusted beats inside steady pulse chains were moved onto the pulse) or rejected with the reason */
+    pulse_repair?: PulseRepairInfo;
 }
-export const GRID_VERSION = 'beatgrid-v5'; // v5: pulse-aligned drum spans (R23); v2: kick-weighted onsets + steadiness drift
+export const GRID_VERSION = 'beatgrid-v6'; // v6: pulse repair of untrusted beats when safe; v5: pulse-aligned drum spans (R23); v2: kick-weighted onsets + steadiness drift
 const SR = 22050, N = 1024, HOP = 256;
 function fft(re: Float64Array, im: Float64Array) {
     const n = re.length;
@@ -122,6 +125,7 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     grid.overall_confidence = Math.round((0.4 * reg + 0.35 * onset + 0.25 * margin) * 100) / 100;
     if (reg < 0.6) grid.low_confidence_reasons.push('beat spacing is uneven'); if (onset < 0.6) grid.low_confidence_reasons.push('weak transients at many beats'); if (margin < 0.3) grid.low_confidence_reasons.push('competing tempo candidates');
     if (grid.tempo.variable) grid.low_confidence_reasons.push(`tempo not steady: the beats drift up to ${grid.tempo.max_drift_ms} ms from a constant tempo, so a fixed grid will not stay on the beat`); if (grid.meter.downbeat_confidence < 0.3) grid.low_confidence_reasons.push('bar start (beat 1) is ambiguous');
+    try { const rp = repairIfSafe(input, sampleRate, grid.beat_events); grid.pulse_repair = rp.info; if (rp.info.status === 'applied') grid.beat_events = rp.beats.map((b) => b === undefined ? b : { ...b, source_sample: Math.round(b.time_seconds * sampleRate) }); } catch { /* repair is optional */ }
     try { grid.drum_spans = drumBackedSpans(input, sampleRate, grid.beat_events); } catch { /* no drum spans: transitions fall back to the trusted beats only */ }
     return grid;
 }

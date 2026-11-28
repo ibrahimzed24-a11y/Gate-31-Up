@@ -31,3 +31,12 @@ describe('rule audit', () => {
         const bad = { ...good!, startBeatA: 0 }; const v1 = auditSet([a, b], [bad], 120); expect(v1.some((x) => x.rule === 'R1-golden-drums')).toBe(true);
     });
 });
+import { trust as trustOf } from '../src/engine/autoset';
+describe('beats not sure when the pulse repair was refused (R23)', () => {
+    it('SYNTHETIC: rejected repair means beatsSure false, applied or missing means true', () => {
+        const m = meta('x', 124, [{ from: 0, to: 100 }]);
+        expect(trustOf(m).beatsSure).toBe(true);
+        m.grid.pulse_repair = { status: 'rejected', reason: 'x', windows: 10, agree: 0.5, replaced: 0 }; expect(trustOf(m).beatsSure).toBe(false);
+        m.grid.pulse_repair = { status: 'applied', reason: 'x', windows: 90, agree: 1, replaced: 5 }; expect(trustOf(m).beatsSure).toBe(true);
+    });
+});
