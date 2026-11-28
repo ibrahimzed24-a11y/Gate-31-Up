@@ -14,7 +14,7 @@ export function correctedTimeline(spec: TransitionSpec, A: StudioTrack, B: Studi
 import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
-import { withVocalOut } from './vocalout';
+import { withVocalOut, gradualBassOn } from './vocalout';
 import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
 export type { FxSlot, FxType } from './fx';
@@ -52,6 +52,10 @@ export interface TransitionSpec {
     bassSwapBeat?: number;
     /** Vocal Out for this transition: take the outgoing track's centred vocal out while the blend runs. 'auto' (default, also for old sets) = only when both tracks are estimated to have vocals. */
     vocalOut?: 'auto' | 'on' | 'off';
+    /** how Vocal Out clears the space: 'remove' (centre cancel, default) or 'dip' (mids 1 to 4 kHz down a few dB, keeps drums and bass) */
+    vocalMode?: 'remove' | 'dip';
+    /** bass hand-off: 'auto' (default) = gradual over one bar when the outgoing track has a vocal over its bass in the blend, else one step; 'on' = always gradual; 'off' = always one step */
+    gradualBass?: 'auto' | 'on' | 'off';
 }
 
 export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta }
@@ -278,7 +282,7 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + tl.wallAStop), fxBus.input, stretchFn);
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
-    automate(a, b, spec, tl, t0);
+    automate(a, b, spec, tl, t0, A.meta);
     const plug = buildPluginBus(ctx, withVocalOut(spec, A.meta, B.meta), t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt });
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
@@ -291,10 +295,20 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
  *  the bass the listener hears stays at the level of one full track, with one kick and one bassline, and flips at the swap beat in about 12 ms. */
 export const BASS_COMP_MAX_DB = 6;
 export const bassCompDb = (g: number) => Math.min(BASS_COMP_MAX_DB, -20 * Math.log10(Math.max(1e-3, g)));
-function scheduleBassSwap(pa: AudioParam, pb: AudioParam, tl: StudioTimeline, spec: TransitionSpec, t0: number) {
+function scheduleBassSwap(pa: AudioParam, pb: AudioParam, tl: StudioTimeline, spec: TransitionSpec, t0: number, gradual = false) {
     const { wallStart, beatLenMaster } = tl, L = Math.max(1, Math.round(spec.lengthBeats)), S = Math.max(1, Math.min(L, spec.bassSwapBeat as number)), cut = LOW_KILL_DB, ramp = 0.012;
     const w = (beat: number) => t0 + wallStart + beat * beatLenMaster;
     pa.setValueAtTime(0, 0); pb.setValueAtTime(cut, 0);
+    if (gradual) {
+        // gradual hand-off: over one bar centred on the swap beat, A's lows ease down while B's ease up (two basslines overlap for that bar, but each is below full level)
+        const g0 = Math.max(0, S - 2), g1 = Math.min(L, S + 2);
+        for (let i = 0; i < g0; i++) pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gA), w(i));
+        pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, g0)).gA), w(g0)); pa.linearRampToValueAtTime(cut, w(g1)); pa.setValueAtTime(cut, w(g1) + 0.001);
+        pb.setValueAtTime(cut, w(g0)); pb.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, g1)).gB), w(g1));
+        for (let i = g1 + 1; i <= L; i++) pb.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gB), w(i));
+        pb.linearRampToValueAtTime(0, w(L) + 0.5 * beatLenMaster);
+        return;
+    }
     for (let i = 0; i < S; i++) pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, i)).gA), w(i));
     pa.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, S)).gA), w(S) - ramp); pa.linearRampToValueAtTime(cut, w(S));
     pb.setValueAtTime(cut, w(S) - ramp); pb.linearRampToValueAtTime(bassCompDb(xfadeGains(evalCurve(spec.curves.xfade, S)).gB), w(S));
@@ -302,14 +316,14 @@ function scheduleBassSwap(pa: AudioParam, pb: AudioParam, tl: StudioTimeline, sp
     pb.linearRampToValueAtTime(0, w(L) + 0.5 * beatLenMaster); pa.setValueAtTime(cut, w(S) + 0.001);
 }
 
-function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: StudioTimeline, t0: number) {
+function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl: StudioTimeline, t0: number, metaA?: TrackMeta) {
     // A: outgoing. Filter lane drives a low-pass sweep down. B: incoming, high-pass opens up.
     a.filt.type = 'lowpass'; b.filt.type = 'highpass';
     scheduleLane(a.gain.gain, tl, spec, spec.curves.xfade, (x) => xfadeGains(x).gA, { pre: 0, post: 1, postRampBeats: 0, t0 });
     scheduleLane(b.gain.gain, tl, spec, spec.curves.xfade, (x) => xfadeGains(x).gB, { pre: 0, post: 1, postRampBeats: 0, t0 });
     // pre-state: A full, B silent (map()s above already do this with x=0 / x=1 complements)
     for (const [lane, key] of [['eqLow', 'eqL'], ['eqMid', 'eqM'], ['eqHigh', 'eqH']] as const) {
-        if (lane === 'eqLow' && spec.bassSwapBeat !== undefined) { scheduleBassSwap(a.eqL.gain, b.eqL.gain, tl, spec, t0); continue; }
+        if (lane === 'eqLow' && spec.bassSwapBeat !== undefined) { scheduleBassSwap(a.eqL.gain, b.eqL.gain, tl, spec, t0, gradualBassOn(spec, metaA)); continue; }
         scheduleLane(a[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBA, { pre: 0, post: 1, t0 });
         scheduleLane(b[key].gain, tl, spec, spec.curves[lane], (v) => eqDb(v).dBB, { pre: 0, post: 1, t0 });
     }

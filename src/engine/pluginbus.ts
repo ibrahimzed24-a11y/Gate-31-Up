@@ -171,6 +171,11 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const chain = (type: 'lowpass' | 'highpass', hz: number, into: AudioNode) => { let last: AudioNode = mono; for (let i = 0; i < 2; i++) { const f = keep(ctx.createBiquadFilter()); f.type = type; f.frequency.value = hz; f.Q.value = -3.0103; last.connect(f); last = f; } last.connect(into); };
         mono.connect(lane(-1)); chain('lowpass', lo, lane(1)); chain('highpass', hi, lane(1));
         side.insert(inp, out);
+    } else if (r.plugin === 'vocalDip') {
+        // Vocal Dip: the gentle option. A broad peaking cut centred near 2 kHz (about 1 to 4 kHz) on the outgoing deck, 2 to 8 dB at main 0 to 100. Drums, bass and highs stay; the voice just sits back.
+        const f = keep(ctx.createBiquadFilter()); f.type = 'peaking'; f.frequency.value = 2000; f.Q.value = 0.5; const db = -(2 + 6 * main) * amt, fade = Math.min(r.beat, len * 0.25);
+        f.gain.setValueAtTime(0, 0); f.gain.setValueAtTime(0, T0); f.gain.linearRampToValueAtTime(db, T0 + fade); f.gain.setValueAtTime(db, T1); f.gain.linearRampToValueAtTime(0, T1 + fade);
+        side.insert(f, f);
     } else if (r.plugin === 'tapeStop') {
         // a delay whose time grows makes the pitch fall: 1 - k*u over the stop time, then silence
         const stopT = 0.2 + main * 1.8, k = clamp(amt, 0.2, 1);
