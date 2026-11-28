@@ -38,6 +38,7 @@ type Theme = 'light' | 'dark';
 import { readTags, trackLabel } from '../engine/tags';
 import { genreFromTag, analyseGenre } from '../engine/genre';
 import { vocalPresence } from '../engine/vocalout';
+import { importPipeline } from '../engine/importpipe';
 import { detectKey } from '../analysis/analysis';
 const Cover = ({ m }: { m: TrackMeta }) => m.art ? <img className="g-art" src={m.art} alt="" /> : <span className="g-art g-art0" aria-hidden="true">{(m.artist || m.title || m.name || '?').trim().charAt(0).toUpperCase()}</span>;
 interface Item { meta: TrackMeta; file?: File; demo?: 'house' | 'techno'; playlist: string; }
@@ -360,18 +361,16 @@ export function App() {
     const importFiles = async (files: FileList | File[]) => {
         const list = Array.from(files).filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff)$/i.test(f.name));
         if (!list.length) { setStatus('No audio files found in that selection.'); return; }
-        engine.init(); const name = pl === 'Library' ? 'Imported' : pl; const out: Item[] = []; let fail = 0;
-        for (let i = 0; i < list.length; i++) {
-            setBusy(`Analysing ${i + 1}/${list.length}: ${list[i].name}`); await new Promise((r) => setTimeout(r, 20));
-            try {
-                const t0 = performance.now(); const buf = await engine.decode(list[i]); const t1 = performance.now();
-                const meta = await engine.analyseAsync(buf, list[i].name.replace(/\.[^.]+$/, '')); const t2 = performance.now();
-                const tg = await readTags(list[i]); Object.assign(meta, tg); { const gt = genreFromTag(tg.genreTag); if (gt) meta.genre = gt; } delete (meta as any).genreTag;
-                perf.recordLoad({ name: list[i].name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(t2 - t1), totalMs: Math.round(t2 - t0) });
-                const it: Item = { meta, file: list[i], playlist: name }; out.push(it); gridPend.current++; void gridFor(it, buf).finally(() => { gridPend.current--; setStatus(gridPend.current > 0 ? `Beat and drum check: ${gridPend.current} track${gridPend.current > 1 ? 's' : ''} left. AUTO SET waits for it.` : 'Analysis done on every track. AUTO SET is ready.'); });
-            } catch { fail++; }
-        }
-        addItems(out); setPl(name); setBusy(''); setStatus(`Imported ${out.length} track(s) into "${name}"${fail ? `, ${fail} could not be decoded` : ''}.`); bump();
+        engine.init(); const name = pl === 'Library' ? 'Imported' : pl;
+        const { items: out, failed: fail } = await importPipeline<Item, AudioBuffer, TrackMeta>(list, {
+            decode: (f) => engine.decode(f),
+            analyse: async (buf, nm) => { setBusy(`Analysing: ${nm}`); await new Promise((r) => setTimeout(r, 20)); const t1 = performance.now(); const m = await engine.analyseAsync(buf, nm); perf.recordLoad({ name: nm, decodeMs: 0, analysisMs: Math.round(performance.now() - t1), totalMs: Math.round(performance.now() - t1) }); return m; },
+            tags: async (f) => { const tg = await readTags(f); const o: Partial<TrackMeta> = { ...tg }; const gt = genreFromTag(tg.genreTag); if (gt) o.genre = gt; delete (o as any).genreTag; return o; },
+            makeItem: (meta, f) => ({ meta, file: f, playlist: name }),
+            startGrid: (it, buf) => { gridPend.current++; return gridFor(it, buf).finally(() => { gridPend.current--; setStatus(gridPend.current > 0 ? `Beat and drum check: ${gridPend.current} track${gridPend.current > 1 ? 's' : ''} left. AUTO SET waits for it.` : 'Analysis done on every track. AUTO SET is ready.'); }); },
+            progress: (t) => setBusy(t), add: (items) => addItems(items),
+        });
+        setPl(name); setBusy(''); setStatus(`Imported ${out.length} track(s) into "${name}"${fail ? `, ${fail} could not be decoded` : ''}. Beat and drum check is running.`); bump();
     };
     const loadTo = async (it: Item, di: number) => {
         engine.init(); const dk = engine.decks[di]; setBusy('Loading…');
