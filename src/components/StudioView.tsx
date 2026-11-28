@@ -437,6 +437,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         const firstBarWall = (itemA.meta.firstBeat / tl.rateA) % barLen;
         for (let w = firstBarWall, n = 1; w <= dur; w += barLen, n++) bars.push({ wall: w, n });
     }
+    const labelStep = (() => { const w = String(bars.length ? bars[bars.length - 1].n : 99).length * 6 + 12; for (const st of [1, 2, 4, 8, 16, 32, 64]) if (st * barPx >= w) return st; return 128; })(); // bar numbers never touch: label every 1, 2, 4, 8... bars depending on zoom
 
     if (!items.length) return <div className="g-panel" style={{ marginTop: 12 }}><span className="g-ptitle">STUDIO</span><p className="g-empty">Import tracks in the library first, then build transitions here.</p></div>;
 
@@ -536,7 +537,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         {/* bar ruler: ticks on every bar, labels on every 4th bar (mobile fix) */}
                         {bars.map((b) => <g key={b.n}>
                             <line x1={px(b.wall)} y1={14} x2={px(b.wall)} y2={svgH} stroke="var(--sh)" strokeWidth={b.n % 4 === 1 ? 1.6 : 0.7} opacity={b.n % 4 === 1 ? 0.9 : 0.45} />
-                            {(b.n % 4 === 1 || barPx >= 30) && <text x={px(b.wall) + 3} y={11} fontSize={9} fill="var(--ink2)">{b.n}</text>}
+                            {(b.n - 1) % labelStep === 0 && <text x={px(b.wall) + 3} y={11} fontSize={9} fill="var(--ink2)">{b.n}</text>}
                         </g>)}
                         {/* lane A */}
                         <rect x={px(0)} y={laneAy} width={Math.max(0, px(aLen) - px(0))} height={LANE_H} rx={10} fill="var(--inset)" opacity={0.55} />
@@ -552,7 +553,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         {/* overlap: where both tracks sound together */}
                         {tl.wallAStop > tl.wallB0 && <g pointerEvents="none">
                             <rect x={px(tl.wallB0)} y={laneAy} width={Math.max(0, px(tl.wallAStop) - px(tl.wallB0))} height={LANE_H * 2 + GAP} fill="var(--accent)" opacity={0.07} />
-                            <text x={(px(tl.wallB0) + px(tl.wallAStop)) / 2} y={laneBy - 2} fontSize={9} fontWeight={700} letterSpacing={1.5} textAnchor="middle" fill="var(--ink2)">OVERLAP {Math.round((tl.wallAStop - tl.wallB0) / tl.beatLenMaster)} BEATS</text>
+                            {(() => { const zw = px(tl.wallAStop) - px(tl.wallB0), nb = Math.round((tl.wallAStop - tl.wallB0) / tl.beatLenMaster); const t = zw >= 170 ? `OVERLAP ${nb} BEATS` : zw >= 64 ? `${nb} BEATS` : ''; return t ? <text x={(px(tl.wallB0) + px(tl.wallAStop)) / 2} y={laneBy - 2} fontSize={9} fontWeight={700} letterSpacing={1} textAnchor="middle" fill="var(--ink2)" stroke="var(--inset)" strokeWidth={3} style={{ paintOrder: 'stroke' }}>{t}</text> : null; })()}
                         </g>}
                         <text x={px(tl.wallB0) + 10} y={laneBy + LANE_H / 2 + 4} fontSize={11} fontWeight={800} letterSpacing={1.5} fill="var(--ink)" stroke="var(--inset)" strokeWidth={4} style={{ paintOrder: 'stroke' }}>TRACK B</text>
                         {/* transition frame */}
