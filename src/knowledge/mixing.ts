@@ -21,6 +21,17 @@ export const MASTER_NOTES: MixNote[] = [
     { id: 'scope', fromPage: 'Mixing works on individual elements; mastering works on the whole finished track and is subtle.', useHere: 'Gate 31 works on finished masters, so it applies no mixing-style heavy EQ or compression to a track by default; moves stay subtle and live only inside the blend.' },
     { id: 'error-checking', fromPage: 'Check for clicks, pops and artifacts.', useHere: 'A transition must not add clicks: gain and filter moves are ramped, never stepped.' },
 ];
+// Third page, read in full 10:55: https://www.avid.com/pro-tools/learn/mixing/volume-balancing (static mix, volume balancing).
+export const LEVEL_SOURCE = 'https://www.avid.com/pro-tools/learn/mixing/volume-balancing';
+export const LEVEL_NOTES: MixNote[] = [
+    { id: 'static-first', fromPage: 'A static mix is the first, fairly fixed balance of levels. Set the main element first (peaks about -12 to -6 dB), then add supporting ones.', useHere: 'Blend start level: the outgoing (main) track stays as is, the incoming track enters under it and rises; peaks of the sum stay inside headroom (R18).' },
+    { id: 'reference-level-match', fromPage: 'When comparing to a reference, lower its volume to match your mix so you compare balance, not loudness.', useHere: 'A/B comparisons (his by-ear checks, Loudness Match) are done at matched level: matchGainDb below.' },
+    { id: 'no-clipping', fromPage: 'Do not push levels so high that tracks clip; keep gain staging consistent along the chain.', useHere: 'Every gain stage in the engine stays under full scale; the summed peak is checked (blendHasHeadroom).' },
+    { id: 'judge-in-context', fromPage: 'Do not judge by soloing; solo only to find a problem, then check the balance in the whole mix.', useHere: 'A transition is judged on the blended output, never on one track alone. Tests measure the sum.' },
+    { id: 'space-not-volume', fromPage: 'Volume alone cannot give balance: too many sounds in one frequency range stay unclear whatever the faders say. EQ, panning, stereo image, dynamics and automation all matter.', useHere: 'Level fades are paired with the EQ bass swap (R18 masking); a pure volume crossfade of two full-range tracks is the weakest option.' },
+];
+/** Gain (dB) to apply to a comparison track so it matches the mix level. */
+export const matchGainDb = (mixLufs: number, refLufs: number) => mixLufs - refLufs;
 export const MAX_LEVEL_STEP_DB = 3; // DRAFT, not from the page
 export const levelStepOk = (beforeDb: number, afterDb: number) => Math.abs(afterDb - beforeDb) <= MAX_LEVEL_STEP_DB;
 export const HEADROOM_PEAK_DB = -3; // page: aim for peaks around -3 to -6 dB
