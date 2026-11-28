@@ -486,3 +486,4 @@ body { background: var(--bg); }
 
 .g-nudge{display:inline-flex;align-items:center;gap:6px;font-size:9.5px;font-weight:700;letter-spacing:1.5px;color:var(--ink2);padding:2px 4px}
 .g-nudge .g-btn.tiny{min-width:30px;padding:4px 8px}
+.g-tlnudge{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--sh)}

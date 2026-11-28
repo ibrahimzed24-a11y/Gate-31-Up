@@ -231,16 +231,30 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     const play = async (seek = 0) => {
         if (!effSpec || !itemA || !itemB) return;
-        engine.init(); setBusy('Preparing the mix…');
+        engine.init(); if (!handleRef.current) setBusy('Preparing the mix…');
         try {
-            stopPreview();
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
+            const old = handleRef.current; if (!old) stopPreview();
             const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1, seek);
-            handleRef.current = h; setPlaying(true); setPlayX(seek);
-            setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
+            old?.stop(); handleRef.current = h; setPlaying(true); setPlayX(seek);
+            if (!old) setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
         } catch { setStatus('Could not start the studio preview.'); }
         setBusy('');
     };
+
+    // edits never stop the music: re-schedule from the playhead with the edited spec
+    const busyRef = useRef(false);
+    useEffect(() => {
+        if (!handleRef.current || !effSpec) return;
+        const t = setTimeout(async () => {
+            const h = handleRef.current; if (!h || busyRef.current || !itemA || !itemB) return;
+            const at = h.elapsed(engine.ctx.currentTime) + 0.2;
+            const ntl = timeline(effSpec, itemA.meta, itemB.meta);
+            if (at >= ntl.duration) { stopPreview(); return; }
+            busyRef.current = true; try { await play(at); } finally { busyRef.current = false; }
+        }, 120);
+        return () => clearTimeout(t);
+    }, [effSpec]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const exportWav = async () => {
         if (!effSpec || !itemA || !itemB) return;

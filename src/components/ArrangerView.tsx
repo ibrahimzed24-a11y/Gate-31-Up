@@ -163,7 +163,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
     const stopSet = () => { handleRef.current?.stop(); handleRef.current = null; setPlaying(false); setPlayX(0); };
     useEffect(() => () => { handleRef.current?.stop(); handleRef.current = null; }, []);
     // any edit to the set stops playback: what you hear always matches what is on screen
-    useEffect(() => { if (handleRef.current) stopSet(); }, [trackIds, joins]);
+    // edits never stop the music: the schedule is rebuilt from the playhead (see liveRebuild below)
     useEffect(() => {
         if (!playing) return;
         let raf = 0;
@@ -308,18 +308,38 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         return () => { dead = true; };
     }, [trackIds, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const playSet = async () => {
-        if (playing) { stopSet(); return; }
+    const dirtyRef = useRef(false);
+    useEffect(() => {
+        if (!handleRef.current) return;
+        if (metas.length < 2 || joins.length !== metas.length - 1) { stopSet(); return; }
+        const t = setTimeout(() => {
+            const h = handleRef.current; if (!h) return;
+            if (preparing) { dirtyRef.current = true; return; }
+            void liveRebuild();
+        }, 120);
+        return () => clearTimeout(t);
+    }, [trackIds, joins]); // eslint-disable-line react-hooks/exhaustive-deps
+    /** re-schedule the set from the current position with the edited transitions; the old schedule is dropped only once the new one is built */
+    const liveRebuild = async () => {
+        const h = handleRef.current; if (!h) return;
+        const pl = planSet(joins, metas);
+        const at = h.elapsed(engine.ctx.currentTime) + 0.2;
+        if (at >= pl.duration) { stopSet(); return; }
+        await playSet(at);
+    };
+    const playSet = async (seek = 0) => {
+        if (playing && !seek) { stopSet(); return; }
         if (preparing || metas.length < 2 || joins.length !== metas.length - 1) return;
         engine.init(); setPreparing(true);
         try {
             const tracks: StudioTrack[] = [];
             for (const id of trackIds) { const it = items.find((i) => i.meta.id === id)!; tracks.push({ buf: await bufFor(it), meta: it.meta }); }
-            const h = await buildSet(engine.ctx, tracks, joins, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1);
-            handleRef.current = h; setPlayX(0); setPlaying(true);
+            const h = await buildSet(engine.ctx, tracks, joins, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1, seek);
+            handleRef.current?.stop(); handleRef.current = h; setPlayX(seek); setPlaying(true);
             setStatus('Playing the whole set with its transitions and effects. This is what the export will sound like.');
         } catch { setStatus('Could not play the set in this browser.'); }
         setPreparing(false);
+        if (dirtyRef.current) { dirtyRef.current = false; void liveRebuild(); }
     };
 
     const exportSet = async () => {
@@ -367,6 +387,33 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         const x = playX * pps;
         if (x < el.scrollLeft + 20 || x > el.scrollLeft + el.clientWidth - 60) el.scrollLeft = Math.max(0, x - el.clientWidth * 0.25);
     }, [playX, playing, pps]);
+    /** nudge the open transition by whole beats (Shift = a bar): start of the blend, or how far the next track slides under */
+    const nudgeJoin = (what: 'start' | 'slide', beats: number) => {
+        const k = openJ; if (k === null || !joins[k] || joins[k].locked || !metas[k]) return;
+        const j = joins[k], m = metas[k];
+        const total = Math.floor((m.duration - m.firstBeat) / (60 / (m.bpm || 120)));
+        editJoin(k, what === 'start'
+            ? { ...j, startBeatA: Math.max(0, Math.min(total - j.lengthBeats, j.startBeatA + beats)) }
+            : { ...j, slideBeats: Math.max(-16, Math.min(16, j.slideBeats + beats)) });
+    };
+    const seekAt = (e: React.MouseEvent) => {
+        if (!plan || (e.target as Element).closest('.g-zone, button')) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        const t = Math.max(0, Math.min(plan.duration - 0.1, (e.clientX - r.left) / pps));
+        void playSet(t);
+    };
+    // keyboard: Space play/pause, arrows nudge the open transition (Shift = bar, Alt = slide the next track)
+    const kbRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
+    kbRef.current = (e) => {
+        const tg = e.target as HTMLElement | null;
+        if (tg && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tg.tagName) || tg.isContentEditable || tg.getAttribute('role') === 'slider')) return;
+        if (e.code === 'Space') { e.preventDefault(); void playSet(); return; }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault(); const d = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 4 : 1);
+            nudgeJoin(e.altKey ? 'slide' : 'start', d);
+        }
+    };
+    useEffect(() => { const f = (e: KeyboardEvent) => kbRef.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
     const tick = pps >= 14 ? 10 : pps >= 7 ? 20 : pps >= 3.5 ? 30 : 60;
     const ticks: number[] = []; for (let t = 0; t <= totalSec + 6; t += tick) ticks.push(t);
     const barPx = (4 * 60 / Math.max(60, setBpm)) * pps;
@@ -436,7 +483,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                     <div className="g-tlh gen" style={{ height: LANE_H - 18 }}><span className="g-ptitle">GENERATE</span></div>
                 </div>
                 <div className="g-tlscroll" ref={scrollRef}>
-                    <div className="g-tlcanvas" style={{ width: canvasW, height: RULER_H + nLanes * LANE_H + (LANE_H - 18) + 6, ['--bar' as string]: `${barPx}px` }}>
+                    <div className="g-tlcanvas" onClick={seekAt} title="Click anywhere to play from here" style={{ width: canvasW, height: RULER_H + nLanes * LANE_H + (LANE_H - 18) + 6, ['--bar' as string]: `${barPx}px` }}>
                         <div className="g-ruler" style={{ height: RULER_H }}>{ticks.map((t) => <span key={t} style={{ left: t * pps }}>{fmt(t)}</span>)}</div>
                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
@@ -467,6 +514,12 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                         {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
                     </div>
                 </div>
+                {openJ !== null && joins[openJ] && <div className="g-tlnudge" role="group" aria-label="Nudge the open transition">
+                    <span className="g-ptitle">TRANSITION {openJ + 1}</span>
+                    <span className="g-nudge"><button type="button" className="g-btn tiny" title="Blend 1 beat earlier (Left arrow, Shift = bar)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('start', -1)}>◀</button><span>BLEND</span><button type="button" className="g-btn tiny" title="Blend 1 beat later (Right arrow)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('start', 1)}>▶</button></span>
+                    <span className="g-nudge"><button type="button" className="g-btn tiny" title="Next track 1 beat earlier (Alt + Left)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('slide', -1)}>◀</button><span>NEXT TRACK</span><button type="button" className="g-btn tiny" title="Next track 1 beat later (Alt + Right)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('slide', 1)}>▶</button></span>
+                    <span className="g-arrmeta">Space plays, arrows nudge, Shift = a bar, Alt = slide track</span>
+                </div>}
             </section>
         </div>
 
