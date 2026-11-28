@@ -4,7 +4,7 @@ import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
 import { sectionBlend } from '../engine/sections';
 import { autoCuePoints } from '../engine/autocue';
-import { CHAINS, applyChain } from '../engine/chains';
+import { CHAINS, applyChain, suggestChain } from '../engine/chains';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
 import { barPlusOne } from '../engine/gridedit';
@@ -214,6 +214,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     const itemA = items.find((i) => i.meta.id === aId) || null;
     const itemB = items.find((i) => i.meta.id === bId) || null;
+    const sugChain = itemA && itemB ? suggestChain(itemA.meta.genre?.name, itemB.meta.genre?.name) : null;
 
     const bufFor = async (it: StudioItem): Promise<AudioBuffer> => {
         const c = bufsRef.current; const hit = c.get(it.meta.id); if (hit) return hit;
@@ -512,8 +513,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 </div>}
                 </div>
                 <div className="g-posrow g-ready" role="group" aria-label="Ready-made transitions"><span className="g-klabel">READY-MADE</span>
-                    {CHAINS.map((c) => <button key={c.id} type="button" className={'g-btn tiny g-pos' + (chainId === c.id ? ' on' : '')} aria-pressed={chainId === c.id} disabled={spec.locked}
-                        title={c.steps.map((x) => x.note).filter(Boolean).join('. ')} onClick={() => { stopPreview(); setPresetName(''); setChainId(c.id); setSpec(applyChain(spec, c)); }}>{c.name}<i>{c.bars} bars</i></button>)}
+                    {CHAINS.map((c) => <button key={c.id} type="button" className={'g-btn tiny g-pos' + (chainId === c.id ? ' on' : '') + (sugChain === c.id ? ' sug' : '')} aria-pressed={chainId === c.id} disabled={spec.locked}
+                        title={(sugChain === c.id ? 'Suggested for these two tracks (a draft guess from their genres). ' : '') + c.steps.map((x) => x.note).filter(Boolean).join('. ')} onClick={() => { stopPreview(); setPresetName(''); setChainId(c.id); setSpec(applyChain(spec, c)); }}>{c.name}<i>{c.bars} bars</i>{sugChain === c.id && <em className="g-sugtag">suggested</em>}</button>)}
                     {cands.length > 0 && <span className="g-readytools">
                     <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
                     {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
