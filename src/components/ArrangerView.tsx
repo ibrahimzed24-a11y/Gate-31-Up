@@ -622,20 +622,12 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {metas[openJ]?.name} → {metas[openJ + 1]?.name}</span>}
             </div>
             {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>
-                <div className="g-takes" role="group" aria-label="Takes of this transition">
-                    <span className="g-ptitle" style={{ margin: 0 }}>TAKES</span>
-                    {takesFor(joins[openJ]).map((t, n) => <button key={t.id + n} type="button" className={'g-take' + (curTake(joins[openJ!]) === n ? ' on' : '')} aria-pressed={curTake(joins[openJ!]) === n} onClick={() => switchTake(openJ!, n)}>{String.fromCharCode(65 + n)}</button>)}
-                    <button type="button" className="g-btn tiny" onClick={() => addTake(openJ!)} title="Copy this transition as a new take and change it">+ NEW TAKE</button>
-                    <button type="button" className="g-btn tiny" disabled={takesFor(joins[openJ]).length < 2} onClick={() => deleteTake(openJ!)}>DELETE TAKE</button>
-                    <span className="g-sp" />
-                    <button type="button" className="g-btn tiny" onClick={() => keepTake(openJ!)} title="Save this take as a preset you can use in any set">SAVE TO MY TRANSITIONS</button>
-                </div>
                 <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
                     onLoadDecks={onLoadDecks} onGridEdit={onGridEdit} />
-                {PLUGIN_ORDER.some((id) => PLUGIN_DEFS[id].audio) && <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} bpm={joins[openJ].masterBpm} locked={joins[openJ].locked} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />}
+                {PLUGIN_ORDER.some((id) => PLUGIN_DEFS[id].audio) && <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} bpm={joins[openJ].masterBpm} locked={joins[openJ].locked} takes={{ count: takesFor(joins[openJ]).length, cur: curTake(joins[openJ]), onSwitch: (n) => switchTake(openJ!, n), onAdd: () => addTake(openJ!), onDelete: () => deleteTake(openJ!), onKeep: () => keepTake(openJ!) }} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />}
             </div> : <p className="g-empty">Add two tracks, then pick the block between them on the timeline to shape that transition.</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">

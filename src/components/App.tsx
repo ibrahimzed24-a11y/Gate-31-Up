@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { HelpersSettings } from './HelpersSettings';
 import { midi, targets, actions } from '../engine/midi';
 import { perf } from '../engine/perf';
 import { STATUS_LABEL } from '../engine/profile';
@@ -380,7 +381,7 @@ export function App() {
     const autoDjOnRef = useRef(false); autoDjOnRef.current = autoDj;
     // Live transitions (shape + start point applied between the live decks)
     const livePlugins = React.useMemo(() => PLUGIN_ORDER.filter((id) => PLUGIN_DEFS[id].audio).map((id) => ({ ...newPlugin(id, 0), trigger: 'manual' as const })), []);
-    const [firedPl, setFiredPl] = useState<string[]>([]); const [manualOnlyPl, setManualOnlyPl] = useState(false);
+    const [firedPl, setFiredPl] = useState<string[]>([]);
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     const toggleAutoDjLive = () => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); };
     const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
@@ -589,9 +590,9 @@ export function App() {
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
             {/* Live plugin strip. Source of `items` is the owner's to wire (next transition of the set); window.__g31plugins is a stand-in for testing. Fires go to runner.firePlugin when it exists. */}
-            <LivePluginStrip items={((typeof window !== 'undefined' && (window as unknown as { __g31plugins?: PluginInstance[] }).__g31plugins) || livePlugins)} secondsToStart={(() => { const sn = ltRunner.current!.snapshot(); return sn ? sn.secondsToStart : null; })()} firedIds={firedPl} manualOnly={manualOnlyPl}
+            <LivePluginStrip items={((typeof window !== 'undefined' && (window as unknown as { __g31plugins?: PluginInstance[] }).__g31plugins) || livePlugins)} secondsToStart={(() => { const sn = ltRunner.current!.snapshot(); return sn ? sn.secondsToStart : null; })()} firedIds={firedPl} 
                 onFire={(p) => { const f: PluginFire = { mode: p.mode, target: p.target, instanceId: p.id, plugin: p.plugin, atTime: engine.ready ? engine.ctx.currentTime : 0, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve }; const r = ltRunner.current!.firePlugin(f); if ('error' in r) { setStatus(r.error); return; } setFiredPl((a) => (a.includes(p.id) ? a : [...a, p.id])); setTimeout(() => setFiredPl((a) => a.filter((x) => x !== p.id)), Math.max(300, r.endsInSec * 1000)); }}
-                onTakeOver={() => setManualOnlyPl((v) => !v)} />
+                 />
             <LiveTransition engine={engine} runner={ltRunner.current!} setStatus={setStatus} autoDjOn={autoDj} stopAutoDj={() => autoDjToggleRef.current()} tick={tick} />
         </section>
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
@@ -661,6 +662,7 @@ export function App() {
             <div className="g-wiz-nav"><button type="button" className="g-btn" disabled={wiz === 0} onClick={() => setWiz(wiz - 1)}>Back</button>{wiz < 5 ? <button type="button" className="g-btn big play on" onClick={() => setWiz(wiz + 1)}>Next</button> : <button type="button" className="g-btn big play on" onClick={() => closeWizard(true)}>Finish and start the guide</button>}</div></div></div>}
         {setOpen && <div className="g-set-bg" role="dialog" aria-modal="true" aria-label="Settings"><div className="g-set">
             <div className="g-set-top"><span className="g-ptitle">SETTINGS</span><button type="button" className="g-x" onClick={() => setSetOpen(false)}>Close</button></div>
+            <HelpersSettings />
             <section className="g-set-sec"><span className="g-ptitle">BACKUP</span>
                 <div className="g-set-row"><span className="g-klabel" title="One JSON file with your tracks' analysis, crates and settings. Tick the box to include the audio files too (large file).">LIBRARY BACKUP</span>
                     <label className="g-hpk"><input type="checkbox" checked={bkAudio} aria-label="Include audio files in backup" onChange={(e) => setBkAudio(e.target.checked)} /><span className="g-klabel">INCLUDE AUDIO</span></label>

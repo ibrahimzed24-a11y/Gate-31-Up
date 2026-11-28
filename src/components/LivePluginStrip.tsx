@@ -3,9 +3,9 @@ import React from 'react';
 import { PLUGIN_DEFS, type PluginInstance } from '../engine/plugins';
 
 /** Live strip: the transition plugins of the next transition as big, hand-fired buttons. Presentational: the parent owns the runner. */
-export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onTakeOver, manualOnly }: {
+export function LivePluginStrip({ items, secondsToStart, firedIds, onFire }: {
     items: PluginInstance[]; secondsToStart: number | null; firedIds: string[];
-    onFire: (p: PluginInstance) => void; onTakeOver: () => void; manualOnly?: boolean;
+    onFire: (p: PluginInstance) => void; 
 }) {
     items = items.filter((p) => PLUGIN_DEFS[p.plugin].audio);
     if (!items.length) return null;
@@ -14,7 +14,7 @@ export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onTak
             <span className="g-ptitle">{secondsToStart == null ? 'NO TRANSITION ARMED' : secondsToStart > 0 ? `NEXT TRANSITION IN ${Math.floor(secondsToStart / 60)}:${String(Math.floor(secondsToStart % 60)).padStart(2, '0')}` : 'TRANSITION RUNNING'}</span></div>
         <div className="g-lps-row">
             {items.map((p) => {
-                const d = PLUGIN_DEFS[p.plugin], fired = firedIds.includes(p.id), auto = p.trigger === 'auto' && !manualOnly;
+                const d = PLUGIN_DEFS[p.plugin], fired = firedIds.includes(p.id), auto = p.trigger === 'auto';
                 return <button key={p.id} type="button" className={'g-lps-btn' + (fired ? ' fired' : '') + (d.audio ? '' : ' mute')} style={{ ['--pc' as string]: d.color }} aria-pressed={fired}
                     onClick={() => onFire(p)} title={d.audio ? `Fire ${d.label} now` : undefined}>
                     <b>{d.label}</b>
@@ -22,7 +22,6 @@ export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onTak
                 </button>;
             })}
             <span className="g-sp" />
-            <button type="button" className="g-btn" onClick={onTakeOver} title="Stop all AUTO triggers. Only your taps fire from here">TAKE OVER · FULL MANUAL</button>
         </div>
     </section>;
 }

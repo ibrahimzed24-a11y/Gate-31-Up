@@ -10,7 +10,9 @@ void Splitter;
 const AMOUNT_LABEL: Partial<Record<string, string>> = { filterSweep: 'DEPTH', bassSwap: 'BASS CUT', echoOut: 'FEEDBACK', delayThrow: 'FEEDBACK', beatRepeat: 'MIX', reverbWash: 'WET', freezeReverb: 'WET', vocalOut: 'DEPTH' };
 /** plugins whose main input has three steps in the engine: shown as three buttons, not a knob */
 const DISCRETE: Partial<Record<string, [number, string][]>> = { echoOut: [[17, '1/2'], [50, '1/4'], [83, '1/8']], delayThrow: [[17, '1 BEAT'], [50, '3/4 BEAT'], [83, '1/2 BEAT']], beatRepeat: [[17, '1/2 BEAT'], [50, '1/4 BEAT'], [83, '1/8 BEAT']] };
-export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }: {
+export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm, takes }: {
+    /** takes of this transition (copies you can change and switch between) */
+    takes?: { count: number; cur: number; onSwitch: (n: number) => void; onAdd: () => void; onDelete: () => void; onKeep: () => void };
     /** master tempo of the transition, to show the length in seconds */
     bpm?: number;
     fx?: { type: string; on: boolean }[]; plugins: PluginInstance[]; lengthBeats: number; locked: boolean; onChange: (p: PluginInstance[]) => void;
@@ -62,6 +64,14 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
         <div key={label}><span className="g-ptitle">{label}</span><div className="g-pp-seg" role="group" aria-label={label}>{opts.map(([v, l]) => <button key={v} type="button" className={value === v ? 'on' : ''} aria-pressed={value === v} disabled={locked} onClick={() => onSet(v)}>{l}</button>)}</div></div>;
 
     return <div className="g-pp">
+        {takes && <div className="g-takes" role="group" aria-label="Takes of this transition">
+            <span className="g-ptitle" style={{ margin: 0 }}>TAKES</span>
+            {Array.from({ length: takes.count }, (_, n) => <button key={n} type="button" className={'g-take' + (takes.cur === n ? ' on' : '')} aria-pressed={takes.cur === n} onClick={() => takes.onSwitch(n)}>{String.fromCharCode(65 + n)}</button>)}
+            <button type="button" className="g-btn tiny" onClick={takes.onAdd} title="Copy this transition as a new take and change it">+ NEW TAKE</button>
+            <button type="button" className="g-btn tiny" disabled={takes.count < 2} onClick={takes.onDelete}>DELETE TAKE</button>
+            <span className="g-sp" />
+            <button type="button" className="g-btn tiny" onClick={takes.onKeep} title="Save this take as a preset you can use in any set">SAVE TO MY TRANSITIONS</button>
+        </div>}
         <div className="g-row"><span className="g-ptitle">FX LANE · {L} BEATS</span><span className="g-sp" /><span className="g-ptitle">TRANSITION PLUGINS</span></div>
         <div className="g-pp-lane" style={{ height: laneH }} ref={laneRef} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onClick={() => setSel(null)}>
             {Array.from({ length: L + 1 }, (_, b) => <i key={b} className={'g-pp-tick' + (b % 4 === 0 ? ' bar' : '')} style={{ left: `${(b / L) * 100}%` }} />)}

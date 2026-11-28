@@ -2,8 +2,6 @@
 import { Tip } from './Tip';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
-import { VocalOutSwitch } from './VocalOutSwitch';
-import { AssistRow } from './AssistRow';
 import { sectionBlend } from '../engine/sections';
 import { autoCuePoints } from '../engine/autocue';
 import { CHAINS, applyChain } from '../engine/chains';
@@ -521,7 +519,6 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
                     {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
                 </div>}
-                <div className="g-posrow" role="group" aria-label="Vocal out"><VocalOutSwitch spec={spec} disabled={spec.locked} a={itemA?.meta} b={itemB?.meta} onChange={(patch) => setSpec({ ...spec, ...patch })} /> <AssistRow spec={spec} disabled={spec.locked} onChange={(ns) => { stopPreview(); setSpec(ns); }} /></div>
                 </div>
                 {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);

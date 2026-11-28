@@ -1,4 +1,5 @@
 import type { TransitionSpec, CurvePoint } from './studio';
+import { helperOn } from './helpers';
 // Default EQ recipe for a blend (research item 4): the base layer under every transition type. Pure curve maths, applied when spec.eqRecipe is true.
 //  - lows: one hand-off on a bar line (bassSwapBeat), the incoming bass is cut until then
 //  - highs: the incoming highs stay low at first and are open by the swap beat; the outgoing highs leave after that
@@ -15,7 +16,7 @@ export function recipeCurves(L: number, swapBeat: number): { eqLow: CurvePoint[]
     };
 }
 export function applyEqRecipe<T extends Pick<TransitionSpec, 'lengthBeats' | 'curves' | 'bassSwapBeat'> & { eqRecipe?: boolean }>(spec: T): T {
-    if (!spec.eqRecipe) return spec;
+    if (!helperOn(spec.eqRecipe, 'eqRecipe')) return spec;
     const L = Math.max(4, Math.round(spec.lengthBeats)), S = spec.bassSwapBeat ?? Math.max(4, Math.min(L - 4, Math.round(L / 2 / 4) * 4)), c = recipeCurves(L, S);
     return { ...spec, bassSwapBeat: S, curves: { ...spec.curves, ...c } };
 }

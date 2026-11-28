@@ -11,6 +11,7 @@
 // that join's absolute blend window. Outside every window the bus is transparent.
 
 import type { TrackMeta } from './engine';
+import { helperOn, getHelpers } from './helpers';
 import { buildPluginBus, Tap } from './pluginbus';
 import { withVocalOut } from './vocalout';
 import { applyEqRecipe } from './recipe';
@@ -41,7 +42,7 @@ export function planSet(joins: TransitionSpec[], metas: TrackMeta[]): SetPlan {
     const joinStart = tls.map((t, i) => starts[i] + t.wallStart);
     const joinEnd = tls.map((t, i) => starts[i] + t.wallEnd);
     const trackStop = tls.map((t, i) => starts[i] + t.wallAStop);
-    joins.forEach((j, i) => { if (j.loopExtend && loopFor(j, metas[i], tls[i])) trackStop[i] = starts[i] + tls[i].wallEnd; }); // loop extension keeps the outgoing track playing to the end of the blend
+    joins.forEach((j, i) => { if (helperOn(j.loopExtend, 'loopExtend') && loopFor(j, metas[i], tls[i])) trackStop[i] = starts[i] + tls[i].wallEnd; }); // loop extension keeps the outgoing track playing to the end of the blend
     const last = metas.length - 1;
     const lastTl = tls[last - 1];
     trackStop.push(starts[last] + (metas[last].duration - lastTl.tBin) / lastTl.rateB);
@@ -265,7 +266,7 @@ export async function buildSet(
         const stopWall = Math.max(t0Real + 0.02, t0 + plan.trackStop[i] + (i === tracks.length - 1 ? 0.1 : 0));
         let src = srcOff;
         if (startWall < t0Real) { src += (t0Real - startWall) * rate; startWall = t0Real; }
-        const lp = i < nJ && joins[i].loopExtend ? loopFor(joins[i], tracks[i].meta, plan.tls[i]) : null;
+        const lp = i < nJ && helperOn(joins[i].loopExtend, 'loopExtend') ? loopFor(joins[i], tracks[i].meta, plan.tls[i]) : null;
         const nd = await buildTrack(ctx, tracks[i], rate, startWall, src, stopWall, fxBus.input, stretchFn, lp || undefined);
         // insert the entrance HP between the Studio chain's LP and the track gain
         const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = filterHzB(0); hp.Q.value = 1;
@@ -273,7 +274,7 @@ export async function buildSet(
         nodes.push(nd); hps.push(hp);
     }
     // loudness match per join (spec.loudnessMatch): track i+1 gets a static trim so its blend window is as loud as track i's, carried along the chain (limits -9..+6 dB per join)
-    { let carry = 0; for (let i = 0; i < nJ; i++) { if (!joins[i].loudnessMatch) { carry = 0; continue; } const tl = plan.tls[i], w = Math.min(16, joins[i].lengthBeats * tl.beatLenMaster), A = tracks[i].buf, B = tracks[i + 1].buf, ch = (x: AudioBuffer) => Array.from({ length: Math.min(2, x.numberOfChannels) }, (_, c) => x.getChannelData(c));
+    { let carry = 0; for (let i = 0; i < nJ; i++) { if (!helperOn(joins[i].loudnessMatch, 'loudnessMatch')) { carry = 0; continue; } const tl = plan.tls[i], w = Math.min(16, joins[i].lengthBeats * tl.beatLenMaster), A = tracks[i].buf, B = tracks[i + 1].buf, ch = (x: AudioBuffer) => Array.from({ length: Math.min(2, x.numberOfChannels) }, (_, c) => x.getChannelData(c));
         const la = loudnessDb(ch(A), A.sampleRate, tl.tAstart, tl.tAstart + w * tl.rateA), lb = loudnessDb(ch(B), B.sampleRate, tl.tBin, tl.tBin + w * tl.rateB); carry = matchTrimDb(la === null ? null : la + carry, lb);
         nodes[i + 1].out.gain.value *= Math.pow(10, carry / 20); } }
     nodes.forEach((nd, i) => automateSetTrack(nd, hps[i], i, joins, plan, t0));
@@ -281,7 +282,7 @@ export async function buildSet(
     // Vocal Out / Vocal Dip per join (same rule as the Studio's buildMix): automatic block on the outgoing track, over the overlap when the vocal maps are known
     const jp = joins.map((j, i) => withVocalOut(j, tracks[i]?.meta, tracks[i + 1]?.meta));
     const taps = nodes.some((_, i) => i < nJ && jp[i]?.length) ? nodes.map((nd) => new Tap(ctx, nd.out, fxBus.input)) : [];
-    const plugs = taps.length ? joins.map((j, i) => buildPluginBus(ctx, jp[i], t0 + plan.joinStart[i], plan.tls[i].beatLenMaster, { a: taps[i], b: taps[i + 1], aPre: nodes[i].filt }, !!j.echoChecks)) : [];
+    const plugs = taps.length ? joins.map((j, i) => buildPluginBus(ctx, jp[i], t0 + plan.joinStart[i], plan.tls[i].beatLenMaster, { a: taps[i], b: taps[i + 1], aPre: nodes[i].filt }, helperOn(j.echoChecks, 'echoChecks'))) : [];
     return {
         duration: plan.duration, timeline: plan.tls[0], startedAt: t0,
         stop: () => { nodes.forEach((nd) => nd.stop()); fxBus.stop(); plugs.forEach((h) => h.stop()); },

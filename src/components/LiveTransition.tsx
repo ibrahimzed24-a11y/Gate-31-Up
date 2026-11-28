@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { actions } from '../engine/midi';
 import type { Engine } from '../engine/engine';
-import { VocalOutSwitch } from './VocalOutSwitch';
+import { getHelpers } from '../engine/helpers';
 import type { VocalOutMode } from '../engine/vocalout';
 import { loadPresets } from '../engine/studio';
 import { builtinShapes, shapeFromPreset, type LiveShape, type LiveTransitionRunner, type StartChoice } from '../engine/livetrans';
@@ -13,7 +13,6 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, stopAutoDj
     const [sel, setSel] = useState(0);
     const [start, setStart] = useState('bars:4');
     const [dir, setDir] = useState<'auto' | '0' | '1'>('auto');
-    const [vo, setVo] = useState<VocalOutMode>('auto');
     const [, force] = useState(0);
     useEffect(() => { setShapes([...builtinShapes(), ...loadPresets().map(shapeFromPreset)]); }, []);
     useEffect(() => { runner.onUpdate = (m) => { setStatus(m); force((n) => n + 1); }; return () => { runner.onUpdate = () => undefined; }; }, [runner, setStatus]);
@@ -38,7 +37,7 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, stopAutoDj
     };
     const arm = () => {
         if (autoDjOn) { if (!stopAutoDj) { setStatus('Turn Auto-DJ off first: it is already mixing the decks.'); return; } stopAutoDj(); } // the DJ pressed ARM: that is a manual transition, so Auto-DJ steps aside
-        engine.init(); const err = runner.arm(cur, choice(), from, undefined, { vocalOut: vo }); if (err) setStatus(err); force((n) => n + 1);
+        engine.init(); const err = runner.arm(cur, choice(), from, undefined, { vocalOut: getHelpers().vocalOut }); if (err) setStatus(err); force((n) => n + 1);
     };
     return (
         <div className="g-lt" aria-label="Live transition">
@@ -56,7 +55,6 @@ export function LiveTransition({ engine, runner, setStatus, autoDjOn, stopAutoDj
             <select aria-label="Direction" value={dir} disabled={phase !== 'idle'} onChange={(e) => setDir(e.target.value as 'auto' | '0' | '1')}>
                 <option value="auto">auto (from the playing deck)</option><option value="0">A to B</option><option value="1">B to A</option>
             </select>
-            <VocalOutSwitch compact spec={{ vocalOut: vo }} onChange={(p) => p.vocalOut && setVo(p.vocalOut)} disabled={phase !== 'idle'} a={outDeck?.meta ?? undefined} b={engine.ready ? engine.decks[from === 0 ? 1 : 0].meta ?? undefined : undefined} />
             {phase === 'idle' ? <button type="button" className="g-btn tiny" onClick={arm}>ARM</button> : <button type="button" className="g-btn tiny on" onClick={() => runner.cancel()}>{phase === 'armed' ? 'ARMED - CANCEL' : 'RUNNING - STOP'}</button>}
         </div>
     );

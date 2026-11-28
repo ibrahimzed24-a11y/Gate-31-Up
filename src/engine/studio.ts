@@ -21,6 +21,7 @@ import { soundBounds } from './sections';
 import { loudnessDb, matchTrimDb } from './loudness';
 import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
+import { helperOn } from './helpers';
 export type { FxSlot, FxType } from './fx';
 export { FX_DEFS, MAX_FX_SLOTS, defaultFx } from './fx';
 
@@ -310,16 +311,16 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const tl = correctedTimeline(spec, A, B);
     const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
     const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;
-    const lp = spec.loopExtend ? loopFor(spec, A.meta, tl) : null; // short outro: repeat A's last bars so the blend is not left with silence
+    const lp = helperOn(spec.loopExtend, 'loopExtend') ? loopFor(spec, A.meta, tl) : null; // short outro: repeat A's last bars so the blend is not left with silence
     const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + (lp ? tl.wallEnd : tl.wallAStop)), fxBus.input, stretchFn, lp || undefined);
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0, A.meta);
-    if (spec.loudnessMatch) { // incoming track gets a static trim so its blend window is as loud as the outgoing one
+    if (helperOn(spec.loudnessMatch, 'loudnessMatch')) { // incoming track gets a static trim so its blend window is as loud as the outgoing one
         const winS = Math.min(16, spec.lengthBeats * tl.beatLenMaster), tr = matchTrimDb(loudnessDb(chansOf(A.buf), A.buf.sampleRate, tl.tAstart, tl.tAstart + winS * tl.rateA), loudnessDb(chansOf(B.buf), B.buf.sampleRate, tl.tBin, tl.tBin + winS * tl.rateB));
         b.out.gain.value *= Math.pow(10, tr / 20);
     }
-    const plug = buildPluginBus(ctx, withVocalOut(spec, A.meta, B.meta), t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt }, !!spec.echoChecks);
+    const plug = buildPluginBus(ctx, withVocalOut(spec, A.meta, B.meta), t0 + tl.wallStart, tl.beatLenMaster, { a: new Tap(ctx, a.out, fxBus.input), b: new Tap(ctx, b.out, fxBus.input), aPre: a.filt, bPre: b.filt }, helperOn(spec.echoChecks, 'echoChecks'));
     return {
         duration: tl.duration, timeline: tl, startedAt: t0,
         stop: () => { a.stop(); b.stop(); fxBus.stop(); plug.stop(); },

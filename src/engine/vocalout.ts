@@ -1,4 +1,5 @@
 import type { PluginInstance } from './plugins';
+import { getHelpers } from './helpers';
 // Vocal Out helper: how much of a window the centre cancel would take out, and whether it is a good idea for this track. Pure maths on the samples, no audio nodes.
 // The effect itself is the 'vocalOut' plugin in pluginbus.ts: out = in - depth * bandpass((L + R) / 2).
 export interface VocalOutEstimate {
@@ -84,7 +85,7 @@ export function vocalOverlap(spec: { startBeatA: number; lengthBeats: number; sl
 
 /** Is Vocal Out (or the mid dip) on for this transition? 'auto' = only when both tracks are estimated to sing at the same time during the blend. An unsure map leaves the audio alone. */
 export function vocalOutActive(spec: { vocalOut?: VocalOutMode; startBeatA?: number; lengthBeats?: number; slideBeats?: number; bInBeat?: number }, a?: TrackGrid, b?: TrackGrid): { active: boolean; reason: VocalOutReason; overlap: [number, number] | null } {
-    const m = spec.vocalOut || 'auto';
+    const m = spec.vocalOut || getHelpers().vocalOut;
     const ov = spec.lengthBeats !== undefined ? vocalOverlap(spec as { startBeatA: number; lengthBeats: number; slideBeats: number; bInBeat: number }, a, b) : null;
     if (m === 'off') return { active: false, reason: 'forced off', overlap: ov };
     if (m === 'on') return { active: true, reason: 'forced on', overlap: ov };
@@ -110,7 +111,7 @@ export function withVocalOut(spec: { vocalOut?: VocalOutMode; vocalMode?: VocalM
 
 /** Bass hand-off style. 'auto' and 'on': gradual, two bars wide (Ibrahim: no sudden removal). 'off': the old one-step hand-off. */
 export function gradualBassOn(spec: { gradualBass?: 'auto' | 'on' | 'off'; startBeatA: number; lengthBeats: number }, _a?: TrackGrid): boolean {
-    const m = spec.gradualBass || 'auto'; if (m !== 'auto') return m === 'on';
+    const m = spec.gradualBass || getHelpers().gradualBass; if (m !== 'auto') return m === 'on';
     return true; // Ibrahim: swaps are long and gradual, never a sudden removal. Only an explicit 'off' gives the one-step hand-off.
 }
 
