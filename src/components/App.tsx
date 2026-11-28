@@ -656,6 +656,6 @@ export function App() {
                 <span className="g-snote">Measured on this device, this session. A stall is the browser reporting the page was busy; it is normal while a track is being analysed.</span>
             </>; })()}</div></section>
         </div></div>}
-        {decksVisible && <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>}
+        {decksVisible && <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B</p>}
     </div>;
 }
