@@ -837,3 +837,8 @@ body { background: var(--bg); }
 @media (min-width: 1400px) { .g-tpanel .g-pos { white-space: nowrap; } }
 .g-readytools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .g-sugtag { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); margin-left: 6px; }
+@media (max-width: 600px) {
+  .g-tlhead { width: 96px !important; }
+  .g-tlh .g-grip { display: none; }
+  .g-tlhn b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.2; }
+}
