@@ -725,3 +725,10 @@ body { background: var(--bg); }
 .g-playhead.g-pend { background: var(--accent); opacity: .55; animation: g-pend 0.7s ease-in-out infinite alternate; }
 @keyframes g-pend { from { opacity: .25; } to { opacity: .75; } }
 @media (prefers-reduced-motion: reduce) { .g-playhead.g-pend { animation: none; } }
+/* Studio fills the screen on desktop: the timeline takes the free height, the editor sits at the bottom, no dead space */
+@media (min-width: 901px) {
+  .g-studio { display: flex; flex-direction: column; min-height: calc(100dvh - 120px); }
+  .g-studio > * { flex: none; }
+  .g-studiobody.fit { flex: 1 1 auto; min-height: 220px; max-height: max(380px, calc(100dvh - 300px)); }
+  .g-studiobody.fit > .g-lib, .g-studiobody.fit > .g-tl { max-height: none; }
+}
