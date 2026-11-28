@@ -129,7 +129,8 @@ function RowWave({ hi, color, bands }: { hi: Float32Array; color: string; bands?
     return <canvas ref={ref} className="g-rowwave" style={{ width: 64, height: 26 }} aria-hidden />;
 }
 
-export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled }: {
+export function ArrangerView({ active = true, engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled }: {
+    active?: boolean;
     engine: Engine;
     items: StudioItem[];
     demoBufs: Record<string, AudioBuffer>;
@@ -426,6 +427,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
     // keyboard: Space play/pause, arrows nudge the open transition (Shift = bar, Alt = slide the next track)
     const kbRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
     kbRef.current = (e) => {
+        if (!active) return;
         const tg = e.target as HTMLElement | null;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(tg && /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
         if (tg && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tg.tagName) || tg.isContentEditable || tg.getAttribute('role') === 'slider')) return;
@@ -509,10 +511,9 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                             <button type="button" aria-label={`Remove ${it.meta.name} from the set`} onClick={() => removeTrack(ix)}>✕</button>
                         </span>
                     </div>)}
-                    <div className="g-tlh gen" style={{ height: LANE_H - 18 }}><span className="g-ptitle">GENERATE</span></div>
                 </div>
                 <div className="g-tlscroll" ref={scrollRef}>
-                    <div className="g-tlcanvas" onClick={seekAt} title="Click anywhere to play from here" style={{ width: canvasW, height: RULER_H + nLanes * LANE_H + (LANE_H - 18) + 6, ['--bar' as string]: `${barPx}px` }}>
+                    <div className="g-tlcanvas" onClick={seekAt} title="Click anywhere to play from here" style={{ width: canvasW, height: RULER_H + nLanes * LANE_H + 6, ['--bar' as string]: `${barPx}px` }}>
                         <div className="g-ruler" style={{ height: RULER_H }}>{ticks.map((t) => <span key={t} style={{ left: t * pps }}>{fmt(t)}</span>)}</div>
                         <div className="g-lanebg" style={{ top: RULER_H, height: nLanes * LANE_H }} />
                         {lanes.map(({ it, ix, start, stop, srcOff, rate }) => <div key={it.meta.id} className={'g-clip' + (nowIx === ix ? ' now' : '')}
@@ -538,7 +539,6 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                                 {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
                             </button>;
                         })}
-                        <div className="g-genlane" style={{ top: RULER_H + nLanes * LANE_H + 6, height: LANE_H - 18 }}><span className="g-genfake">Describe a track or a loop to drop here</span><span className="g-gensoon">SOON</span></div>
                         {playing && <div className="g-playhead" style={{ left: playX * pps }} />}
                         {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
                     </div>
