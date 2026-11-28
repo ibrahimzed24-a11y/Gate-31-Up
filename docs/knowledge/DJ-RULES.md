@@ -18,6 +18,7 @@ Numbers marked DRAFT were tuned without listening. Only Ibrahim can judge sound.
 - R13-kick-delay: calibration of the kick detector.
 - R15-flat-filters: transition filters are flat, 12 dB/oct per stage, resonance only on purpose and capped. Sources S1.
 - R16-minimum-phase: blends use only minimum-phase EQ (no linear-phase delay). Source S3.
+- R17-analyse-on-import: analysis starts at import, with plain progress; old imports in the background on open.
 - R14-drum-tail: core mixing rule, 16-bar drum tail. Two wordings, confirm with him: (A) outgoing keeps only drums, no bass; (B) kick, bass and drums stay 16 bars, then a gradual mix-out. Not built yet.
 
 Owner specs, stored verbatim: transition-plugins-spec.md, transition-position-engine-spec.md.

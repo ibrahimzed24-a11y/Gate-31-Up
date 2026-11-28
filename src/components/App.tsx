@@ -356,6 +356,7 @@ export function App() {
         for (const k of ['house', 'techno'] as const) { const b = demoBufs[k] || (demoBufs[k] = makeDemo(engine.ctx, k)); const meta = engine.analyse(b, k === 'house' ? 'Demo House (synth)' : 'Demo Techno (synth)'); out.push({ meta, demo: k, playlist: 'Demo' }); void gridFor(out[out.length - 1], b); await new Promise((r) => setTimeout(r, 10)); }
         addItems(out); setPl('Demo'); setBusy(''); setStatus('Demo tracks added. Load one on each deck with "Load A" / "Load B".'); bump();
     };
+    const gridPend = useRef(0); // tracks whose beat and drum check is still running (rule R17: analysis starts at import, progress is shown)
     const importFiles = async (files: FileList | File[]) => {
         const list = Array.from(files).filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff)$/i.test(f.name));
         if (!list.length) { setStatus('No audio files found in that selection.'); return; }
@@ -367,7 +368,7 @@ export function App() {
                 const meta = await engine.analyseAsync(buf, list[i].name.replace(/\.[^.]+$/, '')); const t2 = performance.now();
                 const tg = await readTags(list[i]); Object.assign(meta, tg); { const gt = genreFromTag(tg.genreTag); if (gt) meta.genre = gt; } delete (meta as any).genreTag;
                 perf.recordLoad({ name: list[i].name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(t2 - t1), totalMs: Math.round(t2 - t0) });
-                const it: Item = { meta, file: list[i], playlist: name }; out.push(it); void gridFor(it, buf);
+                const it: Item = { meta, file: list[i], playlist: name }; out.push(it); gridPend.current++; void gridFor(it, buf).finally(() => { gridPend.current--; setStatus(gridPend.current > 0 ? `Beat and drum check: ${gridPend.current} track${gridPend.current > 1 ? 's' : ''} left. AUTO SET waits for it.` : 'Analysis done on every track. AUTO SET is ready.'); });
             } catch { fail++; }
         }
         addItems(out); setPl(name); setBusy(''); setStatus(`Imported ${out.length} track(s) into "${name}"${fail ? `, ${fail} could not be decoded` : ''}.`); bump();
