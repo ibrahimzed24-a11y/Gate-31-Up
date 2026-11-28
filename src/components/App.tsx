@@ -12,6 +12,8 @@ import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
 import { StudioView, exposeStudioDebug } from './StudioView';
 import { ArrangerView } from './ArrangerView';
+import { LiveTransition } from './LiveTransition';
+import { LiveTransitionRunner } from '../engine/livetrans';
 
 const engine = new Engine();
 if (typeof window !== 'undefined') (window as unknown as { __g31: Engine }).__g31 = engine; // debug/verification handle (read-only use)
@@ -277,6 +279,9 @@ export function App() {
     const [autoDjBeats, setAutoDjBeats] = useState(16);
     const autoDjRef = useRef({ phase: 'idle' as 'idle' | 'loading' | 'fading', t0: 0, dur: 0, from: 0.5, to: 0.5, oldIdx: 0, lastName: '' });
     const autoDjOnRef = useRef(false); autoDjOnRef.current = autoDj;
+    // Live transitions (shape + start point applied between the live decks)
+    const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
+    useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); }, []);
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
     const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current); if (r.announce === null) return; autoDjRef.current.phase = 'idle'; setAutoDj(r.autoDjOn); setStatus(r.announce); }, []);
     const sortedRef = useRef<Item[]>([]);
@@ -441,6 +446,23 @@ export function App() {
         </section>}
         </>}
         {(mode === 'live' || (mode === 'studio' && studioTab === 'decks')) && <>
+        <section className="g-panel g-livestrip" aria-label="Auto controls">
+            <span className="g-ptitle">AUTO</span>
+            <div className="g-sync"><span className="g-klabel" title="Mixes through the list on its own: picks a harmonic next track, beat-matches it, and crossfades over the chosen length">AUTO-DJ</span>
+                <button type="button" role="switch" aria-checked={autoDj} aria-label="Auto-DJ" className={'g-switch' + (autoDj ? ' on' : '')} onClick={() => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); }}><i /></button>
+                <select value={autoDjBeats} disabled={!autoDj} onChange={(e) => setAutoDjBeats(parseInt(e.target.value, 10))} aria-label="Auto-DJ transition length"><option value={8}>8 beats</option><option value={16}>16 beats</option><option value={32}>32 beats</option></select></div>
+            <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key. The choice is remembered on this device.">SET KEY</span>
+                <select aria-label="Set key (live)" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
+                <button type="button" className="g-btn tiny" disabled={!setKeyUi} aria-label="Set key down a semitone (live)" onClick={() => stepSetKey(-1)}>−1</button>
+                <button type="button" className="g-btn tiny" disabled={!setKeyUi} aria-label="Set key up a semitone (live)" onClick={() => stepSetKey(1)}>+1</button>
+                {setKeyUi && <span className="g-chip on" title="Set key is active for every track">LOCKED {setKeyUi}</span>}</div>
+            <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
+                <button type="button" role="switch" aria-checked={syncOn} aria-label="Auto-sync (live)" className={'g-switch' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(!syncOn)}><i /></button>
+                <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode (live)"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
+            <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
+                <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button><small className="g-hint">pitch stays when tempo changes</small></div>
+            <LiveTransition engine={engine} runner={ltRunner.current!} setStatus={setStatus} autoDjOn={autoDj} tick={tick} />
+        </section>
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
         <div className="g-decks" data-dv={dv}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />

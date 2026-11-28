@@ -1,0 +1,45 @@
+'use client';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { Engine } from '../engine/engine';
+import { loadPresets } from '../engine/studio';
+import { builtinShapes, shapeFromPreset, type LiveShape, type LiveTransitionRunner, type StartChoice } from '../engine/livetrans';
+
+/** Live TRANSITION panel: pick a shape (built-in or saved in Studio), pick where it starts, ARM. Runs between the two live decks. */
+export function LiveTransition({ engine, runner, setStatus, autoDjOn, tick }: { engine: Engine; runner: LiveTransitionRunner; setStatus: (s: string) => void; autoDjOn: boolean; tick: number }) {
+    const [shapes, setShapes] = useState<LiveShape[]>(() => builtinShapes());
+    const [sel, setSel] = useState(0);
+    const [start, setStart] = useState('bars:4');
+    const [dir, setDir] = useState<'auto' | '0' | '1'>('auto');
+    const [, force] = useState(0);
+    useEffect(() => { setShapes([...builtinShapes(), ...loadPresets().map(shapeFromPreset)]); }, []);
+    useEffect(() => { runner.onUpdate = (m) => { setStatus(m); force((n) => n + 1); }; return () => { runner.onUpdate = () => undefined; }; }, [runner, setStatus]);
+    void tick;
+    const refresh = () => setShapes([...builtinShapes(), ...loadPresets().map(shapeFromPreset)]);
+    const cur = shapes[Math.min(sel, shapes.length - 1)];
+    const playing = engine.ready ? engine.decks.map((d) => d.playing) : [false, false];
+    const from: 0 | 1 = dir === 'auto' ? (playing[1] && !playing[0] ? 1 : 0) : (parseInt(dir, 10) as 0 | 1);
+    const phase = runner.state.phase;
+    const choice = (): StartChoice => { const [k, v] = start.split(':'); return k === 'cue' ? { kind: 'cue', slot: parseInt(v, 10) } : { kind: 'bars', bars: parseInt(v, 10) }; };
+    const arm = () => {
+        if (autoDjOn) { setStatus('Turn Auto-DJ off first: it is already mixing the decks.'); return; }
+        engine.init(); const err = runner.arm(cur, choice(), from); if (err) setStatus(err); force((n) => n + 1);
+    };
+    return (
+        <div className="g-lt" aria-label="Live transition">
+            <span className="g-klabel" title="Mixes out of the playing deck into the other one with a transition shape, starting exactly where you choose">TRANSITION</span>
+            <select aria-label="Transition shape" value={sel} disabled={phase !== 'idle'} onFocus={refresh} onChange={(e) => setSel(parseInt(e.target.value, 10))}>
+                {shapes.map((s, i) => <option key={s.name + i} value={i}>{s.builtin ? s.name : 'Studio: ' + s.name + ` (${s.lengthBeats} beats)`}</option>)}
+            </select>
+            <select aria-label="Where the transition starts" value={start} disabled={phase !== 'idle'} onChange={(e) => setStart(e.target.value)}>
+                <option value="bars:0">on the next beat</option>
+                {[1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={'bars:' + n}>in {n} bar{n > 1 ? 's' : ''}</option>)}
+                {[0, 1, 2, 3].map((i) => <option key={i} value={'cue:' + i}>at hot cue {i + 1}</option>)}
+            </select>
+            <select aria-label="Direction" value={dir} disabled={phase !== 'idle'} onChange={(e) => setDir(e.target.value as 'auto' | '0' | '1')}>
+                <option value="auto">auto (from the playing deck)</option><option value="0">A to B</option><option value="1">B to A</option>
+            </select>
+            {phase === 'idle' ? <button type="button" className="g-btn tiny" onClick={arm}>ARM</button> : <button type="button" className="g-btn tiny on" onClick={() => runner.cancel()}>{phase === 'armed' ? 'ARMED - CANCEL' : 'RUNNING - STOP'}</button>}
+            {cur?.fxIgnored && <small className="g-warn" role="note">This Studio preset has effects. Live applies its volume, EQ and filter lanes only; the effects are not played in Live yet.</small>}
+        </div>
+    );
+}

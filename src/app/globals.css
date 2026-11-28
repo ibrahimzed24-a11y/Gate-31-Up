@@ -347,3 +347,12 @@ body { background: var(--bg); }
   .g-shelltabs .g-btn { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .g-shelltabs .g-btn { transition: none; } }
+
+/* Live AUTO strip: Auto-DJ, Set key, Key lock, Transition. Always visible in Live. */
+.g-livestrip { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; justify-content: center; }
+.g-livestrip > .g-ptitle { flex: 0 0 100%; margin: 0 0 2px; }
+.g-livestrip .g-sync { gap: 8px; }
+.g-lt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; flex: 0 0 100%; border-top: 1px solid var(--inset); padding-top: 10px; }
+.g-lt select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 8px 12px; min-height: 36px; }
+.g-lt .g-warn { flex: 0 0 100%; text-align: center; }
+@media (max-width: 700px) { .g-livestrip .g-sync, .g-lt select { flex: 1 1 100%; } }

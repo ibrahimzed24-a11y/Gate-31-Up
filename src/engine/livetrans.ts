@@ -1,0 +1,159 @@
+// Gate 31 Live: apply a transition (built-in or saved from Studio) between the two live decks.
+// The lane maths is shared with Studio (same curves, same gain/EQ/filter mappings) so Live and Studio
+// move the same parameters the same way. Pure functions are unit-tested; the runner drives the real decks.
+
+import type { Deck, Engine } from './engine';
+import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
+
+export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; builtin: boolean; fxIgnored: boolean }
+
+const step = (len: number, at: number): CurvePoint[] => { const n = Math.max(1, Math.round(len)), k = Math.round(n * at); return Array.from({ length: n + 1 }, (_, i) => ({ beat: i, v: i < k ? 0 : 1 })); };
+
+/** built-in shapes, always available (no Studio needed) */
+export function builtinShapes(): LiveShape[] {
+    const mk = (name: string, len: number, c: Partial<TransitionCurves>): LiveShape => ({ name, lengthBeats: len, slideBeats: 0, curves: { ...defaultCurves(len), ...c }, builtin: true, fxIgnored: false });
+    return [
+        mk('Smooth blend (16 beats)', 16, {}),
+        mk('Quick blend (8 beats)', 8, {}),
+        mk('Bass swap (16 beats)', 16, { eqLow: step(16, 0.5), eqMid: linearBeats(16, 0, 1), eqHigh: linearBeats(16, 0, 1) }),
+        mk('Filter sweep (16 beats)', 16, { filter: linearBeats(16, 0, 0.8) }),
+        mk('Hard cut on the beat (1 beat)', 1, { xfade: [{ beat: 0, v: 0 }, { beat: 1, v: 1 }], eqLow: flatBeats(1, 1), eqMid: flatBeats(1, 1), eqHigh: flatBeats(1, 1) }),
+    ];
+}
+export function shapeFromPreset(p: TransitionPreset): LiveShape {
+    return { name: p.name, lengthBeats: p.lengthBeats, slideBeats: p.slideBeats, curves: JSON.parse(JSON.stringify(p.curves)) as TransitionCurves, builtin: false, fxIgnored: !!p.fx?.some((s) => s && s.on) };
+}
+
+// ---------- where it starts ----------
+export type StartChoice = { kind: 'bars'; bars: number } | { kind: 'cue'; slot: number } | { kind: 'time'; src: number };
+export interface StartCtx { pos: number; rate: number; bpm: number; firstBeat: number; duration: number; cues: (number | null)[] }
+
+/** source-seconds on the outgoing track where the blend begins, snapped to its beat grid. Returns null + reason when impossible. */
+export function resolveStart(c: StartChoice, x: StartCtx): { src: number; error?: undefined } | { src?: undefined; error: string } {
+    if (!(x.bpm > 0)) return { error: 'The playing track has no detected BPM, so a beat-aligned start is not possible.' };
+    const bl = 60 / x.bpm; let src: number;
+    if (c.kind === 'bars') { const next = Math.ceil((x.pos - x.firstBeat) / bl - 1e-9); src = x.firstBeat + (next + Math.max(0, Math.round(c.bars)) * 4) * bl; }
+    else if (c.kind === 'cue') { const q = x.cues[c.slot]; if (q === null || q === undefined) return { error: `Hot cue ${c.slot + 1} is not set on the playing deck.` }; src = x.firstBeat + Math.round((q - x.firstBeat) / bl) * bl; }
+    else src = x.firstBeat + Math.round((c.src - x.firstBeat) / bl) * bl;
+    if (c.kind === 'bars') while (src < x.pos + 0.35 * x.rate) src += bl; // next beat too close: take the one after
+    if (src < x.pos + 0.35 * x.rate) return { error: 'That start point has already passed (or is under 0.35 s away). Choose a later one.' };
+    if (src > x.duration - 0.5) return { error: 'That start point is too close to the end of the track.' };
+    return { src };
+}
+
+// ---------- lane events (pure; relative seconds from blend start) ----------
+export interface Ev { t: number; v: number }
+export interface LaneSet { xfadeA: Ev[]; xfadeB: Ev[]; eqA: Record<'low' | 'mid' | 'high', Ev[]>; eqB: Record<'low' | 'mid' | 'high', Ev[]>; filtA: Ev[]; filtB: Ev[]; blendSec: number }
+
+const lane = (pts: CurvePoint[], len: number, bl: number, map: (v: number) => number, pre: number, post: number, tailBeats: number, sub = 1): Ev[] => {
+    const L = Math.max(1, Math.round(len)), out: Ev[] = [{ t: 0, v: map(pre) }];
+    for (let i = 0; i <= L * sub; i++) out.push({ t: (i / sub) * bl, v: map(evalCurve(pts, i / sub)) }); // sub > 1: extra points between beats
+    out.push({ t: L * bl + tailBeats * bl, v: map(post) });
+    return out;
+};
+/** beatSec = wall seconds per beat at the live tempo. Matches Studio's automate(): same maps, same pre/post values. */
+export function buildLanes(s: LiveShape, beatSec: number): LaneSet {
+    const L = s.lengthBeats, c = s.curves;
+    const eq = (k: 'eqLow' | 'eqMid' | 'eqHigh', who: 'dBA' | 'dBB') => lane(c[k], L, beatSec, (v) => eqDb(v)[who], 0, 1, 0.5);
+    return {
+        xfadeA: lane(c.xfade, L, beatSec, (x) => xfadeGains(x).gA, 0, 1, 0, 4), xfadeB: lane(c.xfade, L, beatSec, (x) => xfadeGains(x).gB, 0, 1, 0, 4),
+        eqA: { low: eq('eqLow', 'dBA'), mid: eq('eqMid', 'dBA'), high: eq('eqHigh', 'dBA') },
+        eqB: { low: eq('eqLow', 'dBB'), mid: eq('eqMid', 'dBB'), high: eq('eqHigh', 'dBB') },
+        filtA: lane(c.filter, L, beatSec, filterHzA, 0, 1, 0.5), filtB: lane(c.filter, L, beatSec, filterHzB, 0, 0, 0.5),
+        blendSec: L * beatSec,
+    };
+}
+/** value of an event list at relative time t (hold before first, linear between, hold after last): what the AudioParam does */
+export function evalEvents(ev: Ev[], t: number): number {
+    if (!ev.length) return 0; if (t <= ev[0].t) return ev[0].v; if (t >= ev[ev.length - 1].t) return ev[ev.length - 1].v;
+    for (let i = 0; i < ev.length - 1; i++) { const a = ev[i], b = ev[i + 1]; if (t >= a.t && t <= b.t) return b.t > a.t ? a.v + (b.v - a.v) * ((t - a.t) / (b.t - a.t)) : b.v; }
+    return ev[ev.length - 1].v;
+}
+/** minimal AudioParam surface (real AudioParam, or a recorder in tests) */
+export interface ParamLike { cancelScheduledValues(t: number): unknown; setValueAtTime(v: number, t: number): unknown; linearRampToValueAtTime(v: number, t: number): unknown }
+export function applyEvents(p: ParamLike, ev: Ev[], t0: number, offset = 0, mapV: (v: number) => number = (v) => v) {
+    p.cancelScheduledValues(t0);
+    p.setValueAtTime(mapV(ev[0].v) + offset, t0);
+    for (let i = 1; i < ev.length; i++) p.linearRampToValueAtTime(mapV(ev[i].v) + offset, t0 + ev[i].t);
+}
+
+// ---------- runner ----------
+export type RunState = { phase: 'idle' } | { phase: 'armed' | 'running'; from: 0 | 1; startAt: number; endAt: number; name: string };
+type Band = 'low' | 'mid' | 'high';
+const BANDS: Band[] = ['low', 'mid', 'high'];
+
+export class LiveTransitionRunner {
+    state: RunState = { phase: 'idle' };
+    private timers: ReturnType<typeof setTimeout>[] = []; private iv: ReturnType<typeof setInterval> | null = null;
+    onUpdate: (msg: string) => void = () => undefined;
+    /** called with the crossfader position (0..1) the engine ends on, so the UI slider can follow */
+    onFinish: (xf: number) => void = () => undefined;
+    constructor(private e: Engine) {}
+
+    /** validate everything first; returns an error string (nothing armed) or '' when armed */
+    arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1): string {
+        const e = this.e; if (!e.ready) return 'Start the audio engine first (load a track).';
+        if (this.state.phase !== 'idle') return 'A transition is already armed. Cancel it first.';
+        const A = e.decks[from], B = e.decks[1 - from] as Deck;
+        if (!A.buffer || !A.meta || !B.buffer || !B.meta) return 'Load a track on both decks first.';
+        if (!A.playing) return `Deck ${'AB'[from]} must be playing: it is the track you mix out of.`;
+        if (B.playing) return `Deck ${'AB'[1 - from]} must be stopped and cued: the transition starts it for you.`;
+        if (!A.meta.bpm || !B.meta.bpm) return 'Both tracks need a detected BPM.';
+        if (Math.abs(e.xf - from) > 0.05) return `Move the crossfader fully to deck ${'AB'[from]} first. The transition drives the crossfade itself and would jump otherwise.`;
+        // tempo: match the incoming track to the outgoing one (never touches the outgoing deck); respect a locked master BPM
+        if (e.lockBpm === null) { const r = B.syncTempo(A); if (r) return r; }
+        const beatSec = 60 / A.bpmNow;
+        const st = resolveStart(startChoice, { pos: A.pos(), rate: A.rate, bpm: A.meta.bpm, firstBeat: A.meta.firstBeat, duration: A.buffer.duration, cues: A.cues });
+        if (st.error !== undefined) return st.error;
+        const ctx = e.ctx, now = ctx.currentTime, startAt = now + (st.src - A.pos()) / A.rate, endAt = startAt + shape.lengthBeats * beatSec;
+        const aEndAt = now + (A.buffer.duration - A.pos()) / A.rate;
+        if (endAt + 0.5 > aEndAt) return 'The transition would not finish before the outgoing track ends. Choose an earlier start or a shorter transition.';
+        const lanes = buildLanes(shape, beatSec);
+        // incoming deck: where its first transition beat sits in B's source
+        const bInSrc = B.meta.firstBeat, bStartAt = startAt + shape.slideBeats * beatSec;
+        if (bStartAt < now + 0.3) return 'The incoming deck needs at least 0.3 s to get ready. Choose a later start.';
+        this.state = { phase: 'armed', from, startAt, endAt, name: shape.name };
+        // B muted and EQ-cut BEFORE it starts moving (lane values at t=0 for B: xfade 0 or whatever the curve says)
+        const mute = (d: Deck, g: Ev[], eq: Record<Band, Ev[]>, w: number) => { applyEvents(d.xfade.gain, g, w); for (const b of BANDS) if (!d.kill[b]) applyEvents(d[b].gain, eq[b], w, d.eq[b]); };
+        mute(A, lanes.xfadeA, lanes.eqA, startAt); // A = the outgoing deck, whichever side it is on
+        mute(B, lanes.xfadeB, lanes.eqB, startAt);
+        // B holds its pre-blend state from now (not only from startAt) so it is silent while it spins up
+        B.xfade.gain.setValueAtTime(lanes.xfadeB[0].v, now);
+        // filters: only when the shape uses them and the DJ is not already using the deck filter
+        if (lanes.filtA.some((p) => Math.abs(p.v - lanes.filtA[0].v) > 1) && A.filt.type === 'allpass' && B.filt.type === 'allpass') {
+            for (const [d, ev, ty] of [[A, lanes.filtA, 'lowpass'], [B, lanes.filtB, 'highpass']] as const) { (d as any).filtRoute(true); d.filt.type = ty; d.filt.Q.value = 1; applyEvents(d.filt.frequency, ev, startAt); }
+            this.timers.push(setTimeout(() => { A.setFilter(0); B.setFilter(0); }, (endAt - now + 0.6) * 1000));
+        }
+        // start B ~150 ms ahead, then nudge its beat phase onto A's (measured, written to the status line)
+        const lead = 0.15, fire = Math.max(0, (bStartAt - lead - now) * 1000);
+        this.timers.push(setTimeout(() => {
+            const t = ctx.currentTime, wait = bStartAt - t;
+            B.seek(Math.max(0, bInSrc - wait * B.rate)); B.play(false);
+            this.timers.push(setTimeout(() => {
+                const before = B.phaseError(A); const r = B.syncPhase(A);
+                this.onUpdate(r ? `Transition: ${r}` : `Transition: deck ${'AB'[1 - from]} started, beat offset ${(before * 1000).toFixed(0)} ms corrected.`);
+            }, 40));
+        }, fire));
+        // running flag + end
+        this.timers.push(setTimeout(() => { if (this.state.phase === 'armed') this.state = { ...this.state, phase: 'running' }; this.onUpdate(`Transition "${shape.name}" running.`); }, Math.max(0, (startAt - now) * 1000)));
+        this.timers.push(setTimeout(() => this.finish(from, lanes), (endAt - now + 0.05) * 1000));
+        this.onUpdate(`Transition "${shape.name}" armed: starts in ${(startAt - now).toFixed(1)} s, ${shape.lengthBeats} beats.`);
+        return '';
+    }
+    private finish(from: 0 | 1, _l: LaneSet) {
+        const e = this.e, A = e.decks[from], B = e.decks[1 - from];
+        A.pause(); // outgoing track ends with its blend
+        e.setCrossfader(from === 0 ? 1 : 0); // hand the visible crossfader to where the automation ended (gains already there)
+        const t = e.ctx.currentTime;
+        for (const d of [A, B]) for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); }
+        this.state = { phase: 'idle' }; this.clear(); this.onFinish(e.xf); this.onUpdate('Transition done. Deck ' + 'AB'[1 - from] + ' is playing.');
+    }
+    private clear() { for (const t of this.timers) clearTimeout(t); this.timers = []; if (this.iv) clearInterval(this.iv); this.iv = null; }
+    /** abort: cancels automation and puts the crossfader gains back to the fader position */
+    cancel() {
+        if (this.state.phase === 'idle') return; const e = this.e, t = e.ctx.currentTime;
+        this.clear();
+        for (const d of e.decks) { d.xfade.gain.cancelScheduledValues(t); for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); } d.setFilter(0); }
+        e.setCrossfader(e.xf); this.state = { phase: 'idle' }; this.onFinish(e.xf); this.onUpdate('Transition cancelled.');
+    }
+}
