@@ -502,7 +502,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
 
         {loops && loopsOpen && <div className="g-studioloops">{loops}</div>}
 
-        <div className="g-studiobody" style={{ ['--lib-w' as string]: libW + 'px', ...(bodyH ? { height: bodyH } : {}) }}>
+        <div className={'g-studiobody' + (bodyH ? '' : ' fit')} style={{ ['--lib-w' as string]: libW + 'px', ...(bodyH ? { height: bodyH } : {}) }}>
             {/* library: always visible on laptop, a drawer on phones */}
             <aside className={'g-lib' + (libOpen ? ' open' : '')} aria-label="Library">
                 <div className="g-row"><span className="g-ptitle">LIBRARY</span><span className="g-sp" />{importBtn}</div>

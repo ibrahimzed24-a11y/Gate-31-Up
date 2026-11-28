@@ -670,3 +670,7 @@ body { background: var(--bg); }
 .g-tipp { position: absolute; z-index: 60; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 260px; padding: 10px 12px; border-radius: 14px; background: var(--bg); color: var(--tx, inherit); font-size: 12px; font-weight: 500; line-height: 1.4; text-align: left; box-shadow: 5px 5px 12px var(--sh), -4px -4px 10px var(--hi); white-space: normal; }
 .g-tipp.l { left: 0; transform: none; } .g-tipp.r { left: auto; right: 0; transform: none; }
 .g-drift { font-size: 11px; font-weight: 700; color: var(--accent); margin-right: 4px; }
+/* Studio body fits its rows (min 220px) until the user drags the handle */
+.g-studiobody.fit { height: auto; min-height: 220px; }
+.g-studiobody.fit > .g-lib, .g-studiobody.fit > .g-tl { max-height: clamp(300px, 40vh, 430px); }
+.g-studiobody.fit > .g-lib { min-height: 220px; }
