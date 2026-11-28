@@ -8,6 +8,7 @@ export interface BeatGrid {
     beat_events: BeatEvent[]; tempo_segments: { start_seconds: number; end_seconds: number; start_bpm: number; end_bpm: number }[];
     overall_confidence: number; low_confidence_reasons: string[]; user_corrections: unknown[];
 }
+export const GRID_VERSION = 'beatgrid-v2'; // v2: kick-weighted onsets + steadiness drift
 const SR = 22050, N = 1024, HOP = 256;
 function fft(re: Float64Array, im: Float64Array) {
     const n = re.length;
@@ -73,7 +74,7 @@ function track(env: Float32Array, bpm: number): { beats: number[]; strength: num
 }
 export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGrid {
     const dur = input.length / sampleRate, x = resample(input, sampleRate), env = onsetStrength(x);
-    const grid: BeatGrid = { analysis_version: 'beatgrid-v1', duration_seconds: dur, sample_rate: sampleRate, tempo: { global_bpm: 0, candidates_bpm: [], variable: false }, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, beat_events: [], tempo_segments: [], overall_confidence: 0, low_confidence_reasons: [], user_corrections: [] };
+    const grid: BeatGrid = { analysis_version: GRID_VERSION, duration_seconds: dur, sample_rate: sampleRate, tempo: { global_bpm: 0, candidates_bpm: [], variable: false }, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, beat_events: [], tempo_segments: [], overall_confidence: 0, low_confidence_reasons: [], user_corrections: [] };
     if (env.length < FPS * 8) { grid.low_confidence_reasons.push('track too short or too quiet to find a tempo'); return grid; }
     const cands = tempoCandidates(env); if (!cands.length) { grid.low_confidence_reasons.push('no clear repeating pulse found'); return grid; }
     let top = cands[0];

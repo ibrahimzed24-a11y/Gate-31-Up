@@ -11,9 +11,11 @@ import { autoCuePoints } from '../engine/autocue';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
 import { exposeStudioDebug } from './StudioView';
-import { drawBandColumn } from '../engine/bands';
+import { drawBandColumn, computeBands } from '../engine/bands';
+import { GRID_VERSION } from '../engine/beatgrid';
 import { ArrangerView } from './ArrangerView';
 import { LiveTransition } from './LiveTransition';
+import { deckMix } from '../engine/livetrans';
 import { LiveTransitionRunner } from '../engine/livetrans';
 
 const engine = new Engine();
@@ -43,8 +45,14 @@ function Wave({ deck }: { deck: () => Deck | null }) {
             if (!d || !m) return;
             const p = d.pos(), hi = m.hi, span = 8, W = z.width, H = z.height, mid = H / 2;
             zc.fillStyle = wave;
-            const bd = m.bands, kill = (d as unknown as { kill?: Record<string, boolean> }).kill || {}, eq = d.eq;
-            const gn: [number, number, number] = [kill.low ? 0 : Math.pow(10, eq.low / 20), kill.mid ? 0 : Math.pow(10, eq.mid / 20), kill.high ? 0 : Math.pow(10, eq.high / 20)];
+            const bd = m.bands;
+            // band heights follow what the deck is really doing right now: EQ and kills, the filter, and channel x crossfader level (so manual moves and auto transitions both show)
+            const mx = deckMix(d), db = (v: number) => Math.pow(10, v / 20);
+            let gn: [number, number, number] = [db(mx.eqDb.low), db(mx.eqDb.mid), db(mx.eqDb.high)];
+            if (mx.filterHz !== null) { const f = mx.filterHz, c = (v: number) => Math.max(0, Math.min(1, v));
+                if (d.filt.type === 'lowpass') gn = [gn[0], gn[1] * c(f / 2500), gn[2] * c(f / 8000) ** 2];
+                else if (d.filt.type === 'highpass') gn = [gn[0] * c(120 / f) ** 2, gn[1] * c(1000 / f), gn[2]]; }
+            const lvl = Math.min(1, Math.max(0, mx.gain / 0.9)) ** 0.5; gn = [gn[0] * lvl, gn[1] * lvl, gn[2] * lvl];
             for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; zc.globalAlpha = x < W / 2 ? 0.55 : 1;
                 if (bd && i < bd.low.length) drawBandColumn(zc, x, 2, mid, mid * 0.95, [bd.low[i], bd.mid[i], bd.high[i]], gn); else { const a = Math.max(1, hi[i] * mid * 0.95); zc.fillRect(x, mid - a, 1.6, a * 2); } }
             zc.globalAlpha = 1;
@@ -212,7 +220,13 @@ export function App() {
     useEffect(() => { let off = false; (async () => { try {
         const [saved, crates] = await Promise.all([loadItems(), loadCrates()]);
         if (off) return;
-        if (saved.length) { setItems((cur) => [...saved.map((s) => ({ meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist })), ...cur]); setPlaylists((cur) => Array.from(new Set([...cur, ...crates, ...saved.map((s) => s.playlist)]))); setStatus(`Restored ${saved.length} saved track(s) from this device.`); }
+        if (saved.length) { setItems((cur) => [...saved.map((s) => ({ meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist })), ...cur]); setPlaylists((cur) => Array.from(new Set([...cur, ...crates, ...saved.map((s) => s.playlist)]))); setStatus(`Restored ${saved.length} saved track(s) from this device.`);
+            // tracks saved by an older build: add the 3-band waveform and re-run the (improved) beat grid once, one track at a time in the background. Hand-corrected grids are kept.
+            void (async () => { for (const s of saved) { if (off) return; const need = !s.meta.bands || (!s.meta.grid?.user_corrections?.length && s.meta.grid?.analysis_version !== GRID_VERSION); if (!need) continue;
+                try { const it: Item = { meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist }; engine.init(); const buf = await engine.decode(it.file!);
+                    if (!s.meta.bands) { s.meta.bands = computeBands(buf); setItems((cur) => [...cur]); bump(); }
+                    if (!s.meta.grid?.user_corrections?.length && s.meta.grid?.analysis_version !== GRID_VERSION) await gridFor(it, buf); else await persistNew([it]);
+                } catch { /* a track that cannot be decoded keeps its old analysis */ } await new Promise((r) => setTimeout(r, 50)); } })(); }
         else if (crates.length) setPlaylists((cur) => Array.from(new Set([...cur, ...crates])));
         const i = await persistInfo(); if (!off) setStore(`${(i.used / 1048576).toFixed(0)} MB used${i.quota ? ' of ' + (i.quota / 1048576 / 1024).toFixed(1) + ' GB' : ''}${i.persistent ? '' : ' (browser may clear it if the device runs low on space)'}`);
     } catch { if (!off) setStore('saving is not available in this browser mode (private window?)'); } })(); return () => { off = true; }; }, []);
