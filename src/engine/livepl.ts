@@ -66,7 +66,7 @@ export class LivePlugins {
         const pos = A.pos(), k = Math.ceil((pos - A.meta.firstBeat) / srcBeat + (lead * A.rate) / srcBeat);
         const startT = now + (A.meta.firstBeat + k * srcBeat - pos) / A.rate;
         const taps = this.tap(), ta = taps[o], tb = taps[1 - o];
-        const handle = runPlugin(ctx, { a: ta, b: tb, aPre: A.plIn, bPre: B.plIn }, { target: f.target, plugin: f.plugin, startT, lengthBeats: f.lengthBeats, amount: f.amount, main: f.main, curve: f.curve, beat });
+        const handle = runPlugin(ctx, { a: ta, b: tb, aPre: A.plIn, bPre: B.plIn }, { target: f.target, mode: f.mode, plugin: f.plugin, startT, lengthBeats: f.lengthBeats, amount: f.amount, main: f.main, curve: f.curve, beat });
         ta.engage(now + 0.04); tb.engage(now + 0.04);
         const onB = f.target === 'B', leaves = !onB && pluginLeaves(f.plugin, fromRunner), tgt: 0 | 1 = onB ? (o === 0 ? 1 : 0) : o; // an effect on the incoming deck never takes that deck out of the mix
         const endT = startT + f.lengthBeats * beat + (TAIL[f.plugin] ?? 0.1) + (leaves ? 0 : beat); // a hand-fired effect lets go one beat after its length

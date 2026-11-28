@@ -70,4 +70,4 @@ export function newPlugin(plugin: PluginId, startBeat = 0, lengthBeats?: number)
 }
 
 /** what the Live runner receives when the DJ fires a plugin by hand (runner.firePlugin). atTime = AudioContext time, already beat-quantised by the caller. */
-export interface PluginFire { target?: PluginTarget; instanceId: string; plugin: PluginId; atTime: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve }
+export interface PluginFire { mode?: 'lp' | 'hp'; target?: PluginTarget; instanceId: string; plugin: PluginId; atTime: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve }
