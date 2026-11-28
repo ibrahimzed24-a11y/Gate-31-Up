@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'fs';
 import { RULES, labelOf, labelText } from '../src/knowledge/rules';
+import { BEAT_SOURCES } from '../src/knowledge/beatsources';
 import { EQ_NOTES, EQ_SOURCE } from '../src/knowledge/eq';
 import { BEAT_TRUST } from '../src/analysis/beattrust';
 import { MAX_STRETCH_PCT, KEY_SURE } from '../src/engine/autoset';
@@ -28,4 +29,5 @@ describe('DJ rules in code', () => {
     it('every rule is mandatory and says why', () => { for (const r of RULES) { expect(r.mandatory).toBe(true); expect(r.why.length, r.id).toBeGreaterThan(10); } });
     it('every rule not fully built says what is missing', () => { for (const r of RULES.filter((x) => x.status !== 'enforced')) expect(r.gap, r.id).toBeTruthy(); });
     it('EQ notes keep their source and the doc names it', () => { expect(EQ_SOURCE).toContain('sonarworks.com'); expect(doc).toContain(EQ_SOURCE); for (const n of EQ_NOTES) { expect(n.fromArticle.length).toBeGreaterThan(20); expect(n.useHere.length).toBeGreaterThan(20); } });
+    it('beat sources keep their URL and say what is used', () => { for (const b of BEAT_SOURCES) { expect(b.url).toMatch(/^https:\/\//); expect(b.says.length).toBeGreaterThan(30); expect(b.usedHere.length).toBeGreaterThan(20); } });
 });
