@@ -219,7 +219,7 @@ export function App() {
     const [layout, setLayoutState] = useState<Record<string, number>>({});
     useEffect(() => { setLayoutState(loadLayout()); }, []);
     const setL = (k: string, v: number) => setLayoutState((l) => { const n = { ...loadLayout(), ...l, [k]: v }; saveLayout(n); return n; });
-    const waveH = layout.waveH ?? 118, libH = layout.liveLibH ?? 0;
+    const waveH = layout.waveH ?? 60, libH = layout.liveLibH ?? 0;
     const [items, setItems] = useState<Item[]>([]); const [playlists, setPlaylists] = useState<string[]>(['Library']); const [pl, setPl] = useState('Library');
     const [newCrate, setNewCrate] = useState(''); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
@@ -533,7 +533,7 @@ export function App() {
             <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
             <div className="g-waverow"><span className="g-wtag">A</span><Wave idx={0} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[0] : null)} /></div>
             <div className="g-waverow"><span className="g-wtag">B</span><Wave idx={1} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[1] : null)} /></div>
-            <Splitter axis="y" inline label="Resize waveform height" value={waveH} min={60} max={320} def={118} onChange={(v) => setL('waveH', v)} />
+            <Splitter axis="y" inline label="Resize waveform height" value={waveH} min={60} max={320} def={60} onChange={(v) => setL('waveH', v)} />
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
                 <div className={'g-bpmlock' + (lockOn ? ' on' : '')}><span className="g-klabel">MASTER BPM</span><div className="g-row"><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM down" onClick={() => applyLock(lockOn, Math.max(60, +(lockVal - 0.5).toFixed(1)))}>-</button><input type="number" className="g-in" disabled={lockOn} readOnly={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); if (v >= 60 && v <= 200) applyLock(lockOn, v); else setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM up" onClick={() => applyLock(lockOn, Math.min(200, +(lockVal + 0.5).toFixed(1)))}>+</button></div>
                     <div className="g-row"><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} aria-pressed={lockOn} onClick={() => applyLock(!lockOn, lockVal)}>{lockOn ? 'LOCKED' : 'LOCK'}</button><button type="button" className="g-btn tiny" title="Take the tempo of the playing deck" onClick={() => { const m = engine.decks.find((x) => x.playing && x.meta?.bpm); if (m) applyLock(true, +(m.meta!.bpm * m.rate).toFixed(1)); else setStatus('Play a deck first, then tap TAKE.'); }}>TAKE</button><button type="button" className={'g-btn tiny' + (tapN > 0 ? ' on' : '')} title="Tap the beat 4 or more times: sets and locks the master BPM" aria-label="Tap tempo" onClick={doTap}>{tapN > 0 && tapN < 4 ? `TAP ${tapN}/4` : 'TAP'}</button></div></div>

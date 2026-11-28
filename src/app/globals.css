@@ -550,3 +550,62 @@ body { background: var(--bg); }
 .g-jump { display: inline-flex; align-items: center; gap: 6px; } .g-jump select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 32px; }
 .g-btn.armed { outline: 2px solid #1AA3DB; outline-offset: 1px; }
 .g-lj select { border: 0; background: var(--bg); color: var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 32px; }
+
+
+/* ---- Live: compact one-screen desk (>=1100px wide). Each deck is two columns: jog + transport on the left, EQ + levels on the right ---- */
+@media (min-width: 1100px) {
+  .g-deck { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 6px 14px; align-content: start; padding: 10px 14px; }
+  .g-deck > .g-dhead { grid-column: 1 / -1; }
+  .g-deck > .g-platwrap { grid-column: 1; grid-row: 2; margin: 0; }
+  .g-deck .g-plat { width: 168px; }
+  .g-deck > .g-transport { grid-column: 1; grid-row: 3; }
+  .g-deck > .g-lj { grid-column: 1; grid-row: 4; }
+  .g-deck > .g-hots { grid-column: 1; grid-row: 5; }
+  .g-deck > .g-gridrow { grid-column: 1 / -1; grid-row: 6; }
+  .g-deck > .g-panel { grid-column: 2; grid-row: 2; margin: 0; display: flex; flex-direction: column; justify-content: center; }
+  .g-deck > .g-faders { grid-column: 2; grid-row: 3; margin: 0; }
+  .g-deck > .g-transport { align-self: center; } .g-deck > .g-transport .g-btn.big { flex: 1 1 0; min-width: 0; padding: 0 6px; letter-spacing: 1.5px; }
+  .g-deck > .g-lj { grid-row: 4; } .g-deck > .g-hots { grid-row: 5; }
+  .g-deck .g-fader input { height: 56px; } .g-deck .g-faders .g-panel { padding: 6px 12px; }
+  .g-deck .g-btn.big { min-height: 38px; }
+  .g-decks { gap: 10px; margin-bottom: 8px; }
+  .g-waverow .g-zoom { height: var(--wave-h, 78px); } .g-waverow .g-over { height: 22px; }
+  .g-mixer { padding: 8px 14px; }
+  .g-livestrip { padding: 6px 12px !important; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px; } .g-livestrip > .g-ptitle { display: none !important; } .g-livestrip .g-lt { flex: 1 1 auto; border-top: 0; padding-top: 0; flex-wrap: nowrap; } .g-livestrip select, .g-livestrip .g-lt select { min-height: 30px; padding: 4px 10px; }
+  .g-lower { gap: 10px; } .g-loops { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; grid-auto-rows: auto !important; flex: none !important; gap: 6px; }
+  .g-loop { padding: 6px 8px !important; } .g-lower > .g-pads, .g-lower > .g-lib { max-height: 300px; overflow: auto; }
+  .g-lib .g-list { max-height: 210px !important; }
+}
+
+/* Live: tighter vertical budget so desk, waves, mixer and the loop/library row share one screen on a 900px-tall laptop */
+@media (min-width: 1100px) {
+  .g-livestrip { flex-wrap: nowrap; padding: 4px 12px !important; } .g-livestrip .g-lt { flex: 0 0 auto; }
+  .g-livestrip .g-sync { gap: 6px; } .g-livestrip .g-klabel { font-size: 10px; }
+  .g-deck .g-plat { width: 132px; } .g-deck > .g-platwrap { align-self: center; }
+  .g-deck .g-time { font-size: 18px; } .g-deck .g-bpmn { font-size: 26px; }
+  .g-deck .g-knob { transform: scale(.9); } .g-deck > .g-panel { padding: 6px 10px; }
+  .g-waverow .g-zoom { height: var(--wave-h, 60px); } .g-waverow .g-over { height: 16px; }
+  .g-mixer { padding: 4px 14px; } .g-mixer .g-bpmlock { padding: 3px; }
+  .g-lower { height: 240px; align-items: stretch !important; margin-top: 8px; }
+  .g-lower > .g-pads, .g-lower > .g-lib { max-height: none !important; height: 100%; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .g-lib .g-libbody { flex: 1; min-height: 0; margin-top: 4px; } .g-lib .g-libmain { display: flex; flex-direction: column; min-height: 0; }
+  .g-lib .g-list { flex: 1 1 auto; min-height: 0; max-height: none !important; overflow: auto; }
+  .g-lib .g-crates { overflow: auto; } .g-hint, .g-notes, .g-foot { display: none; }
+}
+@media (min-width: 1100px) {
+  .g-lower { flex: 0 0 240px !important; height: 240px !important; }
+  .g-livestrip .g-sync { flex-wrap: nowrap !important; white-space: nowrap; align-items: center; } .g-livestrip .g-lt { white-space: nowrap; }
+  .g-livestrip { gap: 4px 12px; } .g-livestrip .g-sync select { max-width: 140px; }
+}
+@media (min-width: 1100px) {
+  .g-livestrip { flex-wrap: wrap !important; } .g-livestrip .g-lt { flex: 1 1 100%; justify-content: center; }
+  .g-lower { flex: 0 0 270px !important; height: 270px !important; }
+  .g-lib .g-import { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0 0 4px; } .g-lib .g-import .g-btn { padding: 3px 10px; min-height: 28px; font-size: 11px; white-space: nowrap; }
+  .g-lib .g-sortrow, .g-lib .g-sort { margin: 2px 0; } .g-lib .g-track { padding: 3px 8px; }
+}
+@media (min-width: 1100px) {
+  .g-lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) !important; }
+  .g-lib .g-libbody { grid-template-columns: 120px minmax(0, 1fr) !important; gap: 10px; }
+  .g-lib .g-import { flex-wrap: wrap; } .g-lib .g-crates { padding-right: 8px; }
+  .g-loops { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
