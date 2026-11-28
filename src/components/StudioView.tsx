@@ -156,7 +156,7 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
     </div>;
 }
 
-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit }: {
+export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit, slotPlugins }: {
     /** called after a track's grid was edited here (Bar +1), so the app saves it with the track */
     onGridEdit?: (m: TrackMeta) => void;
     /** 3-band waveform data by track id (the editor falls back to the single-colour wave when missing) */
@@ -172,6 +172,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     onSpecChange?: (s: TransitionSpec) => void;
     /** embedded inside another view (Arranger): hide the header and track pickers */
     embedded?: boolean;
+    /** the plugin lane and the takes bar, shown as one card of the transition panel */
+    slotPlugins?: React.ReactNode;
 }) {
     const [aId, setAId] = useState(selA || ''); const [bId, setBId] = useState(selB || '');
     useEffect(() => { if (selA) setAId(selA); }, [selA]);
@@ -467,6 +469,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 </select>
             </div>}
             {spec && effSpec && tl && itemA && itemB && <>
+                <div className="g-tpanel">
+                <section className="g-tcard" aria-label="Type and position"><h3 className="g-tctitle">TYPE AND POSITION</h3>
                 <div className="g-cardx g-cardhead">
                 <div className="g-row" style={{ fontSize: 12, color: 'var(--ink2)' }}>
                     <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{Math.round(spec.startBeatA * 10) / 10}</b> of A</span>
@@ -507,7 +511,6 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
                 </div>}
                 </div>
-                <div className="g-cardgrid">
                 {cands.length > 0 && <div className="g-posrow" role="group" aria-label="Suggested transition positions">
                     <span className="g-klabel">POSITION</span>
                     {cands.map((c, i) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); const on = spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats;
@@ -520,10 +523,11 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
                     {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
                 </div>}
-                </div>
                 {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
+                </section>
+                <section className="g-tcard" aria-label="Curves"><h3 className="g-tctitle">CURVES</h3>
                 <div className="g-tlwrap">
                     <svg width={tlw} height={svgH} style={{ display: 'block', touchAction: 'none', userSelect: 'none' }}
                         onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} role="application" aria-label="Studio timeline"
@@ -598,29 +602,24 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         </>}
                     </svg>
                 </div>
-                <div className="g-panels3">
-                    <div className="g-cpanel">
-                        <span className="g-cptitle">EQ SWAP</span>
+                <div className="g-tcrow g-tcurves">
+                <div className="g-faderrow">
+                            <VFader label="CROSSFADE" top="B" bottom="A" value={macros.xfade} onChange={setMacro('xfade')} onNudge={nudgeMacro('xfade')} disabled={spec.locked} />
+                </div>
                         <div className="g-knobrow">
                             <Knob label="LOW" value={macros.eqLow} onChange={setMacro('eqLow')} onNudge={nudgeMacro('eqLow')} disabled={spec.locked} />
                             <Knob label="MID" value={macros.eqMid} onChange={setMacro('eqMid')} onNudge={nudgeMacro('eqMid')} disabled={spec.locked} />
                             <Knob label="HIGH" value={macros.eqHigh} onChange={setMacro('eqHigh')} onNudge={nudgeMacro('eqHigh')} disabled={spec.locked} />
                         </div>
-                        <span className="g-cphint">Scale each band's swap depth; 12 o'clock keeps the drawn curve</span>
-                    </div>
-                    <div className="g-cpanel">
-                        <span className="g-cptitle">BLEND</span>
-                        <div className="g-faderrow">
-                            <VFader label="CROSSFADE" top="B" bottom="A" value={macros.xfade} onChange={setMacro('xfade')} onNudge={nudgeMacro('xfade')} disabled={spec.locked} />
+                <span className="g-cphint">Scale each band's swap depth; 12 o'clock keeps the drawn curve</span>
+                </div>
+                </section>
+                <section className="g-tcard" aria-label="Mix effects"><h3 className="g-tctitle">MIX EFFECTS</h3>
+                <div className="g-tcrow g-tmix">
+                <div className="g-faderrow">
                             <VFader label="FILTER" top="HPF" bottom="LPF" value={macros.filter} onChange={setMacro('filter')} onNudge={nudgeMacro('filter')} disabled={spec.locked} />
-                        </div>
-                        <div className="g-btnrow">
-                            <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play(0))}>{playing ? 'STOP' : 'PLAY MIX'}</button>
-                            <button type="button" className="g-btn dark" disabled={!!busy} onClick={() => void exportWav()}>{busy || 'EXPORT WAV'}</button>
-                        </div>
-                    </div>
-                    <div className="g-cpanel">
-                        <span className="g-cptitle">FX SLOTS</span>
+                </div>
+                        <div className="g-tmixfx"><span className="g-cptitle">FX SLOTS</span>
                         <div className="g-fxslots">
                             {(spec.fx || []).slice(0, 3).map((slot, si) => {
                                 const def = FX_DEFS[slot.type] || FX_DEFS.filter;
@@ -637,12 +636,17 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                                 </div>;
                             })}
                         </div>
-                        <span className="g-cphint">Real effects on the transition window; up to 3 active, beat-synced</span>
-                    </div>
+                        <span className="g-cphint">Real effects on the transition window; up to 3 active, beat-synced</span></div>
                 </div>
-                <div className="g-row" style={{ marginTop: 8 }}>
-                    <span className="g-sp" />
-                    <span className="g-klabel" title="The transition never changes the audio files: the blend is data, rendered on play and export">NON-DESTRUCTIVE</span>
+                </section>
+                {slotPlugins && <section className="g-tcard" aria-label="Plugins and takes"><h3 className="g-tctitle">PLUGINS AND TAKES</h3>{slotPlugins}</section>}
+                <section className="g-tcard g-tcplay" aria-label="Play and export">
+                        <div className="g-btnrow">
+                            <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play(0))}>{playing ? 'STOP' : 'PLAY MIX'}</button>
+                            <button type="button" className="g-btn dark" disabled={!!busy} onClick={() => void exportWav()}>{busy || 'EXPORT WAV'}</button>
+                        </div>
+                <span className="g-klabel" title="The transition never changes the audio files: the blend is data, rendered on play and export">NON-DESTRUCTIVE</span>
+                </section>
                 </div>
             </>}
             {!spec && <p className="g-empty">Pick track A and track B from the library to open a transition frame on the timeline.</p>}

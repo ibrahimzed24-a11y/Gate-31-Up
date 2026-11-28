@@ -778,3 +778,23 @@ body { background: var(--bg); }
 .g-ztype { position: absolute; left: 6px; right: 6px; bottom: 38px; background: var(--bg); border-radius: 8px; padding: 1px 4px; font-size: 10px; font-weight: 700; letter-spacing: .3px; text-align: center; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; } .g-zone { color: var(--ink2); }
 
 .g-bpmnote { display: block; font-size: 11px; color: var(--ink2); margin-top: 2px; max-width: 190px; }
+.g-tpanel { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.g-tcard { background: var(--bg); border-radius: 22px; box-shadow: 6px 6px 14px var(--sh), -6px -6px 14px var(--hi); padding: 14px 16px 16px; min-width: 0; }
+.g-tctitle { margin: 0 0 10px; font: 800 11px Montserrat, sans-serif; letter-spacing: 2.4px; color: var(--ink2); }
+.g-tcard .g-cardx { box-shadow: none; background: transparent; padding: 0; margin: 0 0 8px; }
+.g-tcard .g-tlwrap { margin-top: 0; }
+.g-tcrow { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-around; gap: 18px; margin-top: 12px; }
+.g-tcrow .g-fxslots { flex: 1 1 280px; min-width: 0; }
+.g-tcrow .g-cphint { flex: 1 1 100%; text-align: center; }
+.g-tmix + .g-posrow { margin-top: 12px; }
+.g-tcplay { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; position: sticky; bottom: 8px; z-index: 5; }
+.g-tcplay .g-btnrow { display: flex; gap: 12px; margin: 0; }
+.g-tcplay .g-klabel { flex: 1 1 100%; text-align: center; margin: 0; }
+@media (min-width: 900px) { .g-tcplay .g-klabel { flex: 0 0 auto; margin-left: 12px; } }
+.g-tcurves { justify-content: center; align-items: center; gap: 28px 44px; }
+.g-tcurves .g-cphint { flex: 1 1 100% !important; order: 5; text-align: center; margin: 0; }
+.g-tmix { align-items: stretch; gap: 22px; }
+.g-tmixfx { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.g-tmixfx .g-cptitle { text-align: left; }
+.g-tmix .g-cphint { flex: none; }
+.g-tmix { align-items: flex-start; }

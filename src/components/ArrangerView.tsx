@@ -229,7 +229,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         if (hydrated) saveSet({ name: 'My set', trackIds, joins });
     }, [trackIds, joins, hydrated]);
     useEffect(() => { if (hydrated) { try { localStorage.setItem(TAKES_KEY, JSON.stringify({ takes, ix: takeIx })); } catch { /* blocked */ } } }, [takes, takeIx, hydrated]);
-    useEffect(() => { if (openJoin === null && joins.length) setOpenJoin(0); if (openJoin !== null && openJoin >= joins.length) setOpenJoin(joins.length ? joins.length - 1 : null); }, [joins.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (openJoin === null && joins.length) setOpenJoin(0); if (openJoin !== null && openJoin >= joins.length) setOpenJoin(joins.length ? joins.length - 1 : null); }, [joins.length, openJoin]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /** takes: several versions of one transition between the same two tracks; the active one plays and exports */
     const takesFor = (j: TransitionSpec): TransitionSpec[] => takes[jk(j)] ?? [j];
@@ -453,7 +453,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     };
 
     const LANE_H = 78, RULER_H = 30, HDR_W = 172;
-    const fitPps = Math.max(2, (boxW - 24) / Math.max(60, totalSec + 6));
+    const fitPps = Math.max(0.2, (boxW - 24) / Math.max(60, totalSec + 6));
     const pps = fitPps * zoom;
     const canvasW = Math.max(boxW, Math.ceil((totalSec + 6) * pps));
     const nLanes = trackIds.length;
@@ -597,9 +597,9 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                         {plan && joins.map((j, k) => {
                             const x0 = plan.joinStart[k] * pps, w = Math.max(14, (plan.joinEnd[k] - plan.joinStart[k]) * pps);
                             return <button type="button" key={k} className={'g-zone' + (openJ === k ? ' on' : '')} aria-expanded={openJ === k}
-                                aria-label={`Transition ${k + 1}: ${j.lengthBeats} beats, ${j.fx.filter((f) => f.on).length} effects on. Tap to ${openJ === k ? 'close' : 'open'} the editor.`}
+                                aria-label={`Transition ${k + 1}: ${j.lengthBeats} beats, ${j.fx.filter((f) => f.on).length} effects on. Tap to open the editor.`}
                                 style={{ left: x0, width: w, top: RULER_H + k * LANE_H + 2, height: LANE_H * 2 - 4 }}
-                                onClick={() => setOpenJoin(openJ === k ? null : k)}>
+                                onClick={() => setOpenJoin(k)}>
                                 <ZoneCurve spec={j} ca={laneColor(k)} cb={laneColor(k + 1)} />
                                 {w > 40 && <span className="g-zlen">{takesFor(j).length > 1 ? `T${curTake(j) + 1} · ` : ''}{w > 70 ? `${j.lengthBeats} BEATS` : j.lengthBeats}</span>}
                                 {w > 110 && <span className="g-ztype">{j.kindTitle || 'Crossfade'}</span>}
@@ -629,8 +629,12 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
-                    onLoadDecks={onLoadDecks} onGridEdit={onGridEdit} />
+                    onLoadDecks={onLoadDecks} onGridEdit={onGridEdit}
+                    slotPlugins={<>
+
+                
                 {PLUGIN_ORDER.some((id) => PLUGIN_DEFS[id].audio) && <PluginPanel fx={joins[openJ].fx} plugins={joins[openJ].plugins ?? []} lengthBeats={joins[openJ].lengthBeats} bpm={joins[openJ].masterBpm} locked={joins[openJ].locked} takes={{ count: takesFor(joins[openJ]).length, cur: curTake(joins[openJ]), onSwitch: (n) => switchTake(openJ!, n), onAdd: () => addTake(openJ!), onDelete: () => deleteTake(openJ!), onKeep: () => keepTake(openJ!) }} onChange={(pl) => editJoin(openJ!, { ...joins[openJ!], plugins: pl })} />}
+                </>} />
             </div> : <p className="g-empty">{trackIds.length >= 2 ? 'Pick the block between two tracks on the timeline to shape that transition.' : trackIds.length === 1 ? 'Add one more track from the library to get a transition.' : 'Add two tracks from the library to get a transition.'}</p>)}
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">
