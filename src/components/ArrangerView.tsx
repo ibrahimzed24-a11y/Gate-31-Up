@@ -338,26 +338,49 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
             const h = handleRef.current; if (!h) return;
             if (preparing) { dirtyRef.current = true; return; }
             void liveRebuild();
-        }, 120);
+        }, 350);
         return () => clearTimeout(t);
     }, [trackIds, joins]); // eslint-disable-line react-hooks/exhaustive-deps
     /** re-schedule the set from the current position with the edited transitions; the old schedule is dropped only once the new one is built */
     const liveRebuild = async () => {
         const h = handleRef.current; if (!h) return;
         const pl = planSet(joins, metas);
-        const at = h.elapsed(engine.ctx.currentTime) + 0.2;
-        if (at >= pl.duration) { stopSet(); return; }
-        await playSet(at);
+        if (h.elapsed(engine.ctx.currentTime) + 0.4 >= pl.duration) { stopSet(); return; }
+        await playSet(-1);
     };
+    const buildMsRef = useRef(250);
+    type OutHandle = StudioHandle & { out?: GainNode };
+    /** seek < 0 = handoff while playing: the new graph is built on its own gain, starts exactly on the old playhead and the old one fades out over 20 ms */
     const playSet = async (seek = 0) => {
+        const handoff = seek < 0;
         if (playing && !seek) { stopSet(); return; }
         if (preparing || metas.length < 2 || joins.length !== metas.length - 1) return;
         engine.init(); setPreparing(true);
         try {
             const tracks: StudioTrack[] = [];
             for (const id of trackIds) { const it = items.find((i) => i.meta.id === id)!; tracks.push({ buf: await bufFor(it), meta: it.meta }); }
-            const h = await buildSet(engine.ctx, tracks, joins, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1, seek);
-            handleRef.current?.stop(); handleRef.current = h; setPlayX(seek); setPlaying(true);
+            const ctx = engine.ctx;
+            let h: OutHandle | null = null, T = 0, at = 0, tries = 0;
+            while (!h && tries++ < 3) {
+                const old = handleRef.current as OutHandle | null;
+                const lead = Math.min(2, Math.max(0.3, buildMsRef.current * 1.6 / 1000 + 0.1)) * tries;
+                T = ctx.currentTime + (handoff ? lead : 0.1);
+                at = handoff && old ? old.elapsed(T) : Math.max(0, seek);
+                const out = ctx.createGain(); out.gain.value = 0; out.connect(engine.master);
+                const b0 = performance.now();
+                const nh = await buildSet(ctx, tracks, joins, out, engine.stretchFn, T, at) as OutHandle; nh.out = out;
+                buildMsRef.current = performance.now() - b0;
+                if (handoff && ctx.currentTime > T - 0.01) { nh.stop(); try { out.disconnect(); } catch { /* */ } continue; } // built too late to land on the playhead: retry with more lead
+                out.gain.setValueAtTime(0, T); out.gain.linearRampToValueAtTime(1, T + 0.02);
+                h = nh;
+            }
+            if (!h) throw new Error('late');
+            const old = handleRef.current as OutHandle | null;
+            if (old) {
+                if (old.out && handoff) { old.out.gain.setValueAtTime(1, T); old.out.gain.linearRampToValueAtTime(0, T + 0.02); setTimeout(() => { old.stop(); try { old.out?.disconnect(); } catch { /* */ } }, Math.max(0, (T + 0.05 - ctx.currentTime) * 1000)); }
+                else { old.stop(); try { old.out?.disconnect(); } catch { /* */ } }
+            }
+            handleRef.current = h; if (!handoff) { setPlayX(at); } setPlaying(true);
             setStatus('Playing the whole set with its transitions and effects. This is what the export will sound like.');
         } catch { setStatus('Could not play the set in this browser.'); }
         setPreparing(false);
