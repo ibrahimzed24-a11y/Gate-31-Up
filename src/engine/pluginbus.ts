@@ -92,9 +92,9 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         side.insert(f, f2);
     } else if (r.plugin === 'bassSwap') {
         // A's low end leaves and B's low end arrives at the swap point (main = where inside the length)
-        const cut = -10 - amt * 34, sw = T0 + len * main, ramp = Math.min(0.12, r.beat * 0.25);
-        const la = keep(ctx.createBiquadFilter()); la.type = 'lowshelf'; la.frequency.value = 200; la.gain.setValueAtTime(0, 0); la.gain.setValueAtTime(0, sw); la.gain.linearRampToValueAtTime(cut, sw + ramp);
-        const lb = keep(ctx.createBiquadFilter()); lb.type = 'lowshelf'; lb.frequency.value = 200; lb.gain.setValueAtTime(0, 0); lb.gain.setValueAtTime(0, Math.max(0, T0 - ramp)); lb.gain.linearRampToValueAtTime(cut, T0); lb.gain.setValueAtTime(cut, sw); lb.gain.linearRampToValueAtTime(0, sw + ramp);
+        const cut = -10 - amt * 34, sw = T0 + len * main, ramp = Math.min(8 * r.beat, Math.max(0.12, len * 0.4)), r0 = Math.max(T0, sw - ramp / 2); // gradual: up to two bars wide, centred on the swap (was a 0.12 s step)
+        const la = keep(ctx.createBiquadFilter()); la.type = 'lowshelf'; la.frequency.value = 200; la.gain.setValueAtTime(0, 0); la.gain.setValueAtTime(0, r0); la.gain.linearRampToValueAtTime(cut, r0 + ramp);
+        const lb = keep(ctx.createBiquadFilter()); lb.type = 'lowshelf'; lb.frequency.value = 200; lb.gain.setValueAtTime(0, 0); lb.gain.setValueAtTime(0, Math.max(0, T0 - ramp)); lb.gain.linearRampToValueAtTime(cut, T0); lb.gain.setValueAtTime(cut, r0); lb.gain.linearRampToValueAtTime(0, r0 + ramp);
         ports.a.insert(la, la); ports.b.insert(lb, lb);
     } else if (r.plugin === 'echoOut') {
         // outgoing deck feeds a beat-synced echo, the dry deck fades out, the repeats ring out after it
@@ -103,7 +103,7 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const fb = keep(ctx.createGain()); const fbv = 0.35 + amt * 0.4; fb.gain.setValueAtTime(0, 0); fb.gain.setValueAtTime(fbv, T0);
         const tail = Math.min(12, 4 * time * 4); fb.gain.setValueAtTime(fbv, T1 + tail * 0.5); fb.gain.linearRampToValueAtTime(0, T1 + tail);
         const E0 = r.echoChecks ? Math.max(0, T0 - r.beat) : T0; // engage a beat early with the checks on
-        const send = keep(ctx.createGain()); send.gain.setValueAtTime(0, 0); send.gain.setValueAtTime(0, E0); send.gain.linearRampToValueAtTime(0.9, E0 + Math.min(0.05, len)); send.gain.setValueAtTime(0.9, T1); send.gain.linearRampToValueAtTime(0, T1 + 0.05);
+        const send = keep(ctx.createGain()); send.gain.setValueAtTime(0, 0); send.gain.setValueAtTime(0, E0); send.gain.linearRampToValueAtTime(0.9, E0 + Math.min(2 * r.beat, Math.max(0.05, len * 0.5))); send.gain.setValueAtTime(0.9, T1); send.gain.linearRampToValueAtTime(0, T1 + Math.min(2 * r.beat, 1));
         const wet = keep(ctx.createGain()); wet.gain.value = 0.55 + amt * 0.4;
         const lp = keep(ctx.createBiquadFilter()); lp.type = 'lowpass'; lp.frequency.value = 5200;
         if (r.echoChecks) { const hpf = keep(ctx.createBiquadFilter()); hpf.type = 'highpass'; hpf.frequency.value = 200; send.connect(hpf); hpf.connect(d); } else send.connect(d);
@@ -123,7 +123,7 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const wet = keep(ctx.createGain()); wet.gain.value = 0.6 + amt * 0.5;
         send.connect(d); d.connect(hp); hp.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet);
         if (pre) side.sendFrom(pre, send, wet); else side.send(send, wet);
-        const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0); dry.gain.linearRampToValueAtTime(1 - amt * 0.5, T0 + 0.01); dry.gain.setValueAtTime(1 - amt * 0.5, T0 + hit); dry.gain.linearRampToValueAtTime(1, T0 + hit + 0.15);
+        const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0); dry.gain.linearRampToValueAtTime(1 - amt * 0.5, T0 + 0.06); dry.gain.setValueAtTime(1 - amt * 0.5, T0 + hit); dry.gain.linearRampToValueAtTime(1, T0 + hit + 0.4);
         side.insert(dry, dry);
     } else if (r.plugin === 'freezeReverb') {
         // the last half beat before the start is captured into a reverb and then held: the reverb output feeds two long damped loops (loop gain just under 1) while the input is closed.
@@ -145,10 +145,10 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         const inG = keep(ctx.createGain()); inG.gain.setValueAtTime(0, 0); inG.gain.setValueAtTime(1, Math.max(0, T0 - slice)); inG.gain.setValueAtTime(0, T0);
         const d = keep(ctx.createDelay(2.5)); d.delayTime.value = loopDelay(ctx, slice);
         const fb = keep(ctx.createGain()); fb.gain.setValueAtTime(0, 0); fb.gain.setValueAtTime(0, T0 - 0.002); fb.gain.setValueAtTime(1, T0); fb.gain.setValueAtTime(1, T1 - 0.01); fb.gain.setValueAtTime(0, T1);
-        const wet = keep(ctx.createGain()); wet.gain.setValueAtTime(0, 0); wet.gain.setValueAtTime(0, T0); wet.gain.setValueAtTime(0.5 + amt * 0.5, T0 + 0.002); wet.gain.setValueAtTime(0.5 + amt * 0.5, T1 - 0.004); wet.gain.linearRampToValueAtTime(0, T1 + 0.004);
+        const wet = keep(ctx.createGain()); wet.gain.setValueAtTime(0, 0); wet.gain.setValueAtTime(0, T0); wet.gain.linearRampToValueAtTime(0.5 + amt * 0.5, T0 + 0.08); wet.gain.setValueAtTime(0.5 + amt * 0.5, T1 - 0.004); wet.gain.linearRampToValueAtTime(0, T1 + 0.35);
         inG.connect(d); d.connect(fb); fb.connect(d); d.connect(wet);
         side.send(inG, wet);
-        const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0 - 0.002); dry.gain.linearRampToValueAtTime(1 - amt, T0 + 0.002); dry.gain.setValueAtTime(1 - amt, T1 - 0.004); dry.gain.linearRampToValueAtTime(1, T1 + 0.004);
+        const dry = keep(ctx.createGain()); dry.gain.setValueAtTime(1, 0); dry.gain.setValueAtTime(1, T0 - 0.002); dry.gain.linearRampToValueAtTime(1 - amt, T0 + 0.08); dry.gain.setValueAtTime(1 - amt, T1 - 0.004); dry.gain.linearRampToValueAtTime(1, T1 + 0.35);
         side.insert(dry, dry);
     } else if (r.plugin === 'reverbWash') {
         // outgoing deck washes into a generated reverb; the dry deck sinks as the wash rises
@@ -166,10 +166,12 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
         // Vocal Out: take the centre-panned mid-range out of the deck. out = in - depth * (M - M_outside_band), M = (L + R) / 2, where M_outside_band = lowpass(M) + highpass(M) (Linkwitz-Riley 4th order,
         // so the two add up to an allpass: the kick/bass below the band and the hats above it keep their level). Inside the band only the side signal is left. A wide stereo part (pads) stays,
         // a mono track loses its whole mid-range (see vocalout.ts). No model, no latency beyond the filters.
-        const lo = 320 - 140 * main, hi = 3400 + 2800 * main, fade = Math.min(8 * r.beat, len * 0.4);
+        const lo = 320 - 140 * main, hi = 3400 + 2800 * main, fade = Math.min(12 * r.beat, len * 0.5);
         const inp = keep(ctx.createGain()), out = keep(ctx.createGain()); inp.connect(out);
         const mono = keep(ctx.createGain()); mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'speakers'; inp.connect(mono);
-        const lane = (sign: number) => { const g = keep(ctx.createGain()); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0, T0); g.gain.linearRampToValueAtTime(sign * amt, T0 + fade); g.gain.setValueAtTime(sign * amt, T1); g.gain.linearRampToValueAtTime(0, T1 + fade); g.connect(out); return g; };
+        // the null depth goes as 1 - gain, so a linear gain ramp drops the vocal slowly then falls off a cliff near the end. Ease it so the level falls evenly in dB (to about -45 dB), then settles on the full null.
+        const NZ = 45, nz = (u: number) => (1 - Math.pow(10, -NZ * u / 20)) / (1 - Math.pow(10, -NZ / 20));
+        const lane = (sign: number) => { const g = keep(ctx.createGain()), N = 48; g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0, T0); for (let i = 1; i <= N; i++) g.gain.linearRampToValueAtTime(sign * amt * nz(i / N), T0 + fade * i / N); g.gain.setValueAtTime(sign * amt, T1); for (let i = 1; i <= N; i++) g.gain.linearRampToValueAtTime(sign * amt * nz(1 - i / N), T1 + fade * i / N); g.connect(out); return g; };
         const chain = (type: 'lowpass' | 'highpass', hz: number, into: AudioNode) => { let last: AudioNode = mono; for (let i = 0; i < 2; i++) { const f = keep(ctx.createBiquadFilter()); f.type = type; f.frequency.value = hz; f.Q.value = -3.0103; last.connect(f); last = f; } last.connect(into); };
         mono.connect(lane(-1)); chain('lowpass', lo, lane(1)); chain('highpass', hi, lane(1));
         side.insert(inp, out);
