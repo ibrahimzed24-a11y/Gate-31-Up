@@ -63,6 +63,15 @@ _lock = threading.Lock()
 _busy = False
 
 
+
+def _free_ram_gb() -> float:
+    """Physical RAM in GB (macOS/Linux, no dependencies)."""
+    try:
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1e9
+    except (ValueError, OSError, AttributeError):
+        return 0.0
+
+
 def _device():
     import torch
     if torch.cuda.is_available():
@@ -85,7 +94,9 @@ def _load():
     if not download.is_ready():
         raise RuntimeError("model weights are not on this device yet")
     dev = _device()
-    dtype = torch.bfloat16 if dev in ("cuda", "xpu") else torch.float32
+    # xl-turbo is ~8 GB fp32: on a CPU-only laptop with little RAM, bfloat16
+    # halves that and is the difference between fitting and swapping to death.
+    dtype = torch.bfloat16 if dev in ("cuda", "xpu") or (dev == "cpu" and _free_ram_gb() < 20) else torch.float32
     pipe = AceStepPipeline.from_pretrained(download.model_dir(), torch_dtype=dtype)
     _pipe = pipe.to(dev)
     return _pipe
