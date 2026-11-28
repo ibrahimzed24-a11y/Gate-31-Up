@@ -688,3 +688,12 @@ body { background: var(--bg); }
 .g-livestrip .g-lt { flex-wrap: wrap !important; white-space: normal !important; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .g-livestrip .g-lt select { min-width: 0; max-width: min(100%, 240px); text-overflow: ellipsis; }
 .g-livestrip .g-lt .g-warn { white-space: normal; }
+/* Key colours + now playing */
+.g-kchip { background: var(--kb); color: var(--ki); box-shadow: inset 3px 0 0 var(--kd); display: inline-block; padding: 1px 7px 1px 9px; border-radius: 9px; font-weight: 700; font-size: inherit; line-height: 1.5; }
+.g-now { font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: .6px; color: #fff; background: var(--accent); border-radius: 8px; padding: 2px 7px; margin-left: 8px; vertical-align: middle; white-space: nowrap; }
+.g-keyl { font-size: 10px; font-weight: 700; letter-spacing: .6px; padding: 5px 10px; border-radius: 12px; box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); }
+.g-keyleg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; width: 230px; }
+.g-keyleg span { display: block; text-align: center; font-size: 11px; font-weight: 700; padding: 3px 0 3px 4px; border-radius: 8px; }
+:root[data-theme="dark"] .g-kchip { background: var(--kbd); color: var(--kid); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .g-kchip { background: var(--kbd); color: var(--kid); } }
+.g-tipp.up { top: auto; bottom: calc(100% + 8px); }
