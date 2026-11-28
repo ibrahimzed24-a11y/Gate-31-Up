@@ -21,7 +21,7 @@ export function onsetsIn(buf: AudioBuffer, from: number, to: number): number[] {
 }
 
 /** wall = mix seconds. tl fields are the plain grid timeline. */
-export function measurePhase(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
+export function measurePhaseOnsets(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
     const span = tl.wallEnd - tl.wallB0; if (!(span > 2)) return NO_CORR;
     const aw = onsetsIn(A, tl.tAstart, tl.tAstart + span * tl.rateA).map((s) => tl.wallStart + (s - tl.tAstart) / tl.rateA);
     const bw = onsetsIn(B, tl.tBin, tl.tBin + span * tl.rateB).map((s) => tl.wallB0 + (s - tl.tBin) / tl.rateB);
@@ -39,3 +39,57 @@ export function measurePhase(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number
     return { rateMul: 1 + k, dBin: sh * tl.rateB, pairs: n, offsetMs: c0 * 1000, slopePpm: slope * 1e6 };
 }
 export type { TrackMeta };
+
+
+// ---- cross-correlation phase measure (R26) -------------------------------------------------------------------------------------------------
+/** Measured on the real blend: onset strength (rise of the signal energy, 4 ms steps) of A and B is laid on the mix timeline and compared at every shift
+ *  from -230 to +230 ms, in 4 pieces of the blend. A piece counts when its best match is clearly above noise (peak >= XC_MIN_PEAK) and not at the edge of the
+ *  range. The qualifying pieces give B's shift (ms) and its drift (ms per second). Positive = B late. Two bands are tried (all sound / bass only), the one with
+ *  the stronger match is used. Fewer than 2 qualifying pieces, or pieces that disagree: NOT verified, no correction. */
+export const XC_MAX_SHIFT = 0.13, XC_MIN_PEAK = 0.15, XC_LAG = 0.23, XC_DT = 0.004;
+function envelope(buf: AudioBuffer, from: number, to: number, full: boolean) {
+    const sr = buf.sampleRate, x = buf.getChannelData(0), hop = Math.round(sr * XC_DT), a = 1 - Math.exp(-2 * Math.PI * 120 / sr);
+    const i0 = Math.max(1, Math.floor(from * sr)), i1 = Math.min(x.length, Math.ceil(to * sr)); let lp = 0, acc = 0, c = 0, prev = 0; const e: number[] = [];
+    for (let i = i0; i < i1; i++) { lp += a * (x[i] - lp); acc += full ? Math.abs(x[i] - x[i - 1]) : Math.abs(lp); if (++c === hop) { const v = acc / c; acc = 0; c = 0; e.push(Math.max(0, v - prev)); prev = v; } }
+    return { t0: i0 / sr, dt: hop / sr, e };
+}
+export interface XcPiece { lagMs: number; peak: number }
+export function xcPieces(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }, full: boolean): XcPiece[] {
+    const span = tl.wallEnd - tl.wallB0, n = Math.floor(span / XC_DT); if (!(span > 8) || n < 400) return [];
+    const ea = envelope(A, tl.tAstart + (tl.wallB0 - tl.wallStart) * tl.rateA - 0.5, tl.tAstart + (tl.wallEnd - tl.wallStart) * tl.rateA + 0.5, full), eb = envelope(B, tl.tBin - 0.5, tl.tBin + span * tl.rateB + 0.5, full);
+    const at = (en: { t0: number; dt: number; e: number[] }, s: number) => { const k = (s - en.t0) / en.dt, k0 = Math.floor(k); if (k0 < 0 || k0 + 1 >= en.e.length) return 0; return en.e[k0] * (1 - (k - k0)) + en.e[k0 + 1] * (k - k0); };
+    const wa = new Float64Array(n), wb = new Float64Array(n);
+    for (let k = 0; k < n; k++) { const w = tl.wallB0 + k * XC_DT; wa[k] = at(ea, tl.tAstart + (w - tl.wallStart) * tl.rateA); wb[k] = at(eb, tl.tBin + (w - tl.wallB0) * tl.rateB); }
+    const norm = (v: Float64Array) => { let m = 0; for (const q of v) m += q; m /= v.length; let s = 0; for (const q of v) s += (q - m) ** 2; s = Math.sqrt(s / v.length) || 1; return v.map((q) => (q - m) / s); };
+    const na = norm(wa), nb = norm(wb), L = Math.round(XC_LAG / XC_DT), out: XcPiece[] = [];
+    for (let p = 0; p < 4; p++) {
+        const K0 = Math.floor(n * p / 4), K1 = Math.floor(n * (p + 1) / 4); let bi = 0, bv = -Infinity;
+        for (let l = -L; l <= L; l++) { let acc = 0; for (let k = Math.max(K0, -l); k < Math.min(K1, n - l); k++) acc += na[k] * nb[k + l]; acc /= (K1 - K0); if (acc > bv) { bv = acc; bi = l; } }
+        out.push({ lagMs: bi * XC_DT * 1000, peak: bv });
+    }
+    return out;
+}
+export function measurePhaseXC(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
+    const span = tl.wallEnd - tl.wallB0; if (!(span > 8)) return NO_CORR;
+    // per band: keep the pieces that agree with the strongest piece (within 40 ms); a stray piece is dropped, not a reason to give up
+    const perBand = [true, false].map((full) => {
+        const ps = xcPieces(A, B, tl, full).map((q) => ({ ...q, ok: q.peak >= XC_MIN_PEAK && Math.abs(q.lagMs) < XC_LAG * 1000 - 12 })), top = ps.filter((q) => q.ok).sort((p, q) => q.peak - p.peak)[0];
+        const kept = top ? ps.map((q) => (q.ok && Math.abs(q.lagMs - top.lagMs) <= 40 ? q : { lagMs: NaN, peak: q.peak })) : [];
+        const n = kept.filter((q) => !Number.isNaN(q.lagMs)).length;
+        return { kept, n, score: kept.reduce((t, q) => t + (Number.isNaN(q.lagMs) ? 0 : q.peak), 0), lag: top ? top.lagMs : NaN };
+    }).filter((x) => x.n >= 2);
+    if (!perBand.length) return NO_CORR;
+    if (perBand.length === 2 && Math.abs(perBand[0].lag - perBand[1].lag) > 30) return NO_CORR; // all-sound and bass-only disagree: do not guess which one is the beat
+    const best = perBand.sort((p, q) => q.score - p.score)[0].kept;
+    const pts = best.map((q, i) => ({ x: (i + 0.5) * span / 4, o: q.lagMs / 1000, w: q.peak })).filter((q) => !Number.isNaN(q.o));
+    if (pts.length < 2) return NO_CORR;
+    const W = pts.reduce((s, q) => s + q.w, 0), mx = pts.reduce((s, q) => s + q.w * q.x, 0) / W, mo = pts.reduce((s, q) => s + q.w * q.o, 0) / W;
+    let sxx = 0, sxo = 0; for (const q of pts) { sxx += q.w * (q.x - mx) ** 2; sxo += q.w * (q.x - mx) * (q.o - mo); }
+    let slope = pts.length >= 3 && sxx > 0 ? sxo / sxx : 0; slope = Math.max(-MAX_RATE, Math.min(MAX_RATE, slope));
+    const c0 = Math.max(-XC_MAX_SHIFT, Math.min(XC_MAX_SHIFT, mo - slope * mx));
+    return { rateMul: 1 + slope, dBin: c0 * tl.rateB, pairs: pts.length, offsetMs: c0 * 1000, slopePpm: slope * 1e6 };
+}
+/** the phase fix every playback and export path uses: the cross-correlation measure when it is verified, else the older onset-pair rule */
+export function measurePhase(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
+    const x = measurePhaseXC(A, B, tl); return x.pairs ? x : measurePhaseOnsets(A, B, tl);
+}

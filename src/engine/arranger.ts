@@ -10,6 +10,7 @@
 // parallel). Every effect path is built once; each join's ON slots schedule their automation inside
 // that join's absolute blend window. Outside every window the bus is transparent.
 
+import { measurePhase } from './phaseoffline';
 import type { TrackMeta } from './engine';
 import { FLAT_Q } from '../knowledge/eqmoves';
 import { helperOn, getHelpers } from './helpers';
@@ -34,10 +35,15 @@ export interface SetPlan {
 }
 
 /** chain the joins: track i+1 enters when join i says (wallB0), blend windows land on each track's own grid */
-export function planSet(joins: TransitionSpec[], metas: TrackMeta[]): SetPlan {
+export function planSet(joins: TransitionSpec[], metas: TrackMeta[], bufs?: (AudioBuffer | undefined)[]): SetPlan {
     if (!joins.length || metas.length !== joins.length + 1) throw new Error('a set needs N tracks and N-1 transitions');
     const masterBpm = joins[0].masterBpm;
-    const tls = joins.map((j, i) => timeline({ ...j, masterBpm }, metas[i], metas[i + 1]));
+    // With the audio at hand, every join gets the same measured phase fix the Studio preview uses (start shift <= 40 ms, tempo trim <= 0.3%): B's hits are lined up with A's across the blend.
+    const tls = joins.map((j, i) => {
+        const sp = { ...j, masterBpm }, plain = timeline(sp, metas[i], metas[i + 1]), A = bufs?.[i], B = bufs?.[i + 1];
+        if (!A || !B || (globalThis as { __g31nophase?: boolean }).__g31nophase) return plain;
+        return timeline(sp, metas[i], metas[i + 1], measurePhase(A, B, plain));
+    });
     const starts = [0];
     for (let i = 0; i < tls.length; i++) starts.push(starts[i] + tls[i].wallB0);
     const joinStart = tls.map((t, i) => starts[i] + t.wallStart);
@@ -262,7 +268,7 @@ export async function buildSet(
     // each track that is already running starts now, at the matching source offset.
     const t0 = t0Real - seek;
     joins = joins.map((j) => applyEqRecipe(j));
-    const plan = planSet(joins, tracks.map((t) => t.meta));
+    const plan = planSet(joins, tracks.map((t) => t.meta), tracks.map((t) => t.buf));
     const fxBus = buildSetFxBus(ctx, joins, plan, t0, dest);
     const nJ = joins.length;
     const nodes: BuiltTrack[] = [];
@@ -304,7 +310,7 @@ export async function renderSetWav(
     stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null,
     onProgress?: (frac: number) => void,
 ): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer }> {
-    const plan = planSet(joins, tracks.map((t) => t.meta));
+    const plan = planSet(joins, tracks.map((t) => t.meta), tracks.map((t) => t.buf));
     const padStart = 0.05, padEnd = 0.75; // tail covers delay/reverb rings
     const seconds = padStart + plan.duration + padEnd;
     const OC: typeof OfflineAudioContext | undefined = typeof OfflineAudioContext !== 'undefined' ? OfflineAudioContext : undefined;

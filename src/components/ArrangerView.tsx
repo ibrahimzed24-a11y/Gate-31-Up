@@ -18,6 +18,8 @@ import type { StudioHandle } from '../engine/studio';
 import {
     TransitionSpec, TransitionCurves, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS, newTransId, savePreset,
 } from '../engine/studio';
+import { onsetsIn, measurePhase } from '../engine/phaseoffline';
+import { timeline } from '../engine/studio';
 import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
 import { StudioView, StudioItem, resampleCurves } from './StudioView';
 import { Bands, computeBands, drawBandColumn, transitionBandGains } from '../engine/bands';
@@ -393,6 +395,9 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         }, 700);
         return () => clearTimeout(t);
     }, [trackIds, joins]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { // verification handle: decoded audio + plan for the current set (read-only use)
+        (window as unknown as { __g31arr: unknown }).__g31arr = { joins, planSet, renderSetWav, onsetsIn, timeline, measurePhase, tracks: async () => { const out: StudioTrack[] = []; for (const id of trackIds) { const it = items.find((i) => i.meta.id === id)!; out.push({ buf: await bufFor(it), meta: it.meta }); } return out; } };
+    });
     /** re-schedule the set from the current position with the edited transitions; the old schedule is dropped only once the new one is built */
     const liveRebuild = async () => {
         const h = handleRef.current; if (!h) return;
