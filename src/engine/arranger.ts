@@ -13,6 +13,7 @@
 import type { TrackMeta } from './engine';
 import { buildPluginBus, Tap } from './pluginbus';
 import { withVocalOut } from './vocalout';
+import { applyEqRecipe } from './recipe';
 import {
     TransitionSpec, StudioTrack, StudioTimeline, StudioHandle, BuiltTrack, buildTrack,
     timeline, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS,
@@ -249,6 +250,7 @@ export async function buildSet(
     // seek: start playing `seek` seconds into the set. The timeline origin moves back by seek;
     // each track that is already running starts now, at the matching source offset.
     const t0 = t0Real - seek;
+    joins = joins.map((j) => applyEqRecipe(j));
     const plan = planSet(joins, tracks.map((t) => t.meta));
     const fxBus = buildSetFxBus(ctx, joins, plan, t0, dest);
     const nJ = joins.length;

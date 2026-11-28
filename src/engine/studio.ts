@@ -15,6 +15,7 @@ import type { TrackMeta } from './engine';
 import { encodeWav } from './recorder';
 import type { PluginInstance } from './plugins';
 import { withVocalOut, gradualBassOn } from './vocalout';
+import { applyEqRecipe } from './recipe';
 import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
 export type { FxSlot, FxType } from './fx';
@@ -56,6 +57,8 @@ export interface TransitionSpec {
     vocalMode?: 'remove' | 'dip';
     /** bass hand-off: 'auto' (default) = gradual over one bar when the outgoing track has a vocal over its bass in the blend, else one step; 'on' = always gradual; 'off' = always one step */
     gradualBass?: 'auto' | 'on' | 'off';
+    /** default EQ recipe as the base layer (recipe.ts): lows hand off once, incoming highs open by the swap, outgoing mids ease back early. Off by default; old sets unchanged. */
+    eqRecipe?: boolean;
 }
 
 export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta }
@@ -276,6 +279,7 @@ export interface StudioHandle {
 export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0Real = 0.05, seek = 0): Promise<StudioHandle> {
     // seek: begin `seek` seconds into the mix; the origin moves back, running tracks start now at the right source offset
     const t0 = t0Real - seek;
+    spec = applyEqRecipe(spec);
     const tl = correctedTimeline(spec, A, B);
     const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
     const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;
