@@ -658,3 +658,9 @@ body { background: var(--bg); }
 }
 .g-track .g-tn { flex-direction: row !important; }
 .g-track .g-tn > .g-art0 { color: var(--accent); font-size: 13px; }
+/* Loops live in Studio now: a collapsible strip under the transport bar, 8 compact slots in one row */
+.g-studioloops { margin: 0 0 8px; }
+.g-studioloops .g-pads { padding: 8px 12px; }
+.g-studioloops .g-loops { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 8px; }
+@media (min-width: 1300px) { .g-studioloops .g-loops { grid-template-columns: repeat(8, minmax(0, 1fr)) !important; } }
+.g-keyhelp { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); cursor: help; font-weight: 700; }

@@ -129,7 +129,9 @@ function RowWave({ hi, color, bands }: { hi: Float32Array; color: string; bands?
     return <canvas ref={ref} className="g-rowwave" style={{ width: 64, height: 26 }} aria-hidden />;
 }
 
-export function ArrangerView({ active = true, engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled }: {
+export function ArrangerView({ loops, active = true, engine, items, demoBufs, setStatus, onLoadDecks, onImport, assistants, addRequest, onAddHandled }: {
+    /** the loop slots (owned by App, they play through the shared engine master); collapsed by default */
+    loops?: ReactNode;
     active?: boolean;
     engine: Engine;
     items: StudioItem[];
@@ -244,6 +246,8 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
         return () => ro.disconnect();
     }, [items.length]);
     const setBpm = joins.length ? joins[0].masterBpm : 120;
+    const [loopsOpen, setLoopsOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.loopsOpen') === '1'; } catch { return false; } });
+    useEffect(() => { engine.studioBpm = active && joins.length ? setBpm : null; return () => { engine.studioBpm = null; }; }, [active, setBpm, joins.length, engine]);
 
     /** keep a join object when its pair still exists after a reorder/removal; otherwise a fresh default at the set BPM */
     const rejoin = (ids: string[], prev: TransitionSpec[]): TransitionSpec[] =>
@@ -487,12 +491,15 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
                 <span className="g-bpm"><button type="button" className="g-step" aria-label="Lower the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm - 1)}>−</button><span className="g-tnum" aria-live="polite">{setBpm.toFixed(0)}</span><button type="button" className="g-step" aria-label="Raise the set BPM" disabled={!joins.length} onClick={() => setMasterBpm(setBpm + 1)}>+</button></span></div>
             <span className="g-sp" />
             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 6} onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button></div>
+            {loops && <button type="button" className={'g-btn tiny' + (loopsOpen ? ' on' : '')} aria-expanded={loopsOpen} onClick={() => setLoopsOpen((v) => { try { localStorage.setItem('gate31.studio.loopsOpen', v ? '0' : '1'); } catch { /* blocked */ } return !v; })}>LOOPS</button>}
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
                 aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'} onClick={() => void exportSet()}>
                 {exportPct !== null ? <>EXPORTING {Math.round(exportPct * 100)}%<i className="g-arrprog" style={{ width: `${Math.round(exportPct * 100)}%` }} /></> : 'EXPORT SET'}
             </button>
         </div>
+
+        {loops && loopsOpen && <div className="g-studioloops">{loops}</div>}
 
         <div className="g-studiobody" style={{ ['--lib-w' as string]: libW + 'px', ...(bodyH ? { height: bodyH } : {}) }}>
             {/* library: always visible on laptop, a drawer on phones */}
@@ -565,12 +572,6 @@ export function ArrangerView({ active = true, engine, items, demoBufs, setStatus
                         {!nLanes && <div className="g-tlempty"><p>Your set is empty.</p><p className="g-arrmeta">Add tracks from the library. Each pair gets a transition you can shape on the timeline.</p><button type="button" className="g-btn tiny g-libtoggle" onClick={() => setLibOpen(true)}>OPEN LIBRARY</button></div>}
                     </div>
                 </div>
-                {openJ !== null && joins[openJ] && <div className="g-tlnudge" role="group" aria-label="Nudge the open transition">
-                    <span className="g-ptitle">TRANSITION {openJ + 1}</span>
-                    <span className="g-nudge"><button type="button" className="g-btn tiny" title="Blend 1 beat earlier (Left arrow, Shift = bar)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('start', -1)}>◀</button><span>BLEND</span><button type="button" className="g-btn tiny" title="Blend 1 beat later (Right arrow)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('start', 1)}>▶</button></span>
-                    <span className="g-nudge"><button type="button" className="g-btn tiny" title="Next track 1 beat earlier (Alt + Left)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('slide', -1)}>◀</button><span>NEXT TRACK</span><button type="button" className="g-btn tiny" title="Next track 1 beat later (Alt + Right)" disabled={joins[openJ].locked} onClick={() => nudgeJoin('slide', 1)}>▶</button></span>
-                    <span className="g-arrmeta" title="Space plays, arrows nudge, Shift = a bar, Alt = slide track">?</span>
-                </div>}
             </section>
             <Splitter axis="y" label="Resize timeline height" value={bodyH || 400} min={260} max={900} def={0} onChange={(v) => setL('bodyH', v)} />
         </div>

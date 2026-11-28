@@ -233,7 +233,9 @@ export class Engine {
         this.lockBpm = bpm ? Math.max(60, Math.min(200, bpm)) : null;
         if (this.lockBpm) for (const d of this.decks) if (d.meta && d.meta.bpm) d.setRate(this.lockBpm / d.meta.bpm);
     }
-    masterBpm(): number | null { if (this.lockBpm) return this.lockBpm; const d = this.decks.find((x) => x.playing && x.meta && x.meta.bpm); return d ? d.meta!.bpm * d.rate : null; }
+    /** set BPM of the Studio while it is open: loops with SYNC follow it (null when Studio is closed) */
+    studioBpm: number | null = null;
+    masterBpm(): number | null { if (this.studioBpm) return this.studioBpm; if (this.lockBpm) return this.lockBpm; const d = this.decks.find((x) => x.playing && x.meta && x.meta.bpm); return d ? d.meta!.bpm * d.rate : null; }
     // ---------- sampler (all synthesized, no copyrighted audio) ----------
     pad(i: number) {
         this.init();
