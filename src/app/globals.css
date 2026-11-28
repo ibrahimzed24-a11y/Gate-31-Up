@@ -487,3 +487,17 @@ body { background: var(--bg); }
 .g-nudge{display:inline-flex;align-items:center;gap:6px;font-size:9.5px;font-weight:700;letter-spacing:1.5px;color:var(--ink2);padding:2px 4px}
 .g-nudge .g-btn.tiny{min-width:30px;padding:4px 8px}
 .g-tlnudge{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--sh)}
+
+/* ---- resizable panels ---- */
+.g-studiobody { grid-template-columns: var(--lib-w, 280px) 10px minmax(0, 1fr); gap: 0; position: relative; }
+.g-split { position: relative; z-index: 3; touch-action: none; display: flex; align-items: center; justify-content: center; outline: none; }
+.g-split.x { cursor: col-resize; width: 10px; }
+.g-split.y { cursor: row-resize; height: 12px; position: absolute; left: 0; right: 0; bottom: -12px; }
+.g-split i { border-radius: 4px; background: var(--sh); opacity: .55; transition: opacity .15s, background .15s; }
+.g-split.x i { width: 3px; height: 38px; } .g-split.y i { height: 3px; width: 46px; }
+.g-split:hover i, .g-split:focus-visible i { background: var(--accent); opacity: 1; }
+.g-studiobody { margin-bottom: 14px; }
+@media (max-width: 900px) { .g-split { display: none; } .g-studiobody { grid-template-columns: 1fr; } }
+.g-tl { flex-wrap: wrap; align-content: flex-start; }
+.g-tl > .g-tlhead { align-self: stretch; }
+.g-tlnudge { flex: 0 0 100%; order: 5; }

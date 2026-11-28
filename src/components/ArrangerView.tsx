@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
+import { Splitter, loadLayout, saveLayout } from './Splitter';
 import type { Engine } from '../engine/engine';
 import type { StudioHandle } from '../engine/studio';
 import {
@@ -308,6 +309,11 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
         return () => { dead = true; };
     }, [trackIds, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // panel sizes (drag the splitters); remembered across refresh
+    const [layout, setLayoutState] = useState<Record<string, number>>({});
+    useEffect(() => { setLayoutState(loadLayout()); }, []);
+    const setL = (k: string, v: number) => setLayoutState((l) => { const n = { ...l, [k]: v }; saveLayout(n); return n; });
+    const libW = layout.libW ?? 280, bodyH = layout.bodyH ?? 0;
     const dirtyRef = useRef(false);
     useEffect(() => {
         if (!handleRef.current) return;
@@ -446,7 +452,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
             </button>
         </div>
 
-        <div className="g-studiobody">
+        <div className="g-studiobody" style={{ ['--lib-w' as string]: libW + 'px', ...(bodyH ? { height: bodyH } : {}) }}>
             {/* library: always visible on laptop, a drawer on phones */}
             <aside className={'g-lib' + (libOpen ? ' open' : '')} aria-label="Library">
                 <div className="g-row"><span className="g-ptitle">LIBRARY</span><span className="g-sp" />{importBtn}</div>
@@ -465,6 +471,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                 <p className="g-libhint">Tap a track to add it to the end of the set, or drag it onto the timeline.</p>
             </aside>
 
+            <Splitter axis="x" label="Resize library" value={libW} min={180} max={520} def={280} onChange={(v) => setL('libW', v)} />
             {/* timeline */}
             <section className="g-tl" aria-label="Set timeline"
                 onDragOver={(e) => { if (e.dataTransfer.types.includes('text/g31-track')) e.preventDefault(); }}
@@ -521,6 +528,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks, 
                     <span className="g-arrmeta">Space plays, arrows nudge, Shift = a bar, Alt = slide track</span>
                 </div>}
             </section>
+            <Splitter axis="y" label="Resize timeline height" value={bodyH || 400} min={260} max={900} def={0} onChange={(v) => setL('bodyH', v)} />
         </div>
 
         {/* dock: everything you edit, inside the same screen */}
