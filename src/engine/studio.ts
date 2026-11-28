@@ -330,7 +330,7 @@ export async function renderMixWav(sampleRate: number, A: StudioTrack, B: Studio
 }
 
 // ---- transition presets (the shape, not the tracks): saved on this device ----
-export interface TransitionPreset { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; fx?: FxSlot[] }
+export interface TransitionPreset { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; fx?: FxSlot[]; /** plugin blocks and bass hand-off beat, so a saved preset is a whole chain (older presets have neither and leave the transition's blocks alone) */ plugins?: PluginInstance[]; bassSwapBeat?: number }
 const PRESET_KEY = 'gate31.studio.presets.v1';
 export function loadPresets(): TransitionPreset[] {
     try { const v = JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); return Array.isArray(v) ? v.filter((p) => p && typeof p.name === 'string' && p.curves) : []; } catch { return []; }
@@ -346,5 +346,5 @@ export function deletePreset(name: string): TransitionPreset[] {
     return all;
 }
 export function applyPreset(spec: TransitionSpec, p: TransitionPreset): TransitionSpec {
-    return { ...spec, lengthBeats: p.lengthBeats, slideBeats: p.slideBeats, curves: JSON.parse(JSON.stringify(p.curves)) as TransitionCurves, fx: p.fx ? JSON.parse(JSON.stringify(p.fx)) as FxSlot[] : spec.fx };
+    return { ...spec, lengthBeats: p.lengthBeats, slideBeats: p.slideBeats, curves: JSON.parse(JSON.stringify(p.curves)) as TransitionCurves, fx: p.fx ? JSON.parse(JSON.stringify(p.fx)) as FxSlot[] : spec.fx, ...(p.plugins ? { plugins: (JSON.parse(JSON.stringify(p.plugins)) as PluginInstance[]).map((q, i) => ({ ...q, id: q.id + 'c' + i + Date.now().toString(36) })), bassSwapBeat: p.bassSwapBeat } : {}) };
 }

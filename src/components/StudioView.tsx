@@ -2,6 +2,7 @@
 import { Tip } from './Tip';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { autoCuePoints } from '../engine/autocue';
+import { CHAINS, applyChain } from '../engine/chains';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
 import { barPlusOne } from '../engine/gridedit';
@@ -180,7 +181,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         const cur0 = controlled ? (specCtl ?? null) : specInt;
         let next = typeof s === 'function' ? s(cur0) : s;
         // the DJ edits the low lane (or applies a preset): the automatic bass hand-off steps aside
-        if (next && cur0 && next.bassSwapBeat !== undefined && next.bassSwapBeat === cur0.bassSwapBeat && next.curves.eqLow !== cur0.curves.eqLow) { const { bassSwapBeat: _b, ...rest } = next; void _b; next = rest as TransitionSpec; }
+        if (next && cur0 && next.bassSwapBeat !== undefined && next.bassSwapBeat === cur0.bassSwapBeat && next.curves.eqLow !== cur0.curves.eqLow && next.plugins === cur0.plugins) { const { bassSwapBeat: _b, ...rest } = next; void _b; next = rest as TransitionSpec; }
         if (controlled) { if (next) onSpecChange(next); } else setSpecInt(next);
     };
     const [macros, setMacros] = useState<Macros>({ xfade: 0, filter: 0, eqLow: 0, eqMid: 0, eqHigh: 0 });
@@ -459,15 +460,18 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 {showAdv && <div className="g-row" style={{ marginTop: 6 }}>
                     <label className="g-theme"><span className="g-klabel">LOCK</span><button type="button" role="switch" aria-checked={spec.locked} aria-label="Lock this transition" className={'g-switch' + (spec.locked ? ' on' : '')} onClick={() => setSpec({ ...spec, locked: !spec.locked })}><i /></button></label>
                     <select className="g-in" aria-label="Transition preset" value={presetName} onChange={(e) => {
+                        const ch = CHAINS.find((c) => 'chain:' + c.id === e.target.value);
+                        if (ch) { setPresetName(''); if (!spec.locked) { stopPreview(); setSpec(applyChain(spec, ch)); } return; }
                         const p = presets.find((x) => x.name === e.target.value); setPresetName(e.target.value);
                         if (p && !spec.locked) setSpec(applyPreset(spec, p));
                     }}>
                         <option value="">Preset…</option>
+                        <optgroup label="Chains">{CHAINS.map((c) => <option key={c.id} value={'chain:' + c.id}>{c.name}</option>)}</optgroup>
                         {presets.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.lengthBeats}b)</option>)}
                     </select>
                     <button type="button" className="g-btn tiny" onClick={() => {
                         const name = prompt('Preset name:', spec.name); if (!name) return;
-                        setPresets(savePreset({ name, lengthBeats: spec.lengthBeats, slideBeats: spec.slideBeats, curves: JSON.parse(JSON.stringify(spec.curves)), fx: JSON.parse(JSON.stringify(spec.fx)) }));
+                        setPresets(savePreset({ name, lengthBeats: spec.lengthBeats, slideBeats: spec.slideBeats, curves: JSON.parse(JSON.stringify(spec.curves)), fx: JSON.parse(JSON.stringify(spec.fx)), plugins: JSON.parse(JSON.stringify(spec.plugins ?? [])), bassSwapBeat: spec.bassSwapBeat }));
                         setPresetName(name); setStatus(`Transition preset "${name}" saved on this device.`);
                     }}>SAVE PRESET</button>
                     {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}

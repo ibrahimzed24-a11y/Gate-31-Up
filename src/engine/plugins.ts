@@ -29,6 +29,8 @@ export interface PluginInstance {
     target?: PluginTarget;
     /** 'auto' fires when the transition reaches startBeat; 'manual' waits for the DJ's button on the Live strip */
     trigger: 'auto' | 'manual';
+    /** Filter Sweep only: 'lp' closes the highs (default), 'hp' thins the lows (guide 4.2, 20 Hz up to 150-500 Hz) */
+    mode?: 'lp' | 'hp';
 }
 
 export interface PluginDef {

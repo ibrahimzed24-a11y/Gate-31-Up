@@ -26,9 +26,9 @@ export function incomingStart(m: TrackMeta): number { const d = downbeats(m).tim
  *  - mids and highs follow that crossfade, so hats, synths and vocals blend gradually;
  *  - the low band (kick + bass) does NOT blend: it hands off in one step on a bar line (bassSwapBeat), lifted by the crossfade compensation,
  *    so only one kick and one bassline are at full level at any moment and the bass level stays constant through the window. */
-export function shapeFor(kind: Kind, lengthBeats: number): { curves: TransitionCurves; bassSwapBeat: number } {
+export function shapeFor(kind: Kind, lengthBeats: number, swapAt?: number): { curves: TransitionCurves; bassSwapBeat: number } {
     const L = Math.max(4, Math.round(lengthBeats));
-    const swapBeat = kind === 'breakdown-drop' ? Math.max(4, L - 4) : Math.round(L / 2 / 4) * 4;
+    const swapBeat = swapAt !== undefined ? Math.max(4, Math.min(L - 4, Math.round(swapAt / 4) * 4)) : kind === 'breakdown-drop' ? Math.max(4, L - 4) : Math.round(L / 2 / 4) * 4;
     const k = Math.log(0.5) / Math.log(swapBeat / L); // t^k = 0.5 at the swap beat
     const x = Array.from({ length: L + 1 }, (_, i) => { const u = Math.pow(i / L, k); return { beat: i, v: u * u * (3 - 2 * u) }; });
     return { curves: { xfade: x, eqLow: x.map((p) => ({ ...p })), eqMid: x.map((p) => ({ ...p })), eqHigh: x.map((p) => ({ ...p })), filter: [{ beat: 0, v: 0 }, { beat: L, v: 0 }] }, bassSwapBeat: swapBeat };

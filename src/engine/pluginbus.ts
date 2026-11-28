@@ -46,7 +46,7 @@ export function calibrateLoop(rate: number): Promise<number> {
 if (typeof window !== 'undefined') { calibrateLoop(44100); calibrateLoop(48000); }
 const loopDelay = (ctx: BaseAudioContext, t: number) => { const q = (loopExtra.get(ctx.sampleRate) ?? 128) / ctx.sampleRate; return Math.max(128 / ctx.sampleRate, t - q); };
 
-export interface PluginRun { target?: PluginTarget; plugin: PluginId; startT: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve; beat: number }
+export interface PluginRun { target?: PluginTarget; plugin: PluginId; startT: number; lengthBeats: number; amount: number; main: number; curve: PluginCurve; beat: number; mode?: 'lp' | 'hp' }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 /** curve shape: u 0..1 -> 0..1 */
@@ -73,7 +73,14 @@ export function runPlugin(ctx: BaseAudioContext, ports: PluginPorts, r: PluginRu
     const nodes: AudioNode[] = []; const srcs: AudioScheduledSourceNode[] = [];
     const keep = <N extends AudioNode>(n: N): N => { nodes.push(n); return n; };
 
-    if (r.plugin === 'filterSweep') {
+    if (r.plugin === 'filterSweep' && r.mode === 'hp') {
+        // guide 4.2: outgoing deck high-pass rises from 20 Hz to 150-500 Hz (main), the kick and bass thin out and B can bring its own low end. Log sweep, low resonance.
+        const f = keep(ctx.createBiquadFilter()); f.type = 'highpass'; f.Q.value = 0.7;
+        const f2 = keep(ctx.createBiquadFilter()); f2.type = 'highpass'; f2.Q.value = 0.7; f.connect(f2);
+        const endHz = 150 + 350 * main * (0.35 + amt * 0.65);
+        for (const x of [f, f2]) { x.frequency.setValueAtTime(20, 0); x.frequency.setValueAtTime(20, T0); sweep(x.frequency, T0, len, r.curve, r.lengthBeats, (u) => 20 * Math.pow(endHz / 20, u)); }
+        ports.a.insert(f, f2);
+    } else if (r.plugin === 'filterSweep') {
         // outgoing deck low-pass closes from open to the cutoff, resonance rises with amount; stays closed while the deck leaves
         const f = keep(ctx.createBiquadFilter()); f.type = 'lowpass'; f.Q.value = 0.7 + amt * 0.5;  // dB; capped so the cascade peaks near +3 dB
         const f2 = keep(ctx.createBiquadFilter()); f2.type = 'lowpass'; f2.Q.value = 0.7; f.connect(f2);
@@ -173,7 +180,7 @@ export function buildPluginBus(ctx: BaseAudioContext, plugins: PluginInstance[] 
     const hs: PluginHandle[] = [];
     for (const p of plugins || []) {
         if (!p || !p.on || !PLUGIN_DEFS[p.plugin] || !PLUGIN_DEFS[p.plugin].audio) continue;
-        hs.push(runPlugin(ctx, ports, { target: p.target, plugin: p.plugin, startT: wallStartT + p.startBeat * beat, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat }));
+        hs.push(runPlugin(ctx, ports, { target: p.target, plugin: p.plugin, startT: wallStartT + p.startBeat * beat, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve, beat, mode: p.mode }));
     }
     return { stop: () => hs.forEach((h) => h.stop()) };
 }

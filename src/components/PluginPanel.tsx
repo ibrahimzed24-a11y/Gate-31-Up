@@ -89,7 +89,7 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
                     {PLUGIN_DEFS[cur.plugin].legacyFx && cur.on && (fx ?? []).some((f) => f.on && f.type === PLUGIN_DEFS[cur.plugin].legacyFx) && <p className="g-pp-note warn">The old {PLUGIN_DEFS[cur.plugin].legacyFx!.toUpperCase()} effect is also on for this transition. Both will sound. Switch one off.</p>}
                     <div className="g-pp-knobs">
                         {Knob({ label: 'AMOUNT', value: cur.amount, shown: Math.round(cur.amount) + '%', onSet: (v) => upd(cur.id, { amount: v }) })}
-                        {Knob({ label: fmtMain.label, value: cur.main, shown: fmtMain.fmt(cur.main, cur.amount), onSet: (v) => upd(cur.id, { main: v }) })}
+                        {Knob({ label: fmtMain.label, value: cur.main, shown: cur.plugin === 'filterSweep' && cur.mode === 'hp' ? Math.round(150 + 350 * (cur.main / 100) * (0.35 + (cur.amount / 100) * 0.65)) + ' Hz' : fmtMain.fmt(cur.main, cur.amount), onSet: (v) => upd(cur.id, { main: v }) })}
                         <div className="g-pp-sde" role="group" aria-label="Start, duration and end">
                             <span className="g-ptitle">START</span><span className="g-ptitle">DURATION</span><span className="g-ptitle">END</span>
                             <div className="g-row" style={{ gap: 4, justifyContent: 'center', flexWrap: 'nowrap' }}>
@@ -108,6 +108,7 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx, bpm }:
                         </div>
                     </div>
                     <div className="g-pp-opts">
+                        {cur.plugin === 'filterSweep' && Seg<'lp' | 'hp'>({ label: 'TYPE', value: cur.mode ?? 'lp', opts: [['lp', 'LOW-PASS'], ['hp', 'HIGH-PASS']], onSet: (v) => upd(cur.id, { mode: v }) })}
                         {Seg({ label: 'SYNC', value: cur.sync, opts: [['beat', 'BEAT'], ['free', 'FREE']], onSet: (v) => upd(cur.id, { sync: v }) })}
                         {Seg<PluginCurve>({ label: 'CURVE', value: cur.curve, opts: [['lin', 'LIN'], ['ease', 'EASE'], ['step', 'STEP']], onSet: (v) => upd(cur.id, { curve: v }) })}
                     </div>
