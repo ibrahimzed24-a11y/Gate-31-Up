@@ -353,7 +353,7 @@ export function App() {
     const demos = async () => {
         engine.init(); setBusy('Generating demo tracks…'); await new Promise((r) => setTimeout(r, 30));
         const out: Item[] = [];
-        for (const k of ['house', 'techno'] as const) { const b = demoBufs[k] || (demoBufs[k] = makeDemo(engine.ctx, k)); const meta = engine.analyse(b, k === 'house' ? 'Demo House (synth)' : 'Demo Techno (synth)'); out.push({ meta, demo: k, playlist: 'Demo' }); await new Promise((r) => setTimeout(r, 10)); }
+        for (const k of ['house', 'techno'] as const) { const b = demoBufs[k] || (demoBufs[k] = makeDemo(engine.ctx, k)); const meta = engine.analyse(b, k === 'house' ? 'Demo House (synth)' : 'Demo Techno (synth)'); out.push({ meta, demo: k, playlist: 'Demo' }); void gridFor(out[out.length - 1], b); await new Promise((r) => setTimeout(r, 10)); }
         addItems(out); setPl('Demo'); setBusy(''); setStatus('Demo tracks added. Load one on each deck with "Load A" / "Load B".'); bump();
     };
     const importFiles = async (files: FileList | File[]) => {
