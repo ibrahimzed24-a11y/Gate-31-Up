@@ -10,7 +10,7 @@ import { Engine, Deck, TrackMeta, FxType, makeDemo, LoopSlot } from '../engine/e
 import { autoCuePoints } from '../engine/autocue';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
-import { StudioView, exposeStudioDebug } from './StudioView';
+import { exposeStudioDebug } from './StudioView';
 import { ArrangerView } from './ArrangerView';
 import { LiveTransition } from './LiveTransition';
 import { LiveTransitionRunner } from '../engine/livetrans';
@@ -186,14 +186,11 @@ export function App() {
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
     const [theme, setTheme] = useState<Theme>('light'); const [dv, setDv] = useState(0);
     const [mode, setMode] = useState<'live' | 'studio'>('live');
-    const [studioTab, setStudioTab] = useState<'transition' | 'arranger' | 'auto' | 'decks'>('transition');
-    const [studioSel, setStudioSel] = useState<{ a?: string; b?: string }>({});
     /** library row -> Studio: first pick becomes track A, the next becomes track B; then switch to the Studio view */
-    const sendToStudio = (it: Item) => {
-        setStudioSel((cur) => (!cur.a || (cur.a && cur.b) ? { a: it.meta.id } : { ...cur, b: it.meta.id }));
-        setStudioTab('transition'); setMode('studio');
-    };
-    const decksVisible = mode === 'live' || studioTab === 'decks';
+    const [studioAdd, setStudioAdd] = useState<{ id: string; n: number } | null>(null);
+    /** library row -> Studio: the track is added to the end of the Studio set, then the Studio opens */
+    const sendToStudio = (it: Item) => { setStudioAdd((c) => ({ id: it.meta.id, n: (c ? c.n : 0) + 1 })); setMode('studio'); };
+    const decksVisible = mode === 'live';
     const decksVisibleRef = useRef(decksVisible); decksVisibleRef.current = decksVisible;
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
     useEffect(() => { engine.autoSync = syncMode; engine.onAuto = setStatus; return () => { engine.onAuto = null; }; }, [syncMode]);
@@ -415,27 +412,26 @@ export function App() {
     const [navReady, setNavReady] = useState(false);
     useEffect(() => {
         const parts = window.location.hash.replace(/^#/, '').split('+');
-        const [m, tab] = parts[0].split('/');
-        if (m === 'studio') { setMode('studio'); if (tab === 'transition' || tab === 'arranger' || tab === 'auto' || tab === 'decks') setStudioTab(tab); }
+        const m = parts[0].split('/')[0];
+        if (m === 'studio') setMode('studio');
         if (parts.includes('settings')) setSetOpen(true);
         setNavReady(true);
     }, []);
     useEffect(() => {
         if (!navReady) return;
-        const h = '#' + (mode === 'studio' ? 'studio/' + studioTab : 'live') + (setOpen ? '+settings' : '');
+        const h = '#' + mode + (setOpen ? '+settings' : '');
         if (window.location.hash !== h) window.history.replaceState(null, '', window.location.pathname + window.location.search + h);
-    }, [navReady, mode, studioTab, setOpen]);
+    }, [navReady, mode, setOpen]);
     useEffect(() => { if (!setOpen) return; const iv = setInterval(() => stick((x) => x + 1), 1000); return () => clearInterval(iv); }, [setOpen]);
     const loadLoop = async (i: number, f: File) => { try { engine.init(); const t0 = performance.now(); const buf = await engine.decode(f); const t1 = performance.now(); const m = await engine.analyseAsync(buf, f.name); perf.recordLoad({ name: f.name, decodeMs: Math.round(t1 - t0), analysisMs: Math.round(performance.now() - t1), totalMs: Math.round(performance.now() - t0) }); engine.loops[i].load(buf, f.name.replace(/\.[^.]+$/, ''), buf.duration >= 1 ? m.bpm : 0); setStatus(`Loop ${i + 1} loaded: ${f.name}`); } catch { setStatus('Could not decode that loop file.'); } lb(); };
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
             <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button>{autoDj && <button type="button" className="g-btn tiny on" title="Auto-DJ is mixing the decks - tap to stop it" onClick={() => { autoDjRef.current.phase = 'idle'; setAutoDj(false); setStatus('Auto-DJ off.'); }}>AUTO-DJ ON</button>}<label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
-        {mode === 'studio' && <>
-        <div className="g-shelltabs" role="tablist" aria-label="Studio section"><button type="button" role="tab" aria-selected={studioTab === 'transition'} className={'g-btn tiny' + (studioTab === 'transition' ? ' on' : '')} onClick={() => setStudioTab('transition')}>TRANSITION</button><button type="button" role="tab" aria-selected={studioTab === 'arranger'} className={'g-btn tiny' + (studioTab === 'arranger' ? ' on' : '')} onClick={() => setStudioTab('arranger')}>ARRANGER</button><button type="button" role="tab" aria-selected={studioTab === 'auto'} className={'g-btn tiny' + (studioTab === 'auto' ? ' on' : '')} onClick={() => setStudioTab('auto')}>AUTO</button><button type="button" role="tab" aria-selected={studioTab === 'decks'} className={'g-btn tiny' + (studioTab === 'decks' ? ' on' : '')} onClick={() => setStudioTab('decks')}>DECKS</button></div>
-        {studioTab === 'transition' && <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} selA={studioSel.a} selB={studioSel.b} onLoadDecks={(a, b) => { const ia = items.find((x) => x.meta.id === a.meta.id), ib = items.find((x) => x.meta.id === b.meta.id); setMode('live'); if (ia) void loadTo(ia, 0); if (ib) void loadTo(ib, 1); setStatus('Studio pair loaded on the decks.'); }} />}
-        {studioTab === 'arranger' && <ArrangerView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} onLoadDecks={(a, b) => { const ia = items.find((x) => x.meta.id === a.meta.id), ib = items.find((x) => x.meta.id === b.meta.id); setMode('live'); if (ia) void loadTo(ia, 0); if (ib) void loadTo(ib, 1); setStatus('Arranger pair loaded on the decks.'); }} />}
-        {studioTab === 'auto' && <section className="g-panel g-autopanel"><span className="g-ptitle">AUTO ASSISTANTS</span><p className="g-hint">These assistants drive the live decks: set them here, hear them in Live.</p>
+        {mode === 'studio' && <ArrangerView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} addRequest={studioAdd} onAddHandled={() => setStudioAdd(null)} onImport={(f) => void importFiles(f)}
+            onLoadDecks={(a, b) => { const ia = items.find((x) => x.meta.id === a.meta.id), ib = items.find((x) => x.meta.id === b.meta.id); setMode('live'); if (ia) void loadTo(ia, 0); if (ib) void loadTo(ib, 1); setStatus('Studio pair loaded on the decks.'); }}
+            assistants={<>
+                <p className="g-hint">These assistants drive the live decks: set them here, hear them in Live.</p>
                 <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key">SET KEY</span>
                     <select aria-label="Set key" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
                     <button type="button" className="g-btn tiny" disabled={!setKeyUi} title="Shift the set key down one semitone (mode kept)" aria-label="Set key down a semitone" onClick={() => stepSetKey(-1)}>−1</button>
@@ -446,9 +442,8 @@ export function App() {
                 <div className="g-sync"><span className="g-klabel" title="Mixes through the list on its own: picks a harmonic next track, beat-matches it, and crossfades over the chosen length">AUTO-DJ</span>
                     <button type="button" role="switch" aria-checked={autoDj} aria-label="Auto-DJ" className={'g-switch' + (autoDj ? ' on' : '')} onClick={() => { engine.init(); if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); }}><i /></button>
                     <select value={autoDjBeats} disabled={!autoDj} onChange={(e) => setAutoDjBeats(parseInt(e.target.value, 10))} aria-label="Auto-DJ transition length"><option value={8}>8 beats</option><option value={16}>16 beats</option><option value={32}>32 beats</option></select></div>
-        </section>}
-        </>}
-        {(mode === 'live' || (mode === 'studio' && studioTab === 'decks')) && <>
+            </>} />}
+        {mode === 'live' && <>
         <section className="g-panel g-livestrip" aria-label="Auto controls">
             <span className="g-ptitle">AUTO</span>
             <div className="g-sync"><span className="g-klabel" title="Mixes through the list on its own: picks a harmonic next track, beat-matches it, and crossfades over the chosen length">AUTO-DJ</span>
