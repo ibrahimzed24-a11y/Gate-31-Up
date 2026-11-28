@@ -7,6 +7,7 @@ export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onKil
     items: PluginInstance[]; secondsToStart: number | null; firedIds: string[];
     onFire: (p: PluginInstance) => void; onKillAll: () => void; onTakeOver: () => void; manualOnly?: boolean;
 }) {
+    items = items.filter((p) => PLUGIN_DEFS[p.plugin].audio);
     if (!items.length) return null;
     return <section className="g-panel g-lps" aria-label="Transition plugins on Live">
         <div className="g-row"><span className="g-ptitle">TRANSITION PLUGINS</span><span className="g-sp" />
@@ -15,10 +16,9 @@ export function LivePluginStrip({ items, secondsToStart, firedIds, onFire, onKil
             {items.map((p) => {
                 const d = PLUGIN_DEFS[p.plugin], fired = firedIds.includes(p.id), auto = p.trigger === 'auto' && !manualOnly;
                 return <button key={p.id} type="button" className={'g-lps-btn' + (fired ? ' fired' : '') + (d.audio ? '' : ' mute')} style={{ ['--pc' as string]: d.color }} aria-pressed={fired}
-                    onClick={() => onFire(p)} title={d.audio ? `Fire ${d.label} now` : 'UI only, not yet audible'}>
+                    onClick={() => onFire(p)} title={d.audio ? `Fire ${d.label} now` : undefined}>
                     <b>{d.label}</b>
                     <small>{fired ? 'FIRED' : auto ? `AUTO · beat ${p.startBeat + 1} · ${p.lengthBeats} beats` : `MANUAL · tap to fire · ${p.lengthBeats} beats`}</small>
-                    {!d.audio && <em>UI only, not yet audible</em>}
                 </button>;
             })}
             <span className="g-sp" />

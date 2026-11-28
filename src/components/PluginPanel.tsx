@@ -69,11 +69,11 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
         <div className="g-pp-body">
             <div className="g-pp-rack">
                 {(Object.keys(FAMILIES) as PluginFamily[]).map((f) => {
-                    const ids = PLUGIN_ORDER.filter((id) => PLUGIN_DEFS[id].family === f);
+                    const ids = PLUGIN_ORDER.filter((id) => PLUGIN_DEFS[id].audio && PLUGIN_DEFS[id].family === f);
+                    if (!ids.length) return null;
                     return <div key={f} className={'g-pp-fam' + (ids.length ? '' : ' soon')}>
                         <span className="g-ptitle">{f} · {FAMILIES[f]}</span>
-                        {ids.map((id) => <button key={id} type="button" className={'g-pp-chip' + (PLUGIN_DEFS[id].audio ? '' : ' mute')} disabled={locked} onClick={() => add(id)} title={`Add ${PLUGIN_DEFS[id].label} to the lane`}><b>{PLUGIN_DEFS[id].label}</b><small>{PLUGIN_DEFS[id].blurb}</small>{!PLUGIN_DEFS[id].audio && <em className="g-pp-ui">UI only, not yet audible</em>}</button>)}
-                        {!ids.length && <div className="g-pp-chip soon"><b>Coming</b><small>Not built yet</small></div>}
+                        {ids.map((id) => <button key={id} type="button" className={'g-pp-chip' + (PLUGIN_DEFS[id].audio ? '' : ' mute')} disabled={locked} onClick={() => add(id)} title={`Add ${PLUGIN_DEFS[id].label} to the lane`}><b>{PLUGIN_DEFS[id].label}</b><small>{PLUGIN_DEFS[id].blurb}</small></button>)}
                     </div>;
                 })}
             </div>
@@ -82,7 +82,6 @@ export function PluginPanel({ plugins, lengthBeats, locked, onChange, fx }: {
                     <div className="g-row"><b>{PLUGIN_DEFS[cur.plugin].label}</b><span className="g-sp" />
                         <button type="button" className="g-btn tiny" disabled={locked} onClick={() => upd(cur.id, { on: !cur.on })}>{cur.on ? 'ON' : 'OFF'}</button>
                         <button type="button" className="g-btn tiny" disabled={locked} onClick={() => { onChange(plugins.filter((q) => q.id !== cur.id)); setSel(null); }}>REMOVE</button></div>
-                    {!PLUGIN_DEFS[cur.plugin].audio && <p className="g-pp-note">UI only, not yet audible. This plugin saves with the transition but makes no sound until the engine is wired.</p>}
                     {PLUGIN_DEFS[cur.plugin].legacyFx && cur.on && (fx ?? []).some((f) => f.on && f.type === PLUGIN_DEFS[cur.plugin].legacyFx) && <p className="g-pp-note warn">The old {PLUGIN_DEFS[cur.plugin].legacyFx!.toUpperCase()} effect is also on for this transition. Both will sound. Switch one off.</p>}
                     <div className="g-pp-knobs">
                         {Knob({ label: 'AMOUNT', value: cur.amount, shown: Math.round(cur.amount) + '%', onSet: (v) => upd(cur.id, { amount: v }) })}
