@@ -7,6 +7,7 @@ import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { trackLabel, plainName } from '../engine/tags';
 import { CHAINS, applyChain, suggestChain, autoChainOn } from '../engine/chains';
 import { shapeFor } from '../engine/seamless';
+import { asTrack, trust, orderSet, setBpmFromFirst, pairReason, pairTransition } from '../engine/autoset';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
@@ -475,6 +476,28 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         const sc = scrollRef.current; if (!sc) return;
         const mid = (plan.joinStart[k] + plan.joinEnd[k]) / 2 * pps; sc.scrollLeft = Math.max(0, mid - sc.clientWidth / 2);
     }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+    const [autoRep, setAutoRep] = useState<{ lines: string[]; bpm: number } | null>(null);
+    /** AUTO SET: order the tracks, set the tempo from the opener, pick a transition for every pair. One undo step. */
+    const autoSet = () => {
+        if (metas.length < 2) return;
+        const tr = metas.map(asTrack), ord = orderSet(tr), ordered = ord.map((i) => metas[i]), ids = ordered.map((m) => m.id), bpm = setBpmFromFirst(tr[ord[0]], tr);
+        const lines: string[] = [];
+        const prevJoins = joins;
+        const nj = ids.slice(1).map((b, k) => {
+            const a = ids[k], ma = ordered[k], mb = ordered[k + 1];
+            const kept = prevJoins.find((j) => j.aTrackId === a && j.bTrackId === b && j.locked);
+            const why = pairReason(tr[ord[k]], tr[ord[k + 1]]);
+            if (kept) { lines.push(`${k + 1}. ${plainName(ma.name)} to ${plainName(mb.name)}: kept your locked transition (${why})`); return { ...kept, masterBpm: bpm }; }
+            const r = pairTransition(ma, mb, bpm);
+            lines.push(`${k + 1}. ${plainName(ma.name)} to ${plainName(mb.name)}: ${r.what} (${why})`);
+            return r.spec;
+        });
+        pushUndo();
+        setTrackIds(ids); setJoins(nj); setOpenJoin(null);
+        const unsure = metas.map((m) => ({ n: plainName(m.name), t: trust(m) })).filter((x) => !x.t.bpmSure || !x.t.keySure).map((x) => `${x.n}: ${[!x.t.bpmSure && 'tempo not sure', !x.t.keySure && x.t.keyWhy].filter(Boolean).join(', ')}`);
+        setAutoRep({ lines: [...(unsure.length ? ['Check first, not sure about: ' + unsure.join(' | ') + '. Those values were not used to pick anything.'] : ['Check first: tempo and key are sure on every track.']), `Opens with ${plainName(ordered[0].name)} at ${bpm} BPM. Set BPM is now ${bpm}.`, ...lines], bpm });
+        setStatus(`Auto set: ${ids.length} tracks ordered, ${nj.length} transitions picked. You can undo it.`);
+    };
     const lanes = trackIds.map((id, ix) => {
         const it = items.find((i) => i.meta.id === id);
         if (!it) return null;
@@ -546,6 +569,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 80} onClick={() => setZoom((z) => Math.min(80, z * 1.5))}>+</button>
                 <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>
             {loops && <button type="button" className={'g-btn tiny' + (loopsOpen ? ' on' : '')} aria-expanded={loopsOpen} onClick={() => setLoopsOpen((v) => { try { localStorage.setItem('gate31.studio.loopsOpen', v ? '0' : '1'); } catch { /* blocked */ } return !v; })}>LOOPS</button>}
+            <button type="button" className="g-btn tiny g-autoset accent" disabled={metas.length < 2} title="Puts the tracks in a good order, sets the tempo from the first track and picks a transition for every pair. You can undo it." onClick={autoSet}>AUTO SET</button>
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
                 aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'} onClick={() => void exportSet()}>
@@ -687,6 +711,10 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <Splitter axis="y" label="Resize timeline height" value={bodyH || 400} min={260} max={900} def={0} onChange={(v) => setL('bodyH', v)} />
         </div>
 
+            {autoRep && <section className="g-autorep" aria-label="Auto set result"><div className="g-autohead"><h4 className="g-tctitle">AUTO SET</h4>
+                <span className="g-autoact"><button type="button" className="g-btn tiny" onClick={() => { undo(); setAutoRep(null); }}>UNDO</button><button type="button" className="g-btn tiny" onClick={() => setAutoRep(null)}>CLOSE</button></span></div>
+                <p className="g-arrmeta">A first guess from tempo, key and loudness. Listen, then change anything by hand.</p>
+                <ol className="g-autolist">{autoRep.lines.map((l, n) => <li key={n}>{l}</li>)}</ol></section>}
             {openJ !== null && joins[openJ] && (() => {
                 const k = openJ, j = joins[k], m = metas[k];
                 const totA = m ? Math.floor((m.duration - m.firstBeat) / (60 / (m.bpm || 120))) : 64;

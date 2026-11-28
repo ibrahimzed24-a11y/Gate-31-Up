@@ -853,3 +853,9 @@ body { background: var(--bg); }
 .g-zpill span { min-width: 54px; text-align: center; font-weight: 700; }
 .g-zpill button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; box-shadow: 2px 2px 5px var(--sh), -2px -2px 5px var(--hi); }
 .g-zpill button:disabled { opacity: .4; cursor: default; }
+
+.g-autorep { margin: 10px 0 0; padding: 12px 16px; border-radius: 16px; background: var(--bg); box-shadow: 4px 4px 10px var(--sh), -4px -4px 10px var(--hi); }
+.g-autohead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.g-autohead .g-tctitle { margin: 0; }
+.g-autoact { display: inline-flex; gap: 8px; }
+.g-autolist { margin: 8px 0 0; padding: 0 0 0 4px; list-style: none; display: grid; gap: 6px; font-size: 13px; color: var(--ink); max-height: 240px; overflow: auto; }

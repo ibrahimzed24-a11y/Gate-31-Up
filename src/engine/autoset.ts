@@ -1,0 +1,110 @@
+// AUTO SET: order the tracks, pick the Set BPM, pick a transition for every pair.
+// Own code, a first draft: the weights below were tuned without listening. Order = a good one, not a proven best.
+import type { TrackMeta } from './engine';
+import { camelotDistance, candidatesFor, candidateFields } from './position';
+import { defaultSpec, type TransitionSpec } from './studio';
+import { CHAINS, applyChain, suggestChain } from './chains';
+
+export interface AsTrack { id: string; bpm: number; camelot: string; bpmConf: number; /** false = the tempo is a guess: it is not used to order or to stretch (default true) */ bpmSure?: boolean; /** false = the key is a guess and is not used (default true) */ keySure?: boolean; /** loudness proxy, any scale: it is rescaled inside the set */ level: number; genre?: string }
+
+/** a loudness proxy from the peak track: the root of the mean square of the 100-per-second peaks */
+export function levelOf(m: TrackMeta): number {
+    const h = m.hi; if (!h || !h.length) return 0.5;
+    let s = 0; for (let i = 0; i < h.length; i++) s += h[i] * h[i];
+    return Math.sqrt(s / h.length);
+}
+export const BPM_SURE = 0.5, KEY_SURE = 0.35;
+/** step zero: is the tempo / key trustworthy? Tempo: the detector is confident, or the beat-grid analyser agrees with it. Key: the key detector's own confidence (unknown = not sure). */
+export function trust(m: TrackMeta): { bpmSure: boolean; keySure: boolean; bpmWhy: string; keyWhy: string } {
+    const g = m.grid, gridAgrees = !!g && g.overall_confidence >= 0.6 && m.bpm > 0 && Math.abs(g.tempo.global_bpm - m.bpm) / m.bpm < 0.015;
+    const bpmSure = m.bpm > 0 && (m.bpmConf >= BPM_SURE || gridAgrees);
+    const keySure = m.camelot !== '?' && m.keyConf !== undefined && m.keyConf >= KEY_SURE;
+    return { bpmSure, keySure, bpmWhy: bpmSure ? 'tempo sure' : 'tempo not sure', keyWhy: keySure ? 'key sure' : m.keyConf === undefined ? 'key not checked' : 'key not sure' };
+}
+export const asTrack = (m: TrackMeta): AsTrack => { const t = trust(m); return { id: m.id, bpm: m.bpm, camelot: m.camelot, bpmConf: m.bpmConf, bpmSure: t.bpmSure, keySure: t.keySure, level: levelOf(m), genre: m.genre?.name }; };
+
+/** cost of playing b after a: tempo gap, key distance and energy jump. Lower is better. */
+export function pairCost(a: AsTrack, b: AsTrack, ea: number, eb: number): number {
+    const tempoOk = a.bpmSure !== false && b.bpmSure !== false;
+    const pct = tempoOk && a.bpm > 0 && b.bpm > 0 ? Math.abs(b.bpm - a.bpm) / a.bpm * 100 : 8;
+    const tempo = pct + (pct > 8 ? (pct - 8) * 2 : 0) + (pct > 25 ? 20 : 0);
+    const d = a.keySure === false || b.keySure === false ? null : camelotDistance(a.camelot, b.camelot);
+    const key = d === null ? 2 : d <= 1 ? d * 0.5 : 1 + (d - 1) * 1.5;
+    return tempo + key + 2 * Math.abs(eb - ea);
+}
+/** the energy a set should have at relative position t (0 to 1): rise to a peak at 80%, then ease */
+export const targetEnergy = (t: number) => (t <= 0.8 ? 0.3 + 0.6 * (t / 0.8) : 0.9 - 0.4 * ((t - 0.8) / 0.2));
+
+function norm(tracks: AsTrack[]): number[] {
+    const l = tracks.map((t) => t.level), lo = Math.min(...l), hi = Math.max(...l);
+    return l.map((v) => (hi - lo < 1e-9 ? 0.5 : (v - lo) / (hi - lo)));
+}
+function total(order: number[], tr: AsTrack[], e: number[], energyOn: boolean): number {
+    const n = order.length; let c = 0;
+    for (let i = 0; i < n; i++) {
+        if (i > 0) c += pairCost(tr[order[i - 1]], tr[order[i]], e[order[i - 1]], e[order[i]]);
+        if (energyOn && n > 2) c += 3 * Math.abs(e[order[i]] - targetEnergy(i / (n - 1)));
+    }
+    return c;
+}
+
+/** Order tracks (indices into `tracks`). Greedy nearest-fit from several openers, then local improvement (reverse a stretch, move one track). No cap on size. */
+export function orderSet(tracks: AsTrack[], opts: { opener?: number } = {}): number[] {
+    const n = tracks.length; if (n <= 2) return tracks.map((_, i) => i);
+    const e = norm(tracks), energyOn = true;
+    const starts = opts.opener !== undefined ? [opts.opener] : (n <= 40 ? tracks.map((_, i) => i) : [...tracks.keys()].sort((x, y) => e[x] - e[y]).slice(0, n > 120 ? 3 : 12));
+    let best: number[] = [], bestC = Infinity;
+    for (const s of starts) {
+        const used = new Array(n).fill(false); const o = [s]; used[s] = true;
+        while (o.length < n) {
+            const last = o[o.length - 1], i = o.length; let pick = -1, pc = Infinity;
+            for (let j = 0; j < n; j++) if (!used[j]) { const c = pairCost(tracks[last], tracks[j], e[last], e[j]) + 3 * Math.abs(e[j] - targetEnergy(i / (n - 1))); if (c < pc) { pc = c; pick = j; } }
+            used[pick] = true; o.push(pick);
+        }
+        let cur = total(o, tracks, e, energyOn), improved = true, passes = 0;
+        const budget = n > 120 ? 2 : 25, win = n > 120 ? 24 : n;
+        while (improved && passes++ < budget) {
+            improved = false;
+            for (let i = (opts.opener !== undefined ? 1 : 0); i < n - 1; i++) for (let j = i + 1; j < Math.min(n, i + 1 + win); j++) {
+                const r = o.slice(); for (let a = i, b = j; a < b; a++, b--) { const t = r[a]; r[a] = r[b]; r[b] = t; }
+                const c = total(r, tracks, e, energyOn); if (c < cur - 1e-9) { cur = c; for (let k = 0; k < n; k++) o[k] = r[k]; improved = true; }
+            }
+            if (n <= 80) for (let i = (opts.opener !== undefined ? 1 : 0); i < n; i++) for (let j = 0; j < n; j++) {
+                if (i === j || (opts.opener !== undefined && j === 0)) continue;
+                const r = o.slice(); const [x] = r.splice(i, 1); r.splice(j, 0, x);
+                const c = total(r, tracks, e, energyOn); if (c < cur - 1e-9) { cur = c; for (let k = 0; k < n; k++) o[k] = r[k]; improved = true; }
+            }
+        }
+        if (cur < bestC) { bestC = cur; best = o.slice(); }
+    }
+    return best;
+}
+
+/** Set BPM = the opening track's own BPM, one decimal (so the opener is never stretched) */
+export function setBpmFromFirst(first: { bpm: number; bpmSure?: boolean }, all?: { bpm: number; bpmSure?: boolean }[]): number {
+    const r = (v: number) => Math.round(v * 10) / 10;
+    if (first.bpmSure !== false && first.bpm > 0) return r(first.bpm);
+    const sure = (all ?? []).filter((t) => t.bpmSure !== false && t.bpm > 0).map((t) => t.bpm).sort((x, y) => x - y);
+    return sure.length ? r(sure[Math.floor(sure.length / 2)]) : r(first.bpm > 0 ? first.bpm : 120); // opener unsure: the median of the sure tracks
+}
+
+/** one plain sentence for why b follows a */
+export function pairReason(a: AsTrack, b: AsTrack): string {
+    const pct = a.bpm > 0 ? (b.bpm - a.bpm) / a.bpm * 100 : 0, kOk = a.keySure !== false && b.keySure !== false, d = kOk ? camelotDistance(a.camelot, b.camelot) : null;
+    const tOk = a.bpmSure !== false && b.bpmSure !== false;
+    const tempo = !tOk ? 'tempo not sure' : Math.abs(pct) < 1.5 ? 'same tempo' : `tempo ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct).toFixed(0)}%`;
+    const key = d === null ? (kOk ? 'key unknown' : 'key not sure') : d === 0 ? `same key ${a.camelot}` : d === 1 ? `keys fit (${a.camelot} to ${b.camelot})` : `keys differ (${a.camelot} to ${b.camelot})`;
+    return `${tempo}, ${key}`;
+}
+
+/** the transition for one pair: the best-scoring position, plus the ready-made chain suggested by the two genres when one with the same length is available */
+export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number): { spec: TransitionSpec; what: string } {
+    const base: TransitionSpec = { ...defaultSpec(a, b), masterBpm };
+    if (!trust(a).bpmSure || !trust(b).bpmSure) return { spec: base, what: 'basic crossfade (a tempo is not sure, so no clever position)' };
+    const cands = candidatesFor(a, b);
+    if (!cands.length) return { spec: base, what: 'basic crossfade (no trusted beat grid)' };
+    const sid = suggestChain(a.genre?.name, b.genre?.name), ch = sid ? CHAINS.find((c) => c.id === sid) : undefined;
+    const withChain = ch ? cands.find((c) => c.bars === ch.bars) : undefined;
+    if (ch && withChain) { const s = { ...base, ...candidateFields(withChain, a, b) }; return { spec: applyChain(s, ch), what: `${ch.name}, ${ch.bars} bars` }; }
+    const c0 = cands[0]; return { spec: { ...base, ...candidateFields(c0, a, b) }, what: `${c0.title}, ${c0.bars} bars` };
+}

@@ -13,7 +13,7 @@ export interface TrackMeta {
     id: string; name: string; duration: number; bpm: number; firstBeat: number; key: string; camelot: string;
     title?: string; artist?: string; album?: string; art?: string; // file tags (ID3/FLAC/MP4); art is a ~96px JPEG data URL
     crates?: string[]; // extra crates this track was added to (it also stays in the crate it was imported into)
-    bpmConf: number; hi: Float32Array; // 100 peaks per second
+    bpmConf: number; keyConf?: number; /** how sure the key is (0 to 1); missing on tracks imported before it was kept */ hi: Float32Array; // 100 peaks per second
     auto?: { bpm: number; firstBeat: number }; // values from the analyzer, kept so the grid can be reset
     bands?: import('./bands').Bands; // 3-band (low/mid/high) waveform columns, 100 per second, computed at import (not persisted: recomputed when missing)
     phraseOff?: number[]; // phrase cues the DJ hid, by bar number (the cues themselves are recomputed from the beat grid)
@@ -215,7 +215,7 @@ export class Engine {
         const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
         const mono = downmix(chs);
         const b = detectBpm(mono, buf.sampleRate), k = detectKey(mono, buf.sampleRate);
-        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))), bands: computeBands(buf), genre: analyseGenre(mono, buf.sampleRate, b.bpm, b.firstBeat) || undefined };
+        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, keyConf: k.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))), bands: computeBands(buf), genre: analyseGenre(mono, buf.sampleRate, b.bpm, b.firstBeat) || undefined };
     }
 
     private aw: Worker | null = null; private aseq = 0; private apend = new Map<number, (r: any) => void>();
@@ -229,7 +229,7 @@ export class Engine {
             } catch { res(null); }
         });
         if (!r || r.error) return this.analyse(buf, name);
-        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: computeBands(buf), genre: r.genre || undefined };
+        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, keyConf: r.k.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: computeBands(buf), genre: r.genre || undefined };
     }
 
     /** tempo of the playing deck (or null) used to match loops */
