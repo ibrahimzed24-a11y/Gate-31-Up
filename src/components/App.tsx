@@ -440,6 +440,43 @@ export function App() {
                 <div className="g-meterwrap"><div className="g-led" ref={meter} aria-label="Master level" /><Fader mid="master" label="MASTER" min={0} max={1} step={0.01} value={master} onChange={(v) => { setMaster(v); engine.setMaster(v); }} /></div>
                 <div className={'g-xf' + xfm.cls} onClickCapture={xfm.pick}><span>A</span><input type="range" min={0} max={1} step={0.005} value={xf} aria-label="Crossfader" onChange={(e) => { const v = parseFloat(e.target.value); setXf(v); engine.init(); engine.setCrossfader(v); }} onDoubleClick={() => { setXf(0.5); engine.setCrossfader(0.5); }} /><span>B</span></div></section>
         </div>
+        {guide >= 0 && <p className="g-steps" role="status"><b>{Math.min(guide + 1, 6)}</b><span className="g-gtext"><small>{guide < 6 ? `STEP ${guide + 1} OF 6` : 'DONE'}</small>{guideText[guide]}</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < guide ? 'done' : i === guide ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={endGuide} aria-label="Close guide">Skip guide</button></p>}
+        <div className="g-lower">
+        <section className="g-panel g-pads"><span className="g-ptitle">LOOP MACHINE (KEYS 1-8)</span>
+            <div className="g-loops">{Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; const has = !!L?.buf; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '') + (L?.armed ? ' armed' : '')}>
+                    <span className="g-lnum">{i + 1}</span>
+                    <b className="g-lname" title={L?.name}>{has ? L!.name : 'Empty slot'}</b>
+                    {has && <span className="g-lb">{engine.masterBpm() && L!.match ? engine.masterBpm()!.toFixed(0) : L!.bpm.toFixed(0)} BPM</span>}
+                    {has ? <button type="button" className="g-lpad" onClick={() => { L!.toggle(); lb(); setTimeout(lb, ((L!.lastDelay || 0) * 1000) + 60); }}>{L!.playing ? (L!.armed ? 'WAIT' : 'STOP') : 'PLAY'}</button>
+                        : <label className="g-lpad file">+ LOAD<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLoop(i, f); e.target.value = ''; }} /></label>}
+                    <div className="g-seg" role="group" aria-label="Loop length in bars">{[1, 2, 4, 8, 16].map((n) => <button key={n} type="button" className={L?.bars === n ? 'on' : ''} disabled={!has} onClick={() => { L!.setBars(n); lb(); }}>{n}</button>)}</div>
+                    <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!has} title="Lock to the playing deck's tempo and start on its next bar" onClick={() => { L!.setMatch(!L!.match); lb(); }}>SYNC</button>
+                    <MiniSlider mid={'loop' + (i + 1) + '.vol'} label={'Loop ' + (i + 1) + ' volume'} value={L?.vol ?? 0.8} onChange={(v) => { L?.setVol(v); lb(); }} />
+                    <button type="button" className="g-x" disabled={!has} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button>
+                    <LoopBar slot={L} /></div>; })}</div></section>
+        <section className="g-panel g-lib"><div className="g-libhead"><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span></div>
+            <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
+                <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>
+                {playlists.filter((p) => p !== 'Library').map((p) => <button type="button" key={p} className={'g-crate' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}<b>{items.filter((x) => inCrate(x, p)).length}</b></button>)}
+                <form className="g-newcrate" onSubmit={(e) => { e.preventDefault(); const n = newCrate.trim(); if (!n) return; setPlaylists((c) => (c.includes(n) ? c : [...c, n])); setPl(n); setNewCrate(''); }}>
+                    <input className="g-in" value={newCrate} onChange={(e) => setNewCrate(e.target.value)} aria-label="New crate name" placeholder="New crate" />
+                    <button type="submit" className="g-btn g-round" aria-label="Create crate" title="Create crate">+</button></form></aside>
+            <div className="g-libmain">
+            <div className="g-import">
+                <label className="g-btn file">Import audio files<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
+                <label className="g-btn file">Import folder<input type="file" multiple {...({ webkitdirectory: '' } as any)} onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
+                <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button>
+                <span className="g-mpreset"><span className="g-klabel">SORT BY</span><span className="g-sortchips" role="group" aria-label="Sort tracks: pick any, first picked is primary">{([['tempo', 'BPM'], ['key', 'Key'], ['energy', 'Energy']] as const).map(([k, label]) => { const at = sortKeys.indexOf(k as SortCrit); return <button type="button" key={k} className={'g-chip' + (at >= 0 ? ' on' : '')} aria-pressed={at >= 0} title={k === 'energy' ? 'Measured from each track\'s analysed loudness' : undefined} onClick={() => toggleSort(k as SortCrit)}>{label}{at >= 0 && <i className="g-ord">{at + 1}</i>}</button>; })}</span></span></div>
+            <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. Your library is saved on this device (this browser only) and comes back after a reload{store ? ': ' + store : ''}. <button type="button" className="g-btn tiny" onClick={() => { if (confirm('Remove all saved tracks and crates from this device?')) { void clearAll().then(() => { setItems([]); setPlaylists(['Library']); setPl('Library'); setStatus('Saved library cleared.'); }); } }}>Clear saved library</button></p>
+            <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
+                {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb" title={it.meta.grid ? `Beatgrid confidence ${(it.meta.grid.overall_confidence * 100).toFixed(0)}%${it.meta.grid.low_confidence_reasons.length ? '. ' + it.meta.grid.low_confidence_reasons.join(', ') : ''}. Other tempo candidates: ${it.meta.grid.tempo.candidates_bpm.join(', ')}` : 'Beatgrid analysis pending'}>{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM{it.meta.grid ? ' · ' + (it.meta.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
+                    <select className="g-addcrate" aria-label={'Add ' + it.meta.name + ' to crate'} value="" onClick={(e) => e.stopPropagation()} onChange={(e) => addToCrate(it, e.target.value)}><option value="">+ Crate</option>{playlists.filter((c) => c !== 'Library' && !inCrate(it, c)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                    <button type="button" className="g-btn tiny" title="Send to the Studio transition editor (first pick = track A, second = track B)" onClick={(e) => { e.stopPropagation(); sendToStudio(it); }}>STUDIO</button>
+                    <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
+        </div></div>
+        </section>
+        </div>
+        </>}
         {wiz >= 0 && <div className="g-wiz-bg" role="dialog" aria-modal="true" aria-label="Setup wizard"><div className="g-wiz">
             <div className="g-wiz-top"><span className="g-wiz-step">SETUP {wiz + 1} / 6</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < wiz ? 'done' : i === wiz ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={() => closeWizard(false)}>Skip setup</button></div>
             {wiz === 0 && <><h2>Welcome to GATE 31</h2><p>Let us set up in 1 minute. First, pick how it looks.</p>
@@ -457,7 +494,6 @@ export function App() {
                 <div className="g-wiz-opts"><button type="button" className={'g-btn' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(true)}>Auto-sync ON</button><button type="button" className={'g-btn' + (!syncOn ? ' on' : '')} onClick={() => setSyncOn(false)}>OFF</button>
                     <input type="number" className="g-in" disabled={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Wizard master BPM" onChange={(e) => { const v = parseFloat(e.target.value); setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className={'g-btn' + (lockOn ? ' on' : '')} onClick={() => applyLock(!lockOn, Math.max(60, Math.min(200, lockVal)))}>{lockOn ? 'BPM locked' : 'Lock this BPM'}</button></div></>}
             <div className="g-wiz-nav"><button type="button" className="g-btn" disabled={wiz === 0} onClick={() => setWiz(wiz - 1)}>Back</button>{wiz < 5 ? <button type="button" className="g-btn big play on" onClick={() => setWiz(wiz + 1)}>Next</button> : <button type="button" className="g-btn big play on" onClick={() => closeWizard(true)}>Finish and start the guide</button>}</div></div></div>}
-        {guide >= 0 && <p className="g-steps" role="status"><b>{Math.min(guide + 1, 6)}</b><span className="g-gtext"><small>{guide < 6 ? `STEP ${guide + 1} OF 6` : 'DONE'}</small>{guideText[guide]}</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < guide ? 'done' : i === guide ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={endGuide} aria-label="Close guide">Skip guide</button></p>}
         {setOpen && <div className="g-set-bg" role="dialog" aria-modal="true" aria-label="Settings"><div className="g-set">
             <div className="g-set-top"><span className="g-ptitle">SETTINGS</span><button type="button" className="g-x" onClick={() => setSetOpen(false)}>Close</button></div>
             <section className="g-set-sec"><span className="g-ptitle">SOUND</span>
@@ -497,42 +533,6 @@ export function App() {
                 <span className="g-snote">Measured on this device, this session. A stall is the browser reporting the page was busy; it is normal while a track is being analysed.</span>
             </>; })()}</div></section>
         </div></div>}
-        <div className="g-lower">
-        <section className="g-panel g-pads"><span className="g-ptitle">LOOP MACHINE (KEYS 1-8)</span>
-            <div className="g-loops">{Array.from({ length: 8 }, (_, i) => { const L: LoopSlot | undefined = engine.loops[i]; const has = !!L?.buf; return <div key={i} className={'g-loop' + (L?.playing ? ' on' : '') + (L?.armed ? ' armed' : '')}>
-                    <span className="g-lnum">{i + 1}</span>
-                    <b className="g-lname" title={L?.name}>{has ? L!.name : 'Empty slot'}</b>
-                    {has && <span className="g-lb">{engine.masterBpm() && L!.match ? engine.masterBpm()!.toFixed(0) : L!.bpm.toFixed(0)} BPM</span>}
-                    {has ? <button type="button" className="g-lpad" onClick={() => { L!.toggle(); lb(); setTimeout(lb, ((L!.lastDelay || 0) * 1000) + 60); }}>{L!.playing ? (L!.armed ? 'WAIT' : 'STOP') : 'PLAY'}</button>
-                        : <label className="g-lpad file">+ LOAD<input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLoop(i, f); e.target.value = ''; }} /></label>}
-                    <div className="g-seg" role="group" aria-label="Loop length in bars">{[1, 2, 4, 8, 16].map((n) => <button key={n} type="button" className={L?.bars === n ? 'on' : ''} disabled={!has} onClick={() => { L!.setBars(n); lb(); }}>{n}</button>)}</div>
-                    <button type="button" className={'g-btn tiny' + (L?.match ? ' on' : '')} disabled={!has} title="Lock to the playing deck's tempo and start on its next bar" onClick={() => { L!.setMatch(!L!.match); lb(); }}>SYNC</button>
-                    <MiniSlider mid={'loop' + (i + 1) + '.vol'} label={'Loop ' + (i + 1) + ' volume'} value={L?.vol ?? 0.8} onChange={(v) => { L?.setVol(v); lb(); }} />
-                    <button type="button" className="g-x" disabled={!has} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button>
-                    <LoopBar slot={L} /></div>; })}</div></section>
-        <section className="g-panel g-lib"><div className="g-libhead"><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span></div>
-            <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
-                <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>
-                {playlists.filter((p) => p !== 'Library').map((p) => <button type="button" key={p} className={'g-crate' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}<b>{items.filter((x) => inCrate(x, p)).length}</b></button>)}
-                <form className="g-newcrate" onSubmit={(e) => { e.preventDefault(); const n = newCrate.trim(); if (!n) return; setPlaylists((c) => (c.includes(n) ? c : [...c, n])); setPl(n); setNewCrate(''); }}>
-                    <input className="g-in" value={newCrate} onChange={(e) => setNewCrate(e.target.value)} aria-label="New crate name" placeholder="New crate" />
-                    <button type="submit" className="g-btn g-round" aria-label="Create crate" title="Create crate">+</button></form></aside>
-            <div className="g-libmain">
-            <div className="g-import">
-                <label className="g-btn file">Import audio files<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
-                <label className="g-btn file">Import folder<input type="file" multiple {...({ webkitdirectory: '' } as any)} onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ''; }} /></label>
-                <button type="button" className="g-btn" onClick={() => void demos()}>Load demo tracks</button>
-                <span className="g-mpreset"><span className="g-klabel">SORT BY</span><span className="g-sortchips" role="group" aria-label="Sort tracks: pick any, first picked is primary">{([['tempo', 'BPM'], ['key', 'Key'], ['energy', 'Energy']] as const).map(([k, label]) => { const at = sortKeys.indexOf(k as SortCrit); return <button type="button" key={k} className={'g-chip' + (at >= 0 ? ' on' : '')} aria-pressed={at >= 0} title={k === 'energy' ? 'Measured from each track\'s analysed loudness' : undefined} onClick={() => toggleSort(k as SortCrit)}>{label}{at >= 0 && <i className="g-ord">{at + 1}</i>}</button>; })}</span></span></div>
-            <p className="g-hint">Imports go into the selected crate (or "Imported" from All tracks). Files never leave your device: they are decoded and analysed in the browser. Songs downloaded from Suno (MP3/WAV) import the same way. Your library is saved on this device (this browser only) and comes back after a reload{store ? ': ' + store : ''}. <button type="button" className="g-btn tiny" onClick={() => { if (confirm('Remove all saved tracks and crates from this device?')) { void clearAll().then(() => { setItems([]); setPlaylists(['Library']); setPl('Library'); setStatus('Saved library cleared.'); }); } }}>Clear saved library</button></p>
-            <div className="g-list">{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
-                {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><b>{it.meta.name}</b><span>{fmt(it.meta.duration)} · {it.playlist}</span></div><span className="g-tb" title={it.meta.grid ? `Beatgrid confidence ${(it.meta.grid.overall_confidence * 100).toFixed(0)}%${it.meta.grid.low_confidence_reasons.length ? '. ' + it.meta.grid.low_confidence_reasons.join(', ') : ''}. Other tempo candidates: ${it.meta.grid.tempo.candidates_bpm.join(', ')}` : 'Beatgrid analysis pending'}>{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM{it.meta.grid ? ' · ' + (it.meta.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</small></span><span className="g-tk">{it.meta.camelot}<small>{it.meta.key}</small></span>
-                    <select className="g-addcrate" aria-label={'Add ' + it.meta.name + ' to crate'} value="" onClick={(e) => e.stopPropagation()} onChange={(e) => addToCrate(it, e.target.value)}><option value="">+ Crate</option>{playlists.filter((c) => c !== 'Library' && !inCrate(it, c)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
-                    <button type="button" className="g-btn tiny" title="Send to the Studio transition editor (first pick = track A, second = track B)" onClick={(e) => { e.stopPropagation(); sendToStudio(it); }}>STUDIO</button>
-                    <button type="button" className="g-btn" onClick={() => void loadTo(it, 0)}>Load A</button><button type="button" className="g-btn" onClick={() => void loadTo(it, 1)}>Load B</button></div>)}</div>
-        </div></div>
-        </section>
-        </div>
-        </>}
         {decksVisible && <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B &nbsp; <kbd>1</kbd>-<kbd>8</kbd> loops</p>}
         <p className="g-foot">Notes: key lock (decks and the 8 loop slots) uses the Signalsmith Stretch engine and can sound soft on cymbals at big tempo changes, BPM assumes a steady tempo unless the grid is variable, no stems yet. Mix recording saves a WAV of the master output on this device. The library is saved in this browser only.</p>
     </div>;

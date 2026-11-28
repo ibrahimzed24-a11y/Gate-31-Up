@@ -143,7 +143,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
             const u = URL.createObjectURL(r.blob); const l = document.createElement('a');
             l.href = u; l.download = 'gate31-set-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click();
             setTimeout(() => URL.revokeObjectURL(u), 5000);
-            setStatus(`Set exported (${fmt(r.seconds)}, ${tracks.length} tracks, WAV 24-bit 48 kHz, rendered offline with the same engine as the Studio).`);
+            setStatus(`Set exported (${fmt(r.seconds)}, ${tracks.length} tracks, WAV 24-bit 48 kHz).`);
         } catch { setStatus('Set export failed in this browser.'); }
         setExportPct(null);
     };
@@ -244,6 +244,7 @@ export function ArrangerView({ engine, items, demoBufs, setStatus, onLoadDecks }
                 <button type="button" className="g-btn tiny" onClick={() => setPicking(false)}>CANCEL</button>
             </div>}
             {!trackIds.length && !picking && <p className="g-empty">Add tracks to build your set. A transition slot appears between each pair; tap it to shape the blend, then export the whole set as one WAV.</p>}
+            {trackIds.length === 1 && !picking && <p className="g-empty">One track in the set. Add one more to create a transition slot between them, then export the set as one WAV.</p>}
         </section>
     </div>;
 }
