@@ -5,6 +5,7 @@
 import type { Deck, Engine } from './engine';
 import { LivePlugins } from './livepl';
 import type { PluginFire } from './plugins';
+import { PhaseTracker } from './phasetrack';
 import { downbeats, snapDownbeat, incomingStart, LOW_KILL_DB } from './seamless';
 import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
 
@@ -117,6 +118,9 @@ export class LiveTransitionRunner {
     /** fire one transition plugin by hand on the playing deck (beat-quantised). Returns an error text, or the seconds until it ends. */
     firePlugin(f: PluginFire): { error: string } | { endsInSec: number; startsInSec: number } { const pl = (this.pl ||= new LivePlugins(this.e)); return pl.fire(f, this.plan ? this.plan.from : null); }
     killPlugins() { this.pl?.killAll(); }
+    private tracker: PhaseTracker | null = null;
+    /** diagnostics of the last blend's phase tracking */
+    get trackLog() { return this.tracker ? this.tracker.log : []; }
     private plan: { lanes: LaneSet; startAt: number; from: 0 | 1 } | null = null;
     /** For the waveform drawing: what the running transition is doing to each deck RIGHT NOW (planned values at the current audio time).
      *  null when nothing is armed. Index = deck (0 = A, 1 = B). Cheap: safe to call every animation frame. */
@@ -174,6 +178,7 @@ export class LiveTransitionRunner {
         this.timers.push(setTimeout(() => {
             const t = ctx.currentTime, wait = bStartAt - t;
             B.seek(Math.max(0, bInSrc - wait * B.rate)); B.play(false);
+            if (shape.seamless && !(window as unknown as { __g31notrack?: boolean }).__g31notrack) { this.tracker?.stop(); const tr = (this.tracker = new PhaseTracker(e, A, B, () => this.state.phase === 'idle')); (window as unknown as { __trk?: PhaseTracker }).__trk = tr; this.timers.push(setTimeout(() => { void tr.start(); }, 40 + beatSec * 1000 * 1.5)); }
             this.timers.push(setTimeout(() => {
                 const before = B.phaseError(A); const r = B.syncPhase(A);
                 this.onUpdate(r ? `Transition: ${r}` : `Transition: deck ${'AB'[1 - from]} started, beat offset ${(before * 1000).toFixed(0)} ms corrected.`);
@@ -188,6 +193,7 @@ export class LiveTransitionRunner {
         return '';
     }
     private finish(from: 0 | 1, _l: LaneSet) {
+        this.tracker?.stop();
         const e = this.e, A = e.decks[from], B = e.decks[1 - from];
         A.pause(); // outgoing track ends with its blend
         e.setCrossfader(from === 0 ? 1 : 0); // hand the visible crossfader to where the automation ended (gains already there)
@@ -198,6 +204,7 @@ export class LiveTransitionRunner {
     private clear() { for (const t of this.timers) clearTimeout(t); this.timers = []; if (this.iv) clearInterval(this.iv); this.iv = null; }
     /** abort: cancels automation and puts the crossfader gains back to the fader position */
     cancel() {
+        this.tracker?.stop();
         if (this.state.phase === 'idle') return; const e = this.e, t = e.ctx.currentTime;
         this.clear();
         for (const d of e.decks) { d.xfade.gain.cancelScheduledValues(t); for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); } d.setFilter(0); }
