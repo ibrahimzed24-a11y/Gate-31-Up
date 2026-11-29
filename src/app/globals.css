@@ -862,3 +862,31 @@ body { background: var(--bg); }
 .g-simple { padding: 14px 16px; }
 .g-simpletxt { margin: 6px 0 4px; font-size: 14px; line-height: 1.55; color: var(--ink); max-width: 62ch; }
 .g-simplefacts { margin: 0; font-size: 12px; color: var(--ink2); }
+
+/* ===== Mobile design pass (Ibrahim's HTML mock, 390 px first). Layout only: every control here is an existing, wired control. ===== */
+@media (max-width: 560px) {
+  .g-top { flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 6px; }
+  .g-top .g-brand { order: 1; flex: 1 1 auto; min-width: 0; }
+  .g-top .g-brand h1 { font-size: 20px; letter-spacing: 2px; }
+  .g-top .g-topr { display: contents; }
+  .g-top .g-modetabs { order: 2; flex: 0 0 auto; display: flex; gap: 0; margin: 0; padding: 4px; border-radius: 9999px; background: var(--bg); box-shadow: inset 3px 3px 7px var(--sh), inset -3px -3px 7px var(--hi); }
+  .g-top .g-modetabs .g-btn { border-radius: 9999px; min-height: 36px; padding: 0 16px; letter-spacing: 1.5px; font-weight: 700; box-shadow: none; background: transparent; }
+  .g-top .g-modetabs .g-btn.on { color: var(--accent); background: var(--bg); box-shadow: 3px 3px 7px var(--sh), -3px -3px 7px var(--hi); }
+  .g-top .g-topr > :not(.g-modetabs) { order: 3; }
+  .g-top .g-topr > .g-btn.tiny, .g-top .g-topr .g-klabel { font-size: 11px; }
+  /* Studio transport: row 1 play + readouts, row 2 AUTO SET + EXPORT, row 3 zoom, row 4 small chips */
+  .g-trans { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; }
+  .g-trans .g-tplay { order: 1; flex: 0 0 52px; width: 52px; height: 52px; min-height: 52px; padding: 0; justify-content: center; border-radius: 50%; gap: 0; }
+  .g-trans .g-tplay span { display: none; }
+  .g-trans > .g-tread:nth-of-type(1) { order: 2; flex: 1 1 90px; }
+  .g-trans > .g-tread:nth-of-type(2) { order: 3; flex: 1 1 110px; }
+  .g-trans .g-tread { gap: 0; }
+  .g-trans .g-tnum { font-size: 17px; white-space: nowrap; }
+  .g-trans .g-tnum i { font-size: 12px; }
+  .g-trans .g-tread .g-bpm { gap: 4px; }
+  .g-trans .g-bpmnote, .g-trans .g-sp { display: none; }
+  .g-trans .g-autoset { order: 4; flex: 2 1 140px; min-height: 46px; font-size: 13px; letter-spacing: 1.5px; font-weight: 700; }
+  .g-trans .g-texport { order: 5; flex: 1 1 110px; min-width: 0; min-height: 46px; padding: 0 8px; font-size: 12px; letter-spacing: 1px; }
+  .g-trans .g-tzoom { order: 6; flex: 1 1 100%; justify-content: space-between; }
+  .g-trans > .g-btn.tiny:not(.g-autoset) { order: 7; flex: 1 1 28%; min-height: 38px; }
+}
