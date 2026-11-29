@@ -57,3 +57,9 @@ Ear check of the pulse check (Ibrahim, 11:12): all six beat-check files made wit
 Ear check of the pulse-based beat repair (prototype, src/analysis/combpulse.ts repairBeats), Ibrahim 11:18 to 11:19, clips from repaired parts only: Deep Rolling Groove: NO (clicks late, behind the beat). Ethereal A Minor: YES (correct). Call and Answer: pending. The repair is NOT wired into the grid; it needs a per-track safe condition before it is.
 
 Pulse repair is now wired (R23, grid v6, src/analysis/combpulse.ts repairIfSafe, called in src/engine/beatgrid.ts). It runs only when the safe test passes (at least 40 trusted windows, pulse grid agrees with printed beats within 15 ms in at least 95%). Measured on his six: Deep Focus 109 windows 100%, Ethereal 97 100%, From the Narrow Room 91 98%, Call and Answer 69 96%, Beyond the noise 142 100% (all applied), Deep Rolling Groove 37 windows 92% (rejected, beats NOT SURE, AUTO SET says so). Drum-backed share after repair: 71, 87, 74, 32, 67, 97% (Deep Focus, Ethereal, From the Narrow Room, Deep Rolling Groove, Call and Answer, Beyond the noise). By ear: repaired parts of Ethereal and Call and Answer correct, Deep Rolling Groove late (so excluded). Deep Focus, From the Narrow Room and Beyond the noise are applied by the same test but NOT yet heard.
+
+## By-ear ground truth (Ibrahim's ear, Nov 29 2026; his judgement, not measured)
+- Ethereal A Minor: techno. Deep Focus: techno. (The genre model's house-to-techno flips on these two were right.)
+- Beyond the noise: not judged yet (model says techno 0.57, old rules said house 0.49).
+- Pair 3 (Ethereal to Beyond the noise) beat sync after R26: correct by his ear.
+- Keys: no by-ear ground truth. Beyond the noise key is ambiguous across tools (ours/zip Fm, librosa Fm, essentia F major).
