@@ -23,7 +23,8 @@ export function curves32(): TransitionCurves {
 }
 /** write the 32-bar rule into a transition: fixed length, own lanes, no effect blocks, no coupled bass swap, no phrase gate */
 export function apply32(spec: TransitionSpec): TransitionSpec {
-    return { ...spec, lengthBeats: BEATS_32, slideBeats: 0, plugins: [], curves: curves32(), bassSwapBeat: undefined, ...({ gateHighs: false } as object), name: spec.name, kindTitle: '32-bar blend', loudnessMatch: true };
+    const r25 = !!(globalThis as { __g31shape25?: boolean }).__g31shape25, c = curves32();
+    return { ...spec, shape32: r25 ? 'r25' : 'peel', lengthBeats: BEATS_32, slideBeats: 0, plugins: [], curves: r25 ? c : { ...c, indep: peelCurves32() }, bassSwapBeat: undefined, ...({ gateHighs: false } as object), name: spec.name, kindTitle: '32-bar blend', loudnessMatch: true };
 }
 
 
@@ -85,9 +86,34 @@ export function predictedTrimDb(A: BeatBands, B: BeatBands): number {
 }
 /** apply R27 to a 32-bar transition using the two decoded tracks; any other transition is returned unchanged */
 export function fitLevel32(spec: TransitionSpec, A: { buf: AudioBuffer; meta: { bpm: number; firstBeat: number; duration: number } }, B: { buf: AudioBuffer; meta: { bpm: number; firstBeat: number; duration: number } }): TransitionSpec {
+    if (spec.shape32 === 'peel' && spec.curves.indep && spec.lengthBeats === BEATS_32 && !(globalThis as { __g31nolevelfit?: boolean }).__g31nolevelfit) return fitPeel32(spec, A, B);
     if (!spec.curves.indep || spec.lengthBeats !== BEATS_32 || (globalThis as { __g31nolevelfit?: boolean }).__g31nolevelfit) return spec;
     const bl = 60 / spec.masterBpm, rA = A.meta.bpm > 0 ? spec.masterBpm / A.meta.bpm : 1, rB = B.meta.bpm > 0 ? spec.masterBpm / B.meta.bpm : 1;
     const tA = A.meta.firstBeat + spec.startBeatA * (A.meta.bpm > 0 ? 60 / A.meta.bpm : bl), tB = B.meta.firstBeat + spec.bInBeat * (B.meta.bpm > 0 ? 60 / B.meta.bpm : bl);
     const a = bandsPerBeat(A.buf, tA, bl * rA, BEATS_32), b = bandsPerBeat(B.buf, tB, bl * rB, BEATS_32), trim = predictedTrimDb(a, b), pick = chooseHandover(a, b, trim);
     return { ...spec, curves: { ...spec.curves, indep: deckCurves32(pick.swapBeat, pick.closeStart, pick.bLiftDb) } };
+}
+
+
+// $$ R29 The peel (Ibrahim, 1:56am): both tracks play together over the transition zone, no effects, no mixer moves, at the same loudness. Then track 1 is taken apart one
+// element at a time until only track 2 is left, all inside 32 bars. This replaces the filter/volume-ramp shape (R25) as the default; R25 stays selectable (shape32 'r25').
+// My choices where his words leave it open (marked): the elements are the app's three bands (highs, mids, bass); the order is measured per pair, quietest band of track 1 first
+// and loudest last, which is highs, mids, bass for most dance tracks; both tracks are at full from beat 0 (the loudness match makes them equal); the peel runs from beat 40 to
+// beat 120 in three equal steps of about 27 beats with a smooth edge, so the last 8 beats are track 2 alone.
+export type Band3 = 'high' | 'mid' | 'low';
+export const PEEL_START = 40, PEEL_END = 120;
+export function peelCurves32(order: Band3[] = ['high', 'mid', 'low']): DeckCurves {
+    const flat = (v: number) => per(() => v), step = (PEEL_END - PEEL_START) / 3;
+    const lane = (band: Band3): CurvePoint[] => { const i = order.indexOf(band), a = PEEL_START + i * step, b = a + step; return per((x) => CLOSED_DB * ss((x - a) / (b - a))); };
+    return { gainA: flat(1), gainB: flat(1), eqA: { low: lane('low'), mid: lane('mid'), high: lane('high') }, eqB: { low: flat(0), mid: flat(0), high: flat(0) } };
+}
+/** order the bands of track A: quietest first, from the real audio over the blend window */
+export function peelOrder(A: BeatBands): Band3[] {
+    const m = (v: number[]) => v.slice(PEEL_START, PEEL_END).reduce((s, q) => s + q, 0) / (PEEL_END - PEEL_START);
+    return (['high', 'mid', 'low'] as Band3[]).map((b) => ({ b, e: m(b === 'high' ? A.high : b === 'mid' ? A.mid : A.low) })).sort((p, q) => p.e - q.e).map((x) => x.b);
+}
+export function fitPeel32(spec: TransitionSpec, A: { buf: AudioBuffer; meta: { bpm: number; firstBeat: number; duration: number } }, B: { buf: AudioBuffer; meta: { bpm: number; firstBeat: number; duration: number } }): TransitionSpec {
+    const bl = 60 / spec.masterBpm, rA = A.meta.bpm > 0 ? spec.masterBpm / A.meta.bpm : 1, tA = A.meta.firstBeat + spec.startBeatA * (A.meta.bpm > 0 ? 60 / A.meta.bpm : bl);
+    const order = peelOrder(bandsPerBeat(A.buf, tA, bl * rA, BEATS_32));
+    return { ...spec, curves: { ...spec.curves, indep: peelCurves32(order) } };
 }

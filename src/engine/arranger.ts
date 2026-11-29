@@ -21,7 +21,7 @@ import { applyEqRecipe } from './recipe';
 import { loudnessDb, matchTrimDb } from './loudness';
 import {
     TransitionSpec, StudioTrack, StudioTimeline, StudioHandle, BuiltTrack, buildTrack,
-    timeline, loopFor, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS,
+    timeline, loopFor, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS, withPitchFit,
 } from './studio';
 import { encodeWav } from './recorder';
 
@@ -270,6 +270,7 @@ export async function buildSet(
     const t0 = t0Real - seek;
     joins = joins.map((j, i) => fitLevel32(applyEqRecipe(j), tracks[i], tracks[i + 1]));
     const plan = planSet(joins, tracks.map((t) => t.meta), tracks.map((t) => t.buf));
+    tracks = tracks.slice(); for (let i = 0; i < joins.length; i++) tracks[i + 1] = withPitchFit(tracks[i], tracks[i + 1], plan.tls[i]); // R28, in set order: a shifted track is compared as it will sound
     const fxBus = buildSetFxBus(ctx, joins, plan, t0, dest);
     const nJ = joins.length;
     const nodes: BuiltTrack[] = [];

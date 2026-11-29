@@ -5,6 +5,7 @@
 
 import { LOW_KILL_DB, downbeats } from './seamless';
 import { fitLevel32 } from './transition32';
+import { harmonicTimeline } from './harmony';
 import { measurePhase, NO_CORR, type PhaseCorr } from './phaseoffline';
 
 /** the grid timeline plus the measured phase correction for this pair (Studio preview and export both call this) */
@@ -74,6 +75,8 @@ export interface TransitionSpec {
     eqRecipe?: boolean;
     /** match the incoming track's level in the blend window to the outgoing one (static trim, -9 to +6 dB, loudness.ts). Off by default. */
     loudnessMatch?: boolean;
+    /** 32-bar blends: which shape the independent lanes follow (peel = R29 default, r25 = filter/volume ramp) */
+    shape32?: 'peel' | 'r25';
     /** Echo Out checks: echo high-passed (bass stays out of the tail) and engaged one beat early. Off by default. */
     echoChecks?: boolean;
     /** short outro rescue: when A's last sound ends before the blend does, repeat A's last 4 bars (loop extension) instead of leaving silence. Off by default. */
@@ -88,7 +91,7 @@ export function loopFor(spec: TransitionSpec, a: TrackMeta, tl: StudioTimeline):
 }
 const chansOf = (b: AudioBuffer) => Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
 
-export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta }
+export interface StudioTrack { buf: AudioBuffer; meta: TrackMeta; /** R28: whole semitones this track is played shifted (key-locked stretch engine) */ semis?: number }
 
 let tuid = 0;
 export const newTransId = () => 'tr' + Date.now().toString(36) + (++tuid).toString(36) + Math.random().toString(36).slice(2, 6);
@@ -262,7 +265,7 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
     const filt = ctx.createBiquadFilter(); filt.Q.value = 1;
     eqL.connect(eqM); eqM.connect(eqH); eqH.connect(filt); filt.connect(gain); gain.connect(out); out.connect(dest);
     let stop: () => void = () => undefined;
-    const useStretch = !!stretchFn && Math.abs(rate - 1) > 0.002;
+    const useStretch = !!stretchFn && (Math.abs(rate - 1) > 0.002 || !!tr.semis);
     if (useStretch) {
         // HQ key-locked tempo match (Signalsmith Stretch, MIT), fully preloaded through addBuffers.
         type Stretch = { addBuffers(b: Float32Array[], t?: ArrayBuffer[]): Promise<void> | void; dropBuffers(): Promise<void> | void; schedule(o: Record<string, unknown>): void; stop(): void; connect(n: AudioNode): void; disconnect(): void };
@@ -282,9 +285,9 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
         // Measured (offline render, 126->120 BPM click grid): with addBuffers preloaded, the worklet
         // anchors source position `input` AT `output` time - any pre-delay shows up as audio that far EARLY.
         // So schedule the anchor exactly at the intended wall time.
-        st.schedule({ output: Math.max(0, startWall), active: true, input: Math.max(0, startSrc), rate, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
+        st.schedule({ output: Math.max(0, startWall), active: true, input: Math.max(0, startSrc), rate, semitones: tr.semis || 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
         if (loop && loop.srcEnd > startSrc) { // loop extension: when the source reaches srcEnd, jump back to srcStart and repeat until stopWall
-            const seg = (loop.srcEnd - loop.srcStart) / rate; for (let k = 0, t = startWall + (loop.srcEnd - startSrc) / rate; t < stopWall && k < 64; k++, t += seg) st.schedule({ output: t, active: true, input: loop.srcStart, rate, semitones: 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
+            const seg = (loop.srcEnd - loop.srcStart) / rate; for (let k = 0, t = startWall + (loop.srcEnd - startSrc) / rate; t < stopWall && k < 64; k++, t += seg) st.schedule({ output: t, active: true, input: loop.srcStart, rate, semitones: tr.semis || 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
         }
         const left = loop ? Infinity : (tr.buf.duration - startSrc) / rate;
         const timer = setTimeout(() => { try { st.stop(); } catch { /* */ } }, Math.max(0, Math.min(stopWall - startWall, left)) * 1000 + 100);
@@ -318,6 +321,7 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     const t0 = t0Real - seek;
     spec = fitLevel32(applyEqRecipe(spec), A, B);
     const tl = correctedTimeline(spec, A, B);
+    B = withPitchFit(A, B, tl);
     const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
     const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;
     const lp = helperOn(spec.loopExtend, 'loopExtend') ? loopFor(spec, A.meta, tl) : null; // short outro: repeat A's last bars so the blend is not left with silence
@@ -445,4 +449,16 @@ export function deletePreset(name: string): TransitionPreset[] {
 }
 export function applyPreset(spec: TransitionSpec, p: TransitionPreset): TransitionSpec {
     return { ...spec, lengthBeats: p.lengthBeats, slideBeats: p.slideBeats, curves: JSON.parse(JSON.stringify(p.curves)) as TransitionCurves, fx: p.fx ? JSON.parse(JSON.stringify(p.fx)) as FxSlot[] : spec.fx, ...(p.plugins ? { plugins: (JSON.parse(JSON.stringify(p.plugins)) as PluginInstance[]).map((q, i) => ({ ...q, id: q.id + 'c' + i + Date.now().toString(36) })), bassSwapBeat: p.bassSwapBeat } : {}) };
+}
+
+
+/** R28: windows of the blend on each track's source clock, n equal pieces */
+export const harmonyWindows = (tl: { tAstart: number; tBin: number; rateA: number; rateB: number; wallB0: number; wallEnd: number }) => (k: number, n: number): [number, number, number, number] => {
+    const span = tl.wallEnd - tl.wallB0; return [tl.tAstart + span * tl.rateA * k / n, tl.tAstart + span * tl.rateA * (k + 1) / n, tl.tBin + span * tl.rateB * k / n, tl.tBin + span * tl.rateB * (k + 1) / n];
+};
+/** R28: if the notes of B fit A clearly better with B moved by 1 or 2 semitones across the blend, B is played that much shifted. Anything unsure (CHECK without a clear shift) changes nothing. */
+export function withPitchFit(A: StudioTrack, B: StudioTrack, tl: { tAstart: number; tBin: number; rateA: number; rateB: number; wallB0: number; wallEnd: number }): StudioTrack {
+    if ((globalThis as { __g31nopitch?: boolean }).__g31nopitch || !(tl.wallEnd - tl.wallB0 > 8)) return B;
+    const t = harmonicTimeline(A.buf, B.buf, harmonyWindows(tl), 8, A.semis || 0, 0);
+    return t.shiftSemitones ? { ...B, semis: Math.max(-2, Math.min(2, t.shiftSemitones)) } : B;
 }

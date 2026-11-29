@@ -61,12 +61,37 @@ describe('R25 wiring: automate() schedules the independent lanes on the right au
     const param = () => { const ev: { t: number; v: number; ramp: boolean }[] = []; return { ev, setValueAtTime(v: number, t: number) { ev.push({ t, v, ramp: false }); }, linearRampToValueAtTime(v: number, t: number) { ev.push({ t, v, ramp: true }); } } as any; };
     const track = () => ({ out: {}, gain: { gain: param() }, eqL: { gain: param() }, eqM: { gain: param() }, eqH: { gain: param() }, filt: { frequency: param(), type: '' }, stop() {} }) as any;
     it('B gain rises 0 to 1 over 64 beats, A stays 1, B low closed until beat 127, A mids and highs reach -40 dB at beat 128', () => {
-        const a = track(), b = track(), m = meta('a', 120, [{ from: 0, to: 300 }]), spec = apply32(defaultSpec(m, m));
+        const a = track(), b = track(), m = meta('a', 120, [{ from: 0, to: 300 }]), spec = (() => { (globalThis as { __g31shape25?: boolean }).__g31shape25 = true; try { return apply32(defaultSpec(m, m)); } finally { delete (globalThis as { __g31shape25?: boolean }).__g31shape25; } })();
         const bl = 0.5, tl: any = { wallStart: 1, beatLenMaster: bl };
         automate(a, b, spec, tl, 0, m);
         const val = (p: any, beat: number) => { const t = 1 + beat * bl; const e = p.ev.filter((x: any) => Math.abs(x.t - t) < 1e-6 && x.ramp); return e.length ? e[e.length - 1].v : NaN; };
         expect(val(b.gain.gain, 0)).toBeCloseTo(0, 3); expect(val(b.gain.gain, 64)).toBeCloseTo(1, 3); expect(val(a.gain.gain, 100)).toBeCloseTo(1, 3);
         expect(val(b.eqL.gain, 100)).toBeCloseTo(-40, 3); expect(val(b.eqL.gain, 128)).toBeCloseTo(0, 3); expect(val(a.eqL.gain, 126)).toBeCloseTo(0, 3); expect(val(a.eqL.gain, 128)).toBeCloseTo(-40, 3);
         expect(val(a.eqM.gain, 128)).toBeCloseTo(-40, 3); expect(val(a.eqH.gain, 128)).toBeCloseTo(-40, 3); expect(val(b.eqM.gain, 70)).toBeCloseTo(0, 3); expect(val(b.eqH.gain, 5)).toBeCloseTo(0, 3);
+    });
+});
+
+import { peelCurves32, peelOrder, predictedLevel, worstDipDb, PEEL_START, PEEL_END, bandsPerBeat } from '../src/engine/transition32';
+describe('R29 the peel (his 1:56am recipe; lanes exact by construction, sound NOT heard)', () => {
+    const c = peelCurves32(['high', 'mid', 'low']), at = (pts: { beat: number; v: number }[], b: number) => pts.find((p) => p.beat === b)!.v;
+    it('default shape is the peel and A, B start together at full with nothing moved', () => {
+        const m = meta('a', 120, [{ from: 0, to: 300 }]), sp = apply32(defaultSpec(m, m));
+        expect(sp.shape32).toBe('peel'); const d = sp.curves.indep!;
+        for (const k of ['low', 'mid', 'high'] as const) { expect(at(d.eqB[k], 0)).toBeCloseTo(0); expect(at(d.eqB[k], 100)).toBeCloseTo(0); expect(at(d.eqA[k], 0)).toBeCloseTo(0); }
+        expect(at(d.gainA, 0)).toBe(1); expect(at(d.gainB, 0)).toBe(1); expect(sp.loudnessMatch).toBe(true);
+    });
+    it('track 1 is peeled one band after another; only track 2 is left at the end', () => {
+        const closedAt = (pts: { beat: number; v: number }[]) => pts.find((p) => p.v <= -39.9)!.beat, openUntil = (pts: { beat: number; v: number }[]) => [...pts].reverse().find((p) => p.v > -0.05)!.beat;
+        expect(openUntil(c.eqA.high)).toBeLessThanOrEqual(PEEL_START + 1); expect(closedAt(c.eqA.high)).toBeLessThanOrEqual(openUntil(c.eqA.mid) + 1);
+        expect(closedAt(c.eqA.mid)).toBeLessThanOrEqual(openUntil(c.eqA.low) + 1); expect(closedAt(c.eqA.low)).toBeLessThanOrEqual(PEEL_END + 1);
+        for (const k of ['low', 'mid', 'high'] as const) expect(at(c.eqA[k], 128)).toBe(CLOSED_DB);
+    });
+    it('order follows the measured energy: the quietest band of track 1 goes first', () => {
+        const n = 128, mk = (l: number, m: number, h: number) => ({ low: Array(n).fill(l), mid: Array(n).fill(m), high: Array(n).fill(h) });
+        expect(peelOrder(mk(1, 0.1, 0.01))).toEqual(['high', 'mid', 'low']); expect(peelOrder(mk(0.01, 1, 0.1))).toEqual(['low', 'high', 'mid']);
+    });
+    it('level: with equal-loudness tracks the summed level never dips more than 3 dB (SYNTHETIC band model)', () => {
+        const n = 128, eq = { low: Array(n).fill(1), mid: Array(n).fill(1), high: Array(n).fill(1) };
+        expect(worstDipDb(predictedLevel(c, eq, eq))).toBeGreaterThanOrEqual(-3.5);
     });
 });

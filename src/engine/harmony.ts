@@ -35,3 +35,27 @@ export function harmonicFit(ca: number[], cb: number[]): HarmonicFit {
     else { verdict = 'NOT SURE'; why = 'no shift gives a clear fit; the notes may not agree'; }
     return { fitNow: +fitNow.toFixed(3), bestShiftSemitones: semis === 0 ? 0 : +semis.toFixed(2), bestFit: +best.toFixed(3), verdict, why };
 }
+
+// ---- time-resolved check (his pair 3: fine for 3/4 of the blend, then B's harmony moves away from A's) --------------------------------------------
+export interface HarmonicTimeline { segments: { fitNow: number; bestShiftSemitones: number; bestFit: number }[]; median: number; min: number; badSegments: number[]; shiftSemitones: number; verdict: 'SURE' | 'CHECK' | 'NOT SURE'; why: string }
+const rot = (v: number[], sh: number) => v.map((_, i) => v[(((i - sh) % v.length) + v.length) % v.length]);
+/** n equal pieces of the blend. win(k) gives [aFrom,aTo,bFrom,bTo] in source seconds. aShift/bShift: semitones already applied to each track (chroma is rotated to match). */
+export function harmonicTimeline(A: AudioBuffer, B: AudioBuffer, win: (k: number, n: number) => [number, number, number, number], n = 8, aShift = 0, bShift = 0): HarmonicTimeline {
+    const segments = [] as HarmonicTimeline['segments'];
+    for (let k = 0; k < n; k++) { const [a0, a1, b0, b1] = win(k, n); const f = harmonicFit(rot(chroma(A, a0, a1), Math.round(aShift * 3)), rot(chroma(B, b0, b1), Math.round(bShift * 3))); segments.push({ fitNow: f.fitNow, bestShiftSemitones: f.bestShiftSemitones, bestFit: f.bestFit }); }
+    return judgeTimeline(segments);
+}
+export function judgeTimeline(segments: HarmonicTimeline['segments']): HarmonicTimeline {
+    const fits = segments.map((s) => s.fitNow).sort((a, b) => a - b), median = fits[fits.length >> 1], min = fits[0];
+    const badSegments = segments.map((s, i) => (s.fitNow < 0.3 ? i : -1)).filter((i) => i >= 0);
+    // a whole-blend shift: most pieces agree on the same non-zero whole-semitone shift and it lifts their fit clearly
+    const votes = new Map<number, number>(); for (const s of segments) if (s.bestShiftSemitones !== 0 && Number.isInteger(s.bestShiftSemitones) && Math.abs(s.bestShiftSemitones) <= 2 && s.bestFit - s.fitNow > 0.15 && s.bestFit >= 0.5) votes.set(s.bestShiftSemitones, (votes.get(s.bestShiftSemitones) || 0) + 1);
+    const top = [...votes.entries()].sort((a, b) => b[1] - a[1])[0], shiftSemitones = top && top[1] >= Math.ceil(segments.length * 0.6) ? top[0] : 0;
+    let verdict: HarmonicTimeline['verdict'], why: string;
+    const bars = (ix: number[]) => `part ${ix.map((i) => i + 1).join(', ')} of ${segments.length}`;
+    if (shiftSemitones) { verdict = 'CHECK'; why = `fits better with the second track ${shiftSemitones > 0 ? 'up' : 'down'} ${Math.abs(shiftSemitones)} semitone(s)`; }
+    else if (!badSegments.length && median >= 0.5) { verdict = 'SURE'; why = 'the notes agree through the whole blend'; }
+    else if (badSegments.length) { verdict = 'CHECK'; why = `the notes clash in ${bars(badSegments)} of the blend`; }
+    else { verdict = 'NOT SURE'; why = 'only a weak match through the blend'; }
+    return { segments, median: +median.toFixed(3), min: +min.toFixed(3), badSegments, shiftSemitones, verdict, why };
+}
