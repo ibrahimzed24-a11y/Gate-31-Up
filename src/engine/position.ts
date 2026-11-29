@@ -10,7 +10,7 @@ export { shapeFor };
 // candidates and the DJ picks (or turns AUTO PICK off).
 export type Section = 'intro' | 'build' | 'main' | 'drop' | 'breakdown' | 'outro';
 export interface Phrase { bar: number; sec: number; level: number; section: Section }
-export interface TrackMap { bars: number[]; energy: number[]; mid: number[] | null; phrases: Phrase[]; beatsPerBar: number; sure: boolean }
+export interface TrackMap { bars: number[]; energy: number[]; mid: number[] | null; phrases: Phrase[]; beatsPerBar: number; sure: boolean; phraseOffset?: number; trackEnergy?: number }
 import type { Kind } from './seamless';
 export type { Kind };
 export interface Candidate {
@@ -33,25 +33,67 @@ export function mapTrack(m: TrackMeta): TrackMap | null {
     const bd = m.bands, per = (arr: ArrayLike<number>, i: number, sq: boolean) => { const t = b.bars[i], end = i + 1 < b.bars.length ? b.bars[i + 1] : m.duration; const a = Math.max(0, Math.floor(t * 100)), z = Math.min(arr.length, Math.floor(end * 100)); let sum = 0; for (let k = a; k < z; k++) sum += sq ? arr[k] * arr[k] : arr[k]; return z > a ? sum / (z - a) : 0; };
     const norm = (v: number[]) => { const so = [...v].sort((x, y) => x - y), p90 = so[Math.floor(so.length * 0.9)] || 1; return v.map((e) => Math.min(1, e / (p90 || 1))); };
     const hiE = norm(b.bars.map((_, i) => per(m.hi, i, true)));
-    let energy = hiE, mid: number[] | null = null;
-    if (bd && bd.low.length > 100) { const lo = norm(b.bars.map((_, i) => per(bd.low, i, false))); mid = norm(b.bars.map((_, i) => per(bd.mid, i, false))); const hg = norm(b.bars.map((_, i) => per(bd.high, i, false))); energy = lo.map((v, i) => 0.5 * v + 0.3 * mid![i] + 0.2 * hg[i]); }
+    let energy = hiE, lo: number[] | null = null, mid: number[] | null = null, hg: number[] | null = null;
+    if (bd && bd.low.length > 100) {
+        lo = norm(b.bars.map((_, i) => per(bd.low, i, false)));
+        mid = norm(b.bars.map((_, i) => per(bd.mid, i, false)));
+        hg = norm(b.bars.map((_, i) => per(bd.high, i, false)));
+        energy = lo.map((v, i) => 0.5 * v + 0.3 * mid![i] + 0.2 * hg![i]);
+    }
+    // Bar-to-bar multi-band novelty for phrase-phase alignment (handles 2/4/6-bar pickup intros without breaking 8-bar-aligned tracks)
+    const barNovelty = (bar: number) => {
+        if (bar <= 0 || bar >= energy.length) return 0;
+        let d = Math.abs(energy[bar] - energy[bar - 1]);
+        if (lo && mid && hg) d += 0.5 * Math.abs(lo[bar] - lo[bar - 1]) + 0.35 * Math.abs(mid[bar] - mid[bar - 1]) + 0.25 * Math.abs(hg[bar] - hg[bar - 1]);
+        return d;
+    };
+    const phaseNovelty = (off: number) => {
+        let s = 0, c = 0;
+        for (let bar = off + PHRASE_BARS; bar < energy.length; bar += PHRASE_BARS) { s += barNovelty(bar); c++; }
+        return c ? s / c : 0;
+    };
+    let phraseOffset = 0;
+    const nov0 = phaseNovelty(0);
+    if (energy.length >= PHRASE_BARS * 3) {
+        let bestOff = 0, bestNov = nov0;
+        for (let off = 1; off < PHRASE_BARS; off++) {
+            const nv = phaseNovelty(off);
+            if (nv > bestNov) { bestNov = nv; bestOff = off; }
+        }
+        // Only shift off bar 0 when an alternate phrase phase clearly dominates (>1.35x novelty and meaningful jump)
+        if (bestOff > 0 && bestNov > Math.max(0.18, nov0 * 1.35)) phraseOffset = bestOff;
+    }
+
     const phrases: Phrase[] = [];
-    for (let bar = 0; bar < energy.length; bar += PHRASE_BARS) {
+    if (phraseOffset >= 4) {
+        const sl0 = energy.slice(0, phraseOffset);
+        phrases.push({ bar: 0, sec: b.bars[0], level: sl0.reduce((a, c) => a + c, 0) / sl0.length, section: 'intro' });
+    }
+    for (let bar = phraseOffset; bar < energy.length; bar += PHRASE_BARS) {
         const sl = energy.slice(bar, bar + PHRASE_BARS); if (sl.length < PHRASE_BARS / 2) break;
         phrases.push({ bar, sec: b.bars[bar], level: sl.reduce((a, c) => a + c, 0) / sl.length, section: 'main' });
     }
+    const lowMean = (bar: number, len = PHRASE_BARS) => {
+        if (!lo) return null;
+        const sl = lo.slice(bar, bar + len);
+        return sl.length ? sl.reduce((a, c) => a + c, 0) / sl.length : null;
+    };
     const n = phrases.length;
     phrases.forEach((p, i) => {
         const prev = phrases[i - 1], next = phrases[i + 1];
+        const lCur = lowMean(p.bar), lPrev = prev ? lowMean(prev.bar) : null;
+        const kickDropIn = lCur !== null && lPrev !== null && lCur >= 0.72 && lCur - lPrev >= 0.25;
+        const kickDropOut = lCur !== null && lPrev !== null && lPrev >= 0.68 && lCur <= 0.42;
         if (i === 0 && p.level < 0.6) p.section = 'intro';
         else if (i === n - 1 && p.level < 0.6 && i > 1) p.section = 'outro';
-        else if (prev && p.level >= 0.8 && p.level - prev.level >= 0.15) p.section = 'drop';
-        else if (prev && prev.level >= 0.7 && p.level <= 0.6) p.section = 'breakdown';
+        else if (prev && ((p.level >= 0.8 && p.level - prev.level >= 0.15) || kickDropIn)) p.section = 'drop';
+        else if (prev && ((prev.level >= 0.7 && p.level <= 0.6) || kickDropOut)) p.section = 'breakdown';
         else if (next && next.level - p.level >= 0.15 && p.level < 0.8) p.section = 'build';
         else if (i < 2 && p.level < 0.6) p.section = 'intro';
         else if (i >= n - 2 && p.level < 0.6 && prev && prev.level >= p.level) p.section = 'outro';
     });
-    return { bars: b.bars, energy, mid, phrases, beatsPerBar: 4, sure: b.sure };
+    const trackEnergy = energy.length ? Math.round((energy.reduce((a, c) => a + c, 0) / energy.length) * 1000) / 1000 : 0;
+    return { bars: b.bars, energy, mid, phrases, beatsPerBar: 4, sure: b.sure, phraseOffset, trackEnergy };
 }
 
 /** harmonic distance on the Camelot wheel: 0 same, 1 neighbour or relative key, larger = worse; null when a key is unknown */

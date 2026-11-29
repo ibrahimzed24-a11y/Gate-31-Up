@@ -1,3 +1,4 @@
+import { predictGenreML } from './genre_model';
 // On-device genre estimate. No model and no service: a tag if the file has one, otherwise rules over measured tempo, kick pattern,
 // onset density and low/mid/high balance. It is an estimate. Confidence says how clearly one family beats the next one.
 export interface Genre { name: string; confidence: number; source: 'tag' | 'audio' }
@@ -100,9 +101,11 @@ export function scoreFamilies(f: GenreFeatures): Record<Family, number> {
 }
 
 /** the estimate. null when no family is clear enough: a wrong label is worse than none. Confidence is capped at 0.7 for audio. */
-export function analyseGenre(x: Float32Array, sr: number, bpm: number, firstBeat: number): Genre | null {
+export function analyseGenre(x: Float32Array, sr: number, bpm: number, firstBeat: number, bpmConf = 0.7): Genre | null {
     try {
         const f = genreFeatures(x, sr, bpm, firstBeat); if (!f) return null;
+        const ml = predictGenreML(f, x, sr, bpmConf);
+        if (ml && ml.label !== 'not sure') return { name: ml.name, confidence: ml.confidence, source: 'audio' };
         const sc = scoreFamilies(f); const r = FAMILIES.map((k) => [k, sc[k]] as [Family, number]).sort((p, q) => q[1] - p[1]);
         const [best, second] = [r[0], r[1]]; if (best[1] < 0.3) return null;
         const margin = best[1] - second[1]; const near = NEIGHBOURS.some(([p, q]) => (p === best[0] && q === second[0]) || (q === best[0] && p === second[0]));

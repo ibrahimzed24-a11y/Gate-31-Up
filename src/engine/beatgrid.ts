@@ -34,7 +34,7 @@ function resample(x: Float32Array, from: number): Float32Array {
  *  Off-beat hats and noise only raise the full band, kicks raise both, so the grid locks onto the kick and not half a beat off. */
 /** per-frame extras for the downbeat pick (set by the last onsetStrength call): mid-band flux (claps, snares), kick-band level, full-band flux */
 export const aux: { mid: Float32Array; lowLvl: Float32Array; full: Float32Array } = { mid: new Float32Array(0), lowLvl: new Float32Array(0), full: new Float32Array(0) };
-export function onsetStrength(x: Float32Array): Float32Array {
+export function onsetStrengthWithAux(x: Float32Array): { env: Float32Array; mid: Float32Array; lowLvl: Float32Array; full: Float32Array } {
     const frames = Math.max(0, Math.floor((x.length - N) / HOP)), full = new Float32Array(frames), low = new Float32Array(frames), mid = new Float32Array(frames), lowLvl = new Float32Array(frames);
     const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
     const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180, kickHi = 10;
@@ -50,8 +50,9 @@ export function onsetStrength(x: Float32Array): Float32Array {
     const env = new Float32Array(frames); for (let i = 0; i < frames; i++) env[i] = Math.max(0, full[i] + 1.5 * low[i]);
     let m2 = 0; for (const v of env) m2 += v; m2 /= env.length || 1; let sd2 = 0; for (const v of env) sd2 += (v - m2) ** 2; sd2 = Math.sqrt(sd2 / (env.length || 1)) || 1;
     for (let i = 0; i < env.length; i++) env[i] = Math.max(0, (env[i] - m2) / sd2);
-    return env;
+    return { env, mid, lowLvl, full: aux.full };
 }
+export function onsetStrength(x: Float32Array): Float32Array { return onsetStrengthWithAux(x).env; }
 const FPS = SR / HOP; let ONSET_LAG = -0.0085; // measured: beats came out 8.5 ms early on synthetic tracks with known beat times
 export const _setLag = (v: number) => { ONSET_LAG = v; };
 function tempoCandidates(env: Float32Array): { bpm: number; score: number }[] {
@@ -82,7 +83,7 @@ function track(env: Float32Array, bpm: number): { beats: number[]; strength: num
     return { beats, strength };
 }
 export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGrid {
-    const dur = input.length / sampleRate, x = resample(input, sampleRate), env = onsetStrength(x);
+    const dur = input.length / sampleRate, x = resample(input, sampleRate), { env, mid: localMid, lowLvl: localLowLvl, full: localFull } = onsetStrengthWithAux(x);
     const grid: BeatGrid = { analysis_version: GRID_VERSION, duration_seconds: dur, sample_rate: sampleRate, tempo: { global_bpm: 0, candidates_bpm: [], variable: false }, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, beat_events: [], tempo_segments: [], overall_confidence: 0, low_confidence_reasons: [], user_corrections: [] };
     if (env.length < FPS * 8) { grid.low_confidence_reasons.push('track too short or too quiet to find a tempo'); return grid; }
     const cands = tempoCandidates(env); if (!cands.length) { grid.low_confidence_reasons.push('no clear repeating pulse found'); return grid; }
@@ -101,7 +102,7 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     // Plain onset strength alone cannot tell the phases apart on a four-on-the-floor kick (every beat the same), which is why it is not used by itself.
     const at = (a: Float32Array, i: number) => { let m = 0; for (let k = Math.max(0, i - 1); k <= Math.min(a.length - 1, i + 1); k++) if (a[k] > m) m = a[k]; return m; };
     const cue = (a: Float32Array) => { const v = beats.map((i) => at(a, i)), mu = v.reduce((p, c) => p + c, 0) / (v.length || 1); let sd = 0; for (const q of v) sd += (q - mu) ** 2; sd = Math.sqrt(sd / (v.length || 1)) || 1; return v.map((q) => (q - mu) / sd); };
-    const cm = cue(aux.mid), cl = cue(aux.lowLvl), cf = cue(aux.full);
+    const cm = cue(localMid), cl = cue(localLowLvl), cf = cue(localFull);
     const phaseScore = (ph: number) => { let back = 0, low = 0, acc = 0, nb = 0; for (let i = 0; i < beats.length; i++) { const r = ((i - ph) % 4 + 4) % 4; const sg = r === 0 ? 1 : -1 / 3; low += sg * cl[i]; acc += sg * cf[i]; back += (r === 1 || r === 3 ? 1 : r === 0 ? -1 : 0) * 0.5 * cm[i] * (r === 2 ? 0 : 1); nb++; } return (1.0 * back + 0.8 * low + 0.6 * acc) / (nb || 1); };
     const sc = [0, 1, 2, 3].map(phaseScore), order = [0, 1, 2, 3].sort((a, b) => sc[b] - sc[a]); const phase = order[0];
     grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sc[order[0]] - sc[order[1]]) / 0.25)) * 100) / 100;
