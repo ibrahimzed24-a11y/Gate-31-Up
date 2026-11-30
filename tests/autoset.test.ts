@@ -34,7 +34,16 @@ describe('autoset ordering', () => {
         const sum = (o: number[]) => o.slice(1).reduce((c, x, k) => c + pairCost(tr[o[k]], tr[x], 0.5, 0.5), 0);
         expect(sum(orderSet(tr))).toBeLessThan(sum(tr.map((_, i) => i)));
     });
-    it('sets BPM from the first track, one decimal', () => { expect(setBpmFromFirst({ bpm: 124.04 })).toBe(124); expect(setBpmFromFirst({ bpm: 0 })).toBe(120); expect(setBpmFromFirst({ bpm: 128.66 })).toBe(128.7); });
+    it('sets BPM from the first track when there is no list, one decimal', () => { expect(setBpmFromFirst({ bpm: 124.04 })).toBe(124); expect(setBpmFromFirst({ bpm: 0 })).toBe(120); expect(setBpmFromFirst({ bpm: 128.66 })).toBe(128.7); });
+    it('Set BPM is the median of the sure tempos (not the opener, not a fixed number)', () => {
+        const all = [{ bpm: 128 }, { bpm: 124 }, { bpm: 126 }, { bpm: 90, bpmSure: false }, { bpm: 140 }];
+        expect(setBpmFromFirst(all[0], all)).toBe(127); // sure: 124,126,128,140 -> (126+128)/2
+        expect(setBpmFromFirst({ bpm: 124 }, [{ bpm: 124 }, { bpm: 130 }, { bpm: 128 }])).toBe(128);
+        expect(setBpmFromFirst({ bpm: 126, bpmSure: false }, [{ bpm: 126, bpmSure: false }])).toBe(126); // nothing sure: the opener value
+        const stretch = (b: number, set: number) => Math.abs(set - b);
+        const tot = (set: number) => [124, 126, 128, 140].reduce((a, b) => a + stretch(b, set), 0);
+        expect(tot(127)).toBeLessThan(tot(140)); expect(tot(127)).toBeLessThan(tot(124)); // control: median stretches less than an end track
+    });
     it('energy target rises then eases; reasons are plain', () => {
         expect(targetEnergy(0)).toBeLessThan(targetEnergy(0.8)); expect(targetEnergy(1)).toBeLessThan(targetEnergy(0.8));
         expect(pairReason(T('a', 130, '8A', 1), T('b', 124, '9A', 1))).toMatch(/tempo down 5%.*keys fit/);

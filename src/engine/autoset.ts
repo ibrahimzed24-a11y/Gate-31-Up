@@ -84,12 +84,12 @@ export function orderSet(tracks: AsTrack[], opts: { opener?: number; openers?: n
     return best;
 }
 
-/** Set BPM = the opening track's own BPM, one decimal (so the opener is never stretched) */
+/** Set BPM = the median tempo of the tracks whose tempo is sure (one decimal), so the total stretch is smallest. With no list, or no sure tempo in it, the opener's own BPM; nothing usable: 120. */
 export function setBpmFromFirst(first: { bpm: number; bpmSure?: boolean }, all?: { bpm: number; bpmSure?: boolean }[]): number {
     const r = (v: number) => Math.round(v * 10) / 10;
-    if (first.bpmSure !== false && first.bpm > 0) return r(first.bpm);
     const sure = (all ?? []).filter((t) => t.bpmSure !== false && t.bpm > 0).map((t) => t.bpm).sort((x, y) => x - y);
-    return sure.length ? r(sure[Math.floor(sure.length / 2)]) : r(first.bpm > 0 ? first.bpm : 120); // opener unsure: the median of the sure tracks
+    if (sure.length) { const n = sure.length; return r(n % 2 ? sure[(n - 1) / 2] : (sure[n / 2 - 1] + sure[n / 2]) / 2); }
+    return r(first.bpm > 0 ? first.bpm : 120);
 }
 
 /** one plain sentence for why b follows a */
