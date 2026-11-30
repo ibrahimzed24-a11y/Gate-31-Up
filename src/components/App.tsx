@@ -215,11 +215,6 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
             syncphase: (v) => { if (on(v)) { d()?.syncPhase(engine.decks[1 - idx]); fnRef.current.f(); } },
             jog: (v) => d()?.jog(v), jogs: (v) => d()?.jog(v * 4), jogw: (v) => d()?.jog(v, true), touch: (v) => d()?.setTouch(v > 0),
             jumpback: (v) => { if (on(v)) fnRef.current.doJump(-1); }, jumpfwd: (v) => { if (on(v)) fnRef.current.doJump(1); },
-            brake: (v) => { if (on(v)) fnRef.current.doBrake(); },
-            slip: (v) => { if (on(v)) fnRef.current.toggleSlip(); },
-            loop4: (v) => { if (on(v)) fnRef.current.loopBtn(4); },
-            loophalf: (v) => { const n = loopLen(); if (on(v) && n > 1) { d()?.setLoop(n / 2); fnRef.current.f(); } },
-            loopdouble: (v) => { const n = loopLen(); if (on(v) && n && n < 32) { d()?.setLoop(n * 2); fnRef.current.f(); } },
         };
         for (let k = 0; k < 4; k++) { reg['hot' + k] = (v) => { if (on(v)) { d()?.hotCue(k, false); fnRef.current.f(); } }; reg['hotclr' + k] = (v) => { if (on(v)) { d()?.hotCue(k, true); fnRef.current.f(); } }; }
         Object.entries(reg).forEach(([k, fn]) => actions.set(L + '.' + k, fn));
@@ -393,7 +388,7 @@ export function App() {
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
     const manualTransport = useCallback(() => { /* nothing to stand down: no Auto-DJ */ }, []);
     const sortedRef = useRef<Item[]>([]);
-    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { if (!decksVisibleRef.current) return; manualTransport(); toggleDeckSafe(0, setStatus); bump(); } else if (k === 'p') { if (!decksVisibleRef.current) return; manualTransport(); toggleDeckSafe(1, setStatus); bump(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump, manualTransport]);
+    // item 38 (keyboard shortcuts Q/P, 1-8) is removed by Ibrahim's pick: no key handler for decks. Transport goes through the PLAY buttons (and MIDI play), all via toggleDeckSafe.
     const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
     const [genreSel, setGenreSel] = useState('');
     const shown = items.filter((i) => (pl === 'Library' || inCrate(i, pl)) && (!genreSel || genreKey(i.meta.genre) === genreSel));
@@ -578,7 +573,7 @@ export function App() {
                 <span className="g-mpreset"><span className="g-klabel">SORT BY</span><Tip up label="Key colours" text={<span className="g-keyleg">{ALL_KEYS.map((k) => { return <span key={k} className="g-kchip" style={keyStyle(k) as React.CSSProperties}>{k}</span>; })}</span>}><span className="g-keyl">KEY COLOURS</span></Tip><span className="g-sortchips" role="group" aria-label="Sort tracks: pick any, first picked is primary">{([['tempo', 'BPM'], ['key', 'Key'], ['energy', 'Energy']] as const).map(([k, label]) => { const at = sortKeys.indexOf(k as SortCrit); return <button type="button" key={k} className={'g-chip' + (at >= 0 ? ' on' : '')} aria-pressed={at >= 0} title={k === 'energy' ? 'Measured from each track\'s analysed loudness' : undefined} onClick={() => toggleSort(k as SortCrit)}>{label}{at >= 0 && <i className="g-ord">{at + 1}</i>}</button>; })}</span></span></div>
             <p className="g-hint"><button type="button" className="g-btn tiny" onClick={() => { if (confirm('Remove all saved tracks and crates from this device?')) { void clearAll().then(() => { setItems([]); setPlaylists(['Library']); setPl('Library'); setStatus('Saved library cleared.'); }); } }}>Clear saved library</button></p>
             <GenreFilter items={items} value={genreSel} onChange={setGenreSel} />
-            <div className="g-list" style={libH ? { maxHeight: libH, flex: 'none' } : undefined}>{sorted.length === 0 && <div className="g-empty">No tracks yet. Import files or load the demo tracks.</div>}
+            <div className="g-list" style={libH ? { maxHeight: libH, flex: 'none' } : undefined}>{sorted.length === 0 && <div className="g-empty">No tracks yet. Import your music files.</div>}
                 {sorted.map((it) => <div key={it.meta.id} className={'g-track' + (it.meta.id === selId ? ' sel' : '')} onClick={() => setSelId(it.meta.id)}><div className="g-tn"><Cover m={it.meta} /><div className="g-tt"><b title={it.meta.name} dir="auto">{trackLabel(it.meta)}{(engine.ready ? [0, 1] : []).filter((di) => engine.decks[di].meta?.id === it.meta.id && engine.decks[di].playing).map((di) => <em key={di} className="g-now" title={`Playing on deck ${di ? 'B' : 'A'}`}>{di ? 'B' : 'A'} NOW PLAYING</em>)}</b><span>{it.meta.album ? it.meta.album + ' · ' : ''}{fmt(it.meta.duration)} · {it.playlist}<GenreChip g={it.meta.genre} /></span><TrustChips m={it.meta} /></div></div><span className="g-tb" title={it.meta.grid ? `Beatgrid confidence ${(it.meta.grid.overall_confidence * 100).toFixed(0)}%${it.meta.grid.low_confidence_reasons.length ? '. ' + it.meta.grid.low_confidence_reasons.join(', ') : ''}. Other tempo candidates: ${it.meta.grid.tempo.candidates_bpm.join(', ')}` : 'Beatgrid analysis pending'}>{it.meta.bpm ? it.meta.bpm.toFixed(1) : '?'}<small>BPM{it.meta.grid ? ' · ' + (it.meta.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</small></span><span className="g-tk">{(() => { return <span className="g-kchip" style={keyStyle(it.meta.camelot) as React.CSSProperties}>{it.meta.camelot}</span>; })()}<small>{it.meta.key}</small></span>
                     <select className="g-addcrate" aria-label={'Add ' + it.meta.name + ' to crate'} value="" onClick={(e) => e.stopPropagation()} onChange={(e) => addToCrate(it, e.target.value)}><option value="">+ Crate</option>{playlists.filter((c) => c !== 'Library' && !inCrate(it, c)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
                     <button type="button" className="g-btn tiny" title="Send to the Studio transition editor (first pick = track A, second = track B)" onClick={(e) => { e.stopPropagation(); sendToStudio(it); }}>STUDIO</button>
@@ -598,13 +593,11 @@ export function App() {
                     <label className="g-btn tiny" style={{ cursor: 'pointer' }}>Import backup<input type="file" accept="application/json,.json" aria-label="Import backup file" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBkMsg('Restoring…'); const r = await restoreBackup(await f.text()); if (!r.ok) { setBkMsg(r.error || 'Restore failed'); return; } if (r.added === 0 && r.updated === 0 && r.audioMissing > 0) { setBkMsg('This backup has no audio and none of its tracks are on this device: nothing to restore. Export again with "Include audio" ticked, or import the audio files first.'); setStatus('Backup has no audio: nothing to restore.'); return; } setBkMsg(`Restored: ${r.added} tracks added, ${r.updated} updated${r.audioMissing ? `, ${r.audioMissing} skipped (audio not in the file and not on this device: import those files again)` : ''}, ${r.settings} settings. Reloading…`); setTimeout(() => window.location.reload(), 1500); }} /></label></div>
                 {bkMsg && <p className="g-hint" role="status">{bkMsg}</p>}
             </section>
-            <section className="g-set-sec"><span className="g-ptitle">SOUND</span>
+            <section className="g-set-sec"><span className="g-ptitle">KEY LOCK</span>
                 <div className="g-set-row"><span className="g-klabel" title="HQ is the Signalsmith Stretch engine; Classic is the basic built-in one, kept so you can hear the difference">KEY-LOCK ENGINE</span>
                     <select value={engine.forceEngine} aria-label="Key lock engine" onChange={(e) => { engine.init(); engine.setForceEngine(e.target.value as 'hq' | 'classic'); bump(); }}><option value="hq">HQ (Signalsmith)</option><option value="classic">Classic</option></select></div>
                 <div className="g-set-row"><span className="g-klabel" title="Stretch listening option: Default is Signalsmith's own preset; Smooth favours tonal material; Punchy favours drums">KEY-LOCK TONE</span>
                     <select value={engine.stretchTone} aria-label="Key lock tone" onChange={(e) => { engine.init(); engine.setStretchTone(e.target.value as 'default' | 'smooth' | 'punchy'); }}><option value="default">Default</option><option value="smooth">Smooth</option><option value="punchy">Punchy</option></select></div>
-                <div className="g-set-row"><span className="g-klabel" title="Plays a short drum hit so you can check volume, silent mode and output device">TEST SOUND</span><button type="button" className="g-btn tiny" onClick={() => { engine.init(); engine.pad(0); }}>Play test sound</button></div>
-                <span className="g-snote">Sample rate and output latency are set by your device; the measured values are under Diagnostics below.</span>
             </section>
             <section className="g-set-sec"><span className="g-ptitle">CONTROLLER (MIDI)</span>
             <div className="g-mbody"><span>{!midi.supported ? 'This browser has no Web MIDI (use Chrome or Edge on desktop or Android).' : midi.error ? midi.error : midi.devices.length ? 'Connected: ' + midi.devices.join(', ') : 'No MIDI device found. Plug one in.'}</span>
@@ -623,18 +616,6 @@ export function App() {
                 <label className="g-mpreset" title="How far the track moves per jog-wheel tick while the platter is touched"><span className="g-klabel">SCRATCH</span><input type="range" min={0.0003} max={0.004} step={0.0001} defaultValue={engine.jogScale} aria-label="Jog scratch sensitivity" onChange={(e) => { engine.jogScale = parseFloat(e.target.value); try { localStorage.setItem('g31-jog', e.target.value); } catch { /* */ } }} /></label>
                 <button type="button" className="g-btn tiny" onClick={() => midi.clearAll()}>Clear all</button>
                 <span>{midi.learned.length} learned{midi.learning ? (midi.armed ? ' | ' + (targets.has(midi.armed) ? 'move the knob on your controller' : 'press the button / turn the encoder on your controller') : ' | click a knob or fader here') : ''}{midi.last ? ' | ' + midi.last : ''}</span></div></section>
-            <section className="g-set-sec"><span className="g-ptitle">DIAGNOSTICS</span>
-            <div className="g-mbody g-statsbody">{(() => { const s = perf.summary(); const lat = engine.ready && engine.ctx ? Math.round((engine.ctx.baseLatency || 0) * 1000) : null; return <>
-                <span className="g-srow"><b>Key-lock engine</b>{engine.ready ? (engine.hqActive() ? 'Signalsmith Stretch (HQ)' : engine.stretchOk ? 'Classic (forced)' : engine.shifterOk ? 'Classic (HQ unavailable)' : 'none') : 'not started'}</span>
-                <span className="g-srow"><b>Safety limiter</b>{engine.ready ? (engine.limiterOk ? 'custom limiter on' : 'native compressor on') : 'not started'}</span>
-                <span className="g-srow"><b>Audio</b>{engine.ready && engine.ctx ? engine.ctx.sampleRate + ' Hz' + (lat !== null ? ', ~' + lat + ' ms output latency' : '') : 'not started'}</span>
-                <span className="g-srow"><b>Last load</b>{s.last ? `${s.last.decodeMs} ms decode` + (s.last.analysisMs ? ` + ${s.last.analysisMs} ms analysis` : '') : 'nothing loaded yet'}</span>
-                <span className="g-srow"><b>Average load</b>{s.count ? s.avg + ' ms over ' + s.count + ' file(s)' : '-'}</span>
-                <span className="g-srow"><b>UI stalls</b>{s.stalls + (s.stalls === 1 ? ' stall' : ' stalls') + (s.worstStall ? ', worst ' + s.worstStall + ' ms' : '') + ' (main-thread tasks over ~50 ms)'}</span>
-                <span className="g-srow"><b>Recordings</b>{s.recordings + ' saved this session'}</span>
-                <span className="g-snote">Measured on this device, this session. A stall is the browser reporting the page was busy; it is normal while a track is being analysed.</span>
-            </>; })()}</div></section>
         </div></div>}
-        {decksVisible && <p className="g-tip"><kbd>Q</kbd> / <kbd>P</kbd> play decks A / B</p>}
     </div>;
 }
