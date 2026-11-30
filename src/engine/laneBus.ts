@@ -136,12 +136,18 @@ export function buildLaneBus(
 
         const loopState = { loopInBeat: 0, scheduled: [] as { beat: number; lengthBeats: number }[] };
 
-        // Clickless delay-line looper for loop lane (0 = off, >0 = beat slice repeat)
+        // Clickless insert dry/wet delay-line looper for loop lane (0 = off, >0 = beat slice repeat).
+        // Spliced between preFader and d.gain so dry mutes as loop engages (prevents +6 dB summing).
+        const loopDry = keep(ctx.createGain()); loopDry.gain.value = 1;
+        try { d.preFader.disconnect(d.gain); } catch { /* */ }
+        d.preFader.connect(loopDry); loopDry.connect(d.gain);
+
         const loopDelay = keep(ctx.createDelay(4));
         const loopInG = keep(ctx.createGain()); loopInG.gain.value = 0;
         const loopFb = keep(ctx.createGain()); loopFb.gain.value = 0;
         const loopWet = keep(ctx.createGain()); loopWet.gain.value = 0;
         d.preFader.connect(loopInG); loopInG.connect(loopDelay); loopDelay.connect(loopFb); loopFb.connect(loopDelay); loopDelay.connect(loopWet); loopWet.connect(d.gain);
+        let loopActive = false;
 
         const port: DeckLanePort = {
             gain: d.gain,
@@ -154,26 +160,45 @@ export function buildLaneBus(
             loopState,
             scheduleLoop(beatPos: number, lengthBeats: number, timeline: LaneTimeline) {
                 const t = Math.max(0, timeline.t0 + timeline.wallStart + beatPos * timeline.beatLenMaster);
-                const xf = 0.005;
+                const xf = 0.008;
                 if (lengthBeats <= 0) {
-                    loopFb.gain.setValueAtTime(0, Math.max(0, t - xf));
-                    loopWet.gain.setValueAtTime(loopWet.gain.value, Math.max(0, t - xf));
+                    if (!loopActive) return;
+                    loopActive = false;
+                    loopFb.gain.setValueAtTime(0.98, Math.max(0, t - xf));
+                    loopFb.gain.linearRampToValueAtTime(0, t);
+                    loopWet.gain.setValueAtTime(1, Math.max(0, t - xf));
                     loopWet.gain.linearRampToValueAtTime(0, t);
+                    loopDry.gain.setValueAtTime(0, Math.max(0, t - xf));
+                    loopDry.gain.linearRampToValueAtTime(1, t);
                     loopInG.gain.setValueAtTime(0, t);
                     return;
                 }
                 const sliceSec = Math.max(0.03, Math.min(3.5, lengthBeats * timeline.beatLenMaster));
-                const capStart = Math.max(0, t - sliceSec);
-                loopDelay.delayTime.setValueAtTime(sliceSec, capStart);
-                loopInG.gain.setValueAtTime(0, Math.max(0, capStart - xf));
-                loopInG.gain.linearRampToValueAtTime(1, capStart);
-                loopInG.gain.setValueAtTime(1, Math.max(capStart, t - xf));
-                loopInG.gain.linearRampToValueAtTime(0, t);
-                loopFb.gain.setValueAtTime(0.95, t);
-                loopWet.gain.setValueAtTime(0, Math.max(0, t - xf));
-                loopWet.gain.linearRampToValueAtTime(0.85, t);
+                if (!loopActive) {
+                    const capStart = Math.max(0, t - sliceSec);
+                    loopDelay.delayTime.setValueAtTime(sliceSec, Math.max(0, capStart - xf));
+                    loopInG.gain.setValueAtTime(0, Math.max(0, capStart - xf));
+                    loopInG.gain.linearRampToValueAtTime(1, capStart);
+                    loopInG.gain.setValueAtTime(1, Math.max(capStart, t - xf));
+                    loopInG.gain.linearRampToValueAtTime(0, t);
+                    loopFb.gain.setValueAtTime(0, Math.max(0, t - xf));
+                    loopFb.gain.linearRampToValueAtTime(0.98, t);
+                    loopDry.gain.setValueAtTime(1, Math.max(0, t - xf));
+                    loopDry.gain.linearRampToValueAtTime(0, t);
+                    loopWet.gain.setValueAtTime(0, Math.max(0, t - xf));
+                    loopWet.gain.linearRampToValueAtTime(1, t);
+                    loopActive = true;
+                } else {
+                    // Tightening an active loop: smoothly crossfade wet out/in around delayTime update to avoid click
+                    loopWet.gain.setValueAtTime(1, Math.max(0, t - xf));
+                    loopWet.gain.linearRampToValueAtTime(0, t - 0.001);
+                    loopDelay.delayTime.setValueAtTime(sliceSec, t);
+                    loopWet.gain.linearRampToValueAtTime(1, t + xf);
+                }
             },
             clearLoop() {
+                loopActive = false;
+                loopDry.gain.setValueAtTime(1, 0);
                 loopInG.gain.setValueAtTime(0, 0);
                 loopFb.gain.setValueAtTime(0, 0);
                 loopWet.gain.setValueAtTime(0, 0);

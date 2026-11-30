@@ -395,8 +395,7 @@ export function startShape(kind: StartShapeKind, lengthBeats: number = 16, swapB
 
     // loopBuild: loop A on a short length, loopIn on a beat, highEQ rises, then the swap
     const loopStart = Math.max(0, Math.round(L * 0.25));
-    const tighten = Math.max(loopStart + 1, Math.round(L * 0.625));
-    const swap = Math.max(tighten + 1, L - Math.max(2, Math.round(L * 0.25)));
+    const swap = S;
     const [vA, vB] = eqPowerVolumeLanes(L);
     const [lA, lB] = bassSwapEqLanes(L, swap, vA, vB);
     return [
@@ -421,7 +420,6 @@ export function startShape(kind: StartShapeKind, lengthBeats: number = 16, swapB
             points: [
                 { beat: 0, value: 0, curve: 'step' },
                 { beat: loopStart, value: 1, curve: 'step' },
-                { beat: tighten, value: 0.5, curve: 'step' },
                 { beat: swap, value: 0, curve: 'step' },
                 { beat: L, value: 0, curve: 'step' },
             ],

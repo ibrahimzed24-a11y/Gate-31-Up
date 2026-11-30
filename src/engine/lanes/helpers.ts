@@ -16,6 +16,8 @@ export function targetDecks(ports: LanePorts, deck: LaneDeck): DeckLanePort[] {
 export interface ScheduleParamOpts {
     /** Micro-ramp seconds used for 'step' curves to prevent clicks (default 0.004 s) */
     stepRampSec?: number;
+    /** Center the step ramp on the target beat (used by lowEQ bass swap so 50% crossover lands within +-2 ms of beat) */
+    centerStep?: boolean;
     /** Use exponentialRampToValueAtTime when true (frequencies > 0) */
     exponential?: boolean;
     /** Map lane value into AudioParam native units */
@@ -62,10 +64,12 @@ export function scheduleParamFromPoints(
         }
 
         if (curr.curve === 'step') {
-            const rampStart = Math.max(tPrev, tCurr - stepRamp);
+            const half = opts.centerStep ? stepRamp * 0.5 : stepRamp;
+            const rampStart = Math.max(tPrev, tCurr - half);
+            const rampEnd = opts.centerStep ? tCurr + stepRamp * 0.5 : tCurr;
             if (rampStart > tPrev) param.setValueAtTime(vPrev, rampStart);
-            if (exp) param.exponentialRampToValueAtTime(vCurr, tCurr);
-            else param.linearRampToValueAtTime(vCurr, tCurr);
+            if (exp) param.exponentialRampToValueAtTime(vCurr, rampEnd);
+            else param.linearRampToValueAtTime(vCurr, rampEnd);
         } else if (curr.curve === 'linear') {
             if (exp) param.exponentialRampToValueAtTime(vCurr, tCurr);
             else param.linearRampToValueAtTime(vCurr, tCurr);

@@ -10,7 +10,8 @@ export const lowEqLaneModule: LaneModule = {
         for (const d of targetDecks(ports, lane.deck)) {
             // 10 ms micro-ramp on 'step' prevents shelf-coefficient clicks while landing within +-5 ms of swap beat
             scheduleParamFromPoints(d.eqL.gain, lane.points, timeline, {
-                stepRampSec: 0.01,
+                stepRampSec: 0.004,
+                centerStep: true,
                 map: clampDb,
             });
         }
