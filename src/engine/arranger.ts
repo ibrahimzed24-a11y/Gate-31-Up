@@ -91,7 +91,10 @@ function laneEvents(role: 'A' | 'B', lane: ParamLane, spec: TransitionSpec, tl: 
     return out;
 }
 
-function applyEvents(p: AudioParam, ev: { t: number; v: number }[]) {
+export function applyEvents(p: AudioParam, ev: { t: number; v: number }[]) {
+    // ev[0] is the starting state (written at t = 0). After a seek the join events lie BEFORE t = 0 (t0 = now - seek); sorted by time they came first and the
+    // starting state (silent for every track but the opener) was applied last, so every later track played 36 to 50 dB down (found Nov 30 by QA). The starting state goes first.
+    if (ev.length > 1) { const lo = Math.min(...ev.slice(1).map((e) => e.t)); if (lo < ev[0].t) ev[0] = { t: lo - 1e-3, v: ev[0].v }; }
     ev.sort((a, b) => a.t - b.t);
     const dedup = ev.filter((e, k) => k === 0 || e.t > ev[k - 1].t + 1e-6);
     if (!dedup.length) return;
