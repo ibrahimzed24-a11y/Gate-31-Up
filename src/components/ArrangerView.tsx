@@ -293,8 +293,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const suggested = (() => { const m = items.find((i) => i.meta.id === trackIds[0])?.meta; return m ? suggestSetBpm(m.bpm, m.genre) : { bpm: 120, family: null }; })();
     const firstTrackBpm = suggested.bpm;
     const setBpm = joins.length ? joins[0].masterBpm : firstTrackBpm;
-    const [advOpen, setAdvOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.advanced') === '1'; } catch { return false; } });
-    const toggleAdv = () => setAdvOpen((v) => { try { localStorage.setItem('gate31.studio.advanced', v ? '0' : '1'); } catch { /* blocked */ } return !v; });
+    const advOpen = false; // Advanced transition tools removed (remove-37)
     const [tStyle, setTStyle] = useState<'32bar' | 'classic'>(() => { try { return localStorage.getItem('gate31.autoset.style') === 'classic' ? 'classic' : '32bar'; } catch { return '32bar'; } });
     const [loopsOpen, setLoopsOpen] = useState(() => { try { return localStorage.getItem('gate31.studio.loopsOpen') === '1'; } catch { return false; } });
     useEffect(() => { engine.studioBpm = active && joins.length ? setBpm : null; return () => { engine.studioBpm = null; }; }, [active, setBpm, joins.length, engine]);
@@ -767,7 +766,6 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     {([['xfade', 'VOLUME'], ['filter', 'FILTER'], ['eqLow', 'LOW'], ['eqMid', 'MID'], ['eqHigh', 'HIGH']] as const).map(([k, l]) => <button key={k} type="button" className={'g-btn tiny' + (curveLane === k ? ' on' : '')} aria-pressed={curveLane === k} onClick={() => setCurveLane(k)}>{l}</button>)}
                     <button type="button" className="g-btn tiny" title="Zoom the timeline to this transition" onClick={() => zoomToJoin(openJ)}>FOCUS</button>
                     </span>}
-                {dock === 'transition' && <button type="button" className={'g-btn tiny' + (advOpen ? ' on' : '')} aria-expanded={advOpen} title="Shows the extra tools: length, styles, bass timing, curves, effects. Not needed for a good result: Gate 31 sets the blend by itself." onClick={toggleAdv}>{advOpen ? 'HIDE ADVANCED' : 'ADVANCED'}</button>}
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {plainName(metas[openJ]?.name ?? "")} → {plainName(metas[openJ + 1]?.name ?? "")}</span>}
             </div>
             {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>

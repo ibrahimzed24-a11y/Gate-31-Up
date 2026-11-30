@@ -482,54 +482,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         : 'A blend between the two tracks, set by Gate 31 where both have drums.'}</p>
                     <p className="g-simplefacts">Tempo {spec.masterBpm.toFixed(1)} BPM · mix length {fmt(tl.duration)}</p>
                 </section>}
-                {advanced && <section className="g-tcard" aria-label="Type and position"><h3 className="g-tctitle">TYPE AND POSITION</h3>
-                <div className="g-cardx g-cardhead">
-                <div className="g-row" style={{ fontSize: 12, color: 'var(--ink2)' }}>
-                    <span>Blend: <b>{spec.lengthBeats} beats</b></span><span>Start: beat <b>{Math.round(spec.startBeatA * 10) / 10}</b> of A</span>
-                    <span>B slide: <b>{spec.slideBeats > 0 ? '+' : ''}{spec.slideBeats}</b> beats</span>
-                    <span>Tempo: <b>{spec.masterBpm.toFixed(1)}</b> BPM (B at {((tl.rateB) * 100).toFixed(1)}%{Math.abs(tl.rateB - 1) > 0.002 ? (engine.hqActive() ? ', key kept by HQ stretch' : ', pitch follows tempo') : ''})</span>
-                    <span>Mix: <b>{fmt(tl.duration)}</b></span>
-                </div>
-                {showAdv && <div className="g-row" style={{ marginTop: 6 }}>
-                    <label className="g-theme"><span className="g-klabel">LOCK</span><button type="button" role="switch" aria-checked={spec.locked} aria-label="Lock this transition" className={'g-switch' + (spec.locked ? ' on' : '')} onClick={() => setSpec({ ...spec, locked: !spec.locked })}><i /></button></label>
-                    <select className="g-in" aria-label="Transition preset" value={presetName} onChange={(e) => {
-                        const ch = CHAINS.find((c) => 'chain:' + c.id === e.target.value);
-                        if (ch) { setPresetName(''); if (!spec.locked) { stopPreview(); setSpec(applyChain(spec, ch)); } return; }
-                        const p = presets.find((x) => x.name === e.target.value); setPresetName(e.target.value);
-                        if (p && !spec.locked) setSpec(applyPreset(spec, p));
-                    }}>
-                        <option value="">Preset…</option>
-                        {presets.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.lengthBeats}b)</option>)}
-                    </select>
-                    <button type="button" className="g-btn tiny" onClick={() => {
-                        const name = prompt('Preset name:', spec.name); if (!name) return;
-                        setPresets(savePreset({ name, lengthBeats: spec.lengthBeats, slideBeats: spec.slideBeats, curves: JSON.parse(JSON.stringify(spec.curves)), fx: JSON.parse(JSON.stringify(spec.fx)), plugins: JSON.parse(JSON.stringify(spec.plugins ?? [])), bassSwapBeat: spec.bassSwapBeat }));
-                        setPresetName(name); setStatus(`Transition preset "${name}" saved on this device.`);
-                    }}>SAVE PRESET</button>
-                    {presetName && <button type="button" className="g-btn tiny" onClick={() => { setPresets(deletePreset(presetName)); setPresetName(''); }}>DELETE</button>}
-                    <span className="g-nudge" role="group" aria-label="Nudge the blend">
-                        <button type="button" className="g-btn tiny" title="Blend 1 beat earlier" disabled={spec.locked} onClick={() => nudge('start', -1)}>◀</button>
-                        <span>BLEND</span>
-                        <button type="button" className="g-btn tiny" title="Blend 1 beat later" disabled={spec.locked} onClick={() => nudge('start', 1)}>▶</button>
-                    </span>
-                    <span className="g-nudge" role="group" aria-label="Nudge track B">
-                        <button type="button" className="g-btn tiny" title="Track B 1 beat earlier" disabled={spec.locked} onClick={() => nudge('slide', -1)}>◀</button>
-                        <span>TRACK B</span>
-                        <button type="button" className="g-btn tiny" title="Track B 1 beat later" disabled={spec.locked} onClick={() => nudge('slide', 1)}>▶</button>
-                    </span>
-                    <Tip className="g-keyhelp" label="Keyboard shortcuts" text="Space plays. Arrows nudge the blend, Shift = a bar. Alt + arrows slide the next track.">?</Tip>
-                    <span className="g-sp" />
+                <section className="g-tcard" aria-label="Position"><h3 className="g-tctitle">POSITION</h3>
+                <div className="g-row">
                     <button type="button" className="g-btn" title="Load this pair on the live decks and switch to the DJ view" onClick={() => { stopPreview(); onLoadDecks(itemA, itemB); }}>OPEN IN LIVE</button>
-                </div>}
-                </div>
-                <div className="g-posrow g-ready" role="group" aria-label="Ready-made transitions"><span className="g-klabel">READY-MADE</span>
-                    <button type="button" role="switch" aria-checked={autoCh} className={'g-btn tiny g-autosw' + (autoCh ? ' on' : '')} title="AUTO: new transitions get the suggested ready-made chain by themselves (a draft guess from the two genres). Saved transitions are never changed. Turn off to start every new transition empty." onClick={() => { setAutoChain(!autoCh); setAutoCh(!autoCh); }}>AUTO {autoCh ? 'ON' : 'OFF'}</button>
-                    {CHAINS.map((c) => <button key={c.id} type="button" className={'g-btn tiny g-pos' + (chainId === c.id ? ' on' : '') + (sugChain === c.id ? ' sug' : '')} aria-pressed={chainId === c.id} disabled={spec.locked}
-                        title={(sugChain === c.id ? 'Suggested for these two tracks (a draft guess from their genres). ' : '') + c.steps.map((x) => x.note).filter(Boolean).join('. ')} onClick={() => { stopPreview(); setPresetName(''); setChainId(c.id); setSpec(applyChain(spec, c)); }}>{c.name}<i>{c.bars} bars</i>{sugChain === c.id && <em className="g-sugtag">suggested</em>}</button>)}
-                    {cands.length > 0 && <span className="g-readytools">
-                    <button type="button" className="g-btn tiny g-autopick" disabled={spec.locked} title="Apply the best-scoring position" onClick={() => { stopPreview(); setSpec({ ...spec, ...candidateFields(cands[0], itemA!.meta, itemB!.meta) }); }}>AUTO PICK</button>
-                    {([['A', itemA], ['B', itemB]] as const).map(([w, it]) => it && <span key={w} className="g-poswrap"><button type="button" className="g-btn tiny" disabled={spec.locked} title={`The 1 of track ${w} sits on the wrong beat: move its bar line one beat later. Saved with the track.`} onClick={() => barPlus(w)}>{w} Bar +1</button>{!downbeats(it.meta).sure && <Tip label={`Bar line uncertain on ${w}`} text={`The bar line of track ${w} is a best guess. If the beats feel one beat off, press ${w} Bar +1.`}>~</Tip>}</span>)}
-                    </span>}
                 </div>
                 {cands.length > 0 && <div className="g-posrow" role="group" aria-label="Suggested transition positions">
                     <span className="g-klabel">POSITION</span>
@@ -544,15 +499,6 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 {(() => { const k = cands.findIndex((c) => { const f = candidateFields(c, itemA!.meta, itemB!.meta); return spec.startBeatA === f.startBeatA && spec.bInBeat === f.bInBeat && spec.lengthBeats === f.lengthBeats; }); if (k < 0) return null;
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
-                </section>}
-                {advanced && <section className="g-tcard" aria-label="Plugins and takes"><h3 className="g-tctitle">PLUGINS AND TAKES</h3>{slotPlugins}
-</section>}
-                <section className="g-tcard g-tcplay" aria-label="Play and export">
-                        <div className="g-btnrow">
-                            <button type="button" className={'g-btn dark accent' + (playing ? ' live' : '')} onClick={() => (playing ? stopPreview() : void play(0))}>{playing ? 'STOP' : 'PLAY MIX'}</button>
-                            <button type="button" className="g-btn dark" disabled={!!busy} onClick={() => void exportWav()}>{busy || 'EXPORT WAV'}</button>
-                        </div>
-                <span className="g-klabel" title="The transition never changes the audio files: the blend is data, rendered on play and export">NON-DESTRUCTIVE</span>
                 </section>
                 </div>
             </>}
