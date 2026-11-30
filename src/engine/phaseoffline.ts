@@ -69,23 +69,36 @@ export function xcPieces(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; ra
     }
     return out;
 }
-/** Long blends (32 bars and up): the 4 big pieces can each hold a break with no kick, so none matches. Here the blend is cut into short windows (about 8 s), each band is tried in each window,
- *  windows whose match is clearly above noise vote, and the MEDIAN lag is used when at least 3 windows (and at least half of the voting ones) agree within 10 ms. No slope is fitted. */
-export const XC_WIN_SEC = 8, XC_AGREE_MS = 10, XC_MIN_WINDOWS = 3;
+/** Long blends (32 bars and up): the 4 big pieces can each hold a break with no kick, and drift inside a 15 s piece smears its match below the noise
+ *  threshold. Here the blend is cut into short windows (about 8 s), each band is tried in each window, and windows whose match is clearly above noise vote.
+ *  The votes are fitted as offset = c0 + slope * t (peak-weighted least squares, one outlier-drop and refit): two grids that disagree on tempo draw a LINE,
+ *  not a constant, so a median-over-votes rule refused exactly the pairs that needed a small rate trim. Kept when at least 3 windows (and at least half of
+ *  the voting ones) sit within 15 ms of the line and the residual stays under 15 ms. A line that needs more than MAX_RATE or XC_MAX_SHIFT is beyond the
+ *  safe correction caps: NOT verified, no correction (clamping a too-big fit flips the sign of the error without shrinking it - measured on a REAL pair).
+ *  The phaseReport never-worse rule re-measures the corrected timeline (shift AND rate) and drops a fix that does not help. */
+export const XC_WIN_SEC = 8, XC_LINE_MS = 15, XC_MIN_WINDOWS = 3;
 export function measurePhaseWindows(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
     const span = tl.wallEnd - tl.wallB0; if (!(span >= 3 * XC_WIN_SEC)) return NO_CORR;
     const count = Math.min(24, Math.floor(span / XC_WIN_SEC));
-    const votes: { lag: number; peak: number }[] = [];
+    const votes: { x: number; o: number; w: number }[] = [];
     for (const full of [true, false]) {
         const ps = xcPieces(A, B, tl, full, count);
-        ps.forEach((q) => { if (q.peak >= XC_MIN_PEAK && Math.abs(q.lagMs) < XC_LAG * 1000 - 12) votes.push({ lag: q.lagMs, peak: q.peak }); });
+        ps.forEach((q, i) => { if (q.peak >= XC_MIN_PEAK && Math.abs(q.lagMs) < XC_LAG * 1000 - 12) votes.push({ x: (i + 0.5) * span / count, o: q.lagMs / 1000, w: q.peak }); });
     }
     if (votes.length < XC_MIN_WINDOWS) return NO_CORR;
-    const med = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2; };
-    const m0 = med(votes.map((v) => v.lag)), agree = votes.filter((v) => Math.abs(v.lag - m0) <= XC_AGREE_MS);
-    if (agree.length < XC_MIN_WINDOWS || agree.length * 2 < votes.length) return NO_CORR;
-    const m = med(agree.map((v) => v.lag)), c0 = Math.max(-XC_MAX_SHIFT, Math.min(XC_MAX_SHIFT, m / 1000));
-    return { rateMul: 1, dBin: c0 * tl.rateB, pairs: agree.length, offsetMs: c0 * 1000, slopePpm: 0 };
+    const fit = (vs: { x: number; o: number; w: number }[]) => {
+        const W = vs.reduce((s, v) => s + v.w, 0), mx = vs.reduce((s, v) => s + v.w * v.x, 0) / W, mo = vs.reduce((s, v) => s + v.w * v.o, 0) / W;
+        let sxx = 0, sxo = 0; for (const v of vs) { sxx += v.w * (v.x - mx) ** 2; sxo += v.w * (v.x - mx) * (v.o - mo); }
+        const slope = sxx > 0 ? sxo / sxx : 0; return { c0: mo - slope * mx, slope };
+    };
+    let f = fit(votes);
+    const near = votes.filter((v) => Math.abs(v.o - (f.c0 + f.slope * v.x)) * 1000 <= XC_LINE_MS);
+    if (near.length < XC_MIN_WINDOWS || near.length * 2 < votes.length) return NO_CORR; // no single line explains the votes: do not guess
+    f = fit(near);
+    let rms = 0; for (const v of near) rms += (v.o - (f.c0 + f.slope * v.x)) ** 2; rms = Math.sqrt(rms / near.length) * 1000;
+    if (rms > XC_LINE_MS) return NO_CORR; // the line still does not hold: do not guess
+    if (Math.abs(f.slope) > MAX_RATE || Math.abs(f.c0) > XC_MAX_SHIFT) return NO_CORR; // beyond the safe correction caps: refuse, never clamp
+    return { rateMul: 1 + f.slope, dBin: f.c0 * tl.rateB, pairs: near.length, offsetMs: f.c0 * 1000, slopePpm: f.slope * 1e6 };
 }
 export function measurePhaseXC(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
     const x = measurePhaseXC4(A, B, tl); return x.pairs ? x : measurePhaseWindows(A, B, tl);
@@ -121,7 +134,7 @@ export interface PhaseReport { measured: boolean; beforeMs: number | null; after
 export function phaseReport(A: AudioBuffer, B: AudioBuffer, tl: PhaseTl): PhaseReport {
     const c = measurePhase(A, B, tl);
     if (!c.pairs) return { measured: false, beforeMs: null, afterMs: null, applied: false, within10: false, corr: NO_CORR };
-    const after = measurePhase(A, B, { ...tl, tBin: tl.tBin + c.dBin });
+    const after = measurePhase(A, B, { ...tl, tBin: tl.tBin + c.dBin, rateB: tl.rateB * c.rateMul }); // re-measure exactly what timeline() would play: shift AND rate
     const afterMs = after.pairs ? after.offsetMs : 0;
     if (Math.abs(afterMs) > Math.abs(c.offsetMs)) return { measured: true, beforeMs: c.offsetMs, afterMs: c.offsetMs, applied: false, within10: Math.abs(c.offsetMs) <= 10, corr: NO_CORR };
     return { measured: true, beforeMs: c.offsetMs, afterMs, applied: true, within10: Math.abs(afterMs) <= 10, corr: c };

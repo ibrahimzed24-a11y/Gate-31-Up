@@ -95,3 +95,29 @@ describe('R29 the peel (his 1:56am recipe; lanes exact by construction, sound NO
         expect(worstDipDb(predictedLevel(c, eq, eq))).toBeGreaterThanOrEqual(-3.5);
     });
 });
+
+describe('golden-rule placement in the picker (SYNTHETIC metas, strict)', () => {
+    it('applyPick with metas places a bar-length Blend inside drum-backed spans of both tracks', async () => {
+        const { applyPick } = await import('../src/engine/picker');
+        const a = meta('a', 120, [{ from: 100, to: 300 }]), b = meta('b', 120, [{ from: 20, to: 200 }]);
+        const s = applyPick(defaultSpec(a, b), 'blend', 128, { a, b });
+        const sA = 0.1 + s.startBeatA * 0.5, sB = 0.1 + s.bInBeat * 0.5; // 120 bpm: 0.5 s per beat
+        expect(sA).toBeGreaterThanOrEqual(100 - 0.01); expect(sA + 64).toBeLessThanOrEqual(300 + 0.01);
+        expect(sB).toBeGreaterThanOrEqual(20 - 0.01); expect(sB + 64).toBeLessThanOrEqual(200 + 0.01);
+        expect(s.lengthBeats).toBe(128);
+    });
+    it('applyPick without metas keeps the picked position (position honesty unchanged)', async () => {
+        const { applyPick } = await import('../src/engine/picker');
+        const a = meta('a', 120, [{ from: 100, to: 300 }]), b = meta('b', 120, [{ from: 20, to: 200 }]);
+        const s0 = defaultSpec(a, b);
+        const s = applyPick(s0, 'blend', 128);
+        expect(s.startBeatA).toBe(s0.startBeatA); expect(s.bInBeat).toBe(s0.bInBeat);
+    });
+    it('applyPick with metas but no drum-backed spot long enough keeps the picked position', async () => {
+        const { applyPick } = await import('../src/engine/picker');
+        const a = meta('a', 120, [{ from: 100, to: 120 }]), b = meta('b', 120, [{ from: 20, to: 200 }]); // A's span is 20 s, 128 beats need 64 s
+        const s0 = defaultSpec(a, b);
+        const s = applyPick(s0, 'blend', 128, { a, b });
+        expect(s.startBeatA).toBe(s0.startBeatA); expect(s.bInBeat).toBe(s0.bInBeat);
+    });
+});

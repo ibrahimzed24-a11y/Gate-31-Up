@@ -136,10 +136,10 @@ export function plainOnDrums(a: TrackMeta, b: TrackMeta, base: TransitionSpec): 
     if (!inTrusted(sa.spans, aS, aS + lenA) || !inTrusted(sb.spans, bS, bS + lenB)) return null;
     return { ...base, startBeatA, bInBeat };
 }
-/** R25: the fixed 32-bar blend (128 beats) placed so the WHOLE window lies inside drum-backed (rhythm) spans of both tracks: the latest such spot in A, the earliest in B. null when either track has no span that long (golden rule: then no 32-bar blend here). */
-export function thirtyTwoBarOnDrums(a: TrackMeta, b: TrackMeta, base: TransitionSpec): TransitionSpec | null {
+/** the beat window for a blend of `beats` beats placed so the WHOLE window lies inside drum-backed (rhythm) spans of both tracks: the latest such spot in A, the earliest in B. null when either track has no span that long (golden rule). */
+export function drumWindowBeats(a: TrackMeta, b: TrackMeta, beats: number): { startBeatA: number; bInBeat: number } | null {
     const sa = blendSpans(a), sb = blendSpans(b); if (!sa || !sb || !(a.bpm > 0) || !(b.bpm > 0)) return null;
-    const lenA = BEATS_32 * 60 / a.bpm, lenB = BEATS_32 * 60 / b.bpm;
+    const lenA = beats * 60 / a.bpm, lenB = beats * 60 / b.bpm;
     let tA: number | null = null, tB: number | null = null;
     for (let i = sa.spans.length - 1; i >= 0 && tA === null; i--) { const s = sa.spans[i]; if (s.to - s.from >= lenA + 0.5) tA = s.to - lenA - 0.25; }
     for (let i = 0; i < sb.spans.length && tB === null; i++) { const s = sb.spans[i]; if (s.to - s.from >= lenB + 0.5) tB = s.from + 0.25; }
@@ -147,7 +147,12 @@ export function thirtyTwoBarOnDrums(a: TrackMeta, b: TrackMeta, base: Transition
     const startBeatA = Math.round((tA - a.firstBeat) * a.bpm / 60), bInBeat = Math.max(0, Math.round((tB - b.firstBeat) * b.bpm / 60));
     const aS = a.firstBeat + startBeatA * 60 / a.bpm, bS = b.firstBeat + bInBeat * 60 / b.bpm;
     if (!inTrusted(sa.spans, aS, aS + lenA) || !inTrusted(sb.spans, bS, bS + lenB)) return null;
-    return apply32({ ...base, startBeatA, bInBeat, name: '32-bar blend' });
+    return { startBeatA, bInBeat };
+}
+/** R25: the fixed 32-bar blend (128 beats) placed so the WHOLE window lies inside drum-backed (rhythm) spans of both tracks. null when either track has no span that long (golden rule: then no 32-bar blend here). */
+export function thirtyTwoBarOnDrums(a: TrackMeta, b: TrackMeta, base: TransitionSpec): TransitionSpec | null {
+    const p = drumWindowBeats(a, b, BEATS_32); if (!p) return null;
+    return apply32({ ...base, ...p, name: '32-bar blend' });
 }
 /** the transition for one pair. Golden rule (Ibrahim): a transition happens only where BOTH tracks have drums on the beat. When no such spot exists the pair gets a plain crossfade and the text says so. */
 export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number, mode: '32bar' | 'classic' = '32bar'): { spec: TransitionSpec; what: string; onDrums: boolean | null } {

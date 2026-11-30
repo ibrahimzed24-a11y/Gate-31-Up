@@ -1,6 +1,8 @@
 // Transition picker: one of the listed shapes and a length, built as mixer automation lanes (the same data the preview and the WAV export play).
 import { startShape, START_SHAPE_LABELS, type StartShapeKind } from './lanes';
 import type { TransitionSpec } from './studio';
+import { drumWindowBeats } from './autoset';
+import type { TrackMeta } from './engine';
 
 /** Ibrahim 11:01 PM: Blend and Bass swap are ONE choice (volumes cross, bass changes hands in the middle). The picker shows it once, as Blend; the 'bassSwap' lanes stay in the engine, identical, for old specs and tests. */
 export const PICK_KINDS: StartShapeKind[] = ['blend', 'filterBlend', 'echoOut', 'loopBuild'];
@@ -20,8 +22,15 @@ export function lengthFits(beats: number, startBeatA: number, bInBeat: number, a
     return { ok: true, why: '' };
 }
 
-/** the spec with this shape and length: lanes replace the old curves, so preview and export play exactly the picked shape */
-export function applyPick(spec: TransitionSpec, kind: StartShapeKind, beats: number): TransitionSpec {
+/** the spec with this shape and length: lanes replace the old curves, so preview and export play exactly the picked shape.
+ *  Golden rule: with the two track metas given, a bar-length Blend is placed where BOTH tracks have drums (same placement AUTO SET uses);
+ *  without a drum-backed spot long enough, the picked position stays and the alignment text stays honest. */
+export function applyPick(spec: TransitionSpec, kind: StartShapeKind, beats: number, metas?: { a: TrackMeta; b: TrackMeta }): TransitionSpec {
     if (!lengthsFor(kind).includes(beats)) throw new Error(`${kind} cannot be ${beats} beats`);
-    return { ...spec, lengthBeats: beats, slideBeats: 0, version: 2, lanes: startShape(kind, beats), pickKind: kind, name: `${pickLabel(kind)} ${lengthLabel(beats)}` };
+    const next: TransitionSpec = { ...spec, lengthBeats: beats, slideBeats: 0, version: 2, lanes: startShape(kind, beats), pickKind: kind, name: `${pickLabel(kind)} ${lengthLabel(beats)}` };
+    if (metas && (kind === 'blend' || kind === 'bassSwap') && (BAR_LENGTHS_BEATS as readonly number[]).includes(beats)) {
+        const p = drumWindowBeats(metas.a, metas.b, beats);
+        if (p) return { ...next, ...p };
+    }
+    return next;
 }
