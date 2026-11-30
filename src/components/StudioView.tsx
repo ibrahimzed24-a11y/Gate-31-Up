@@ -1,7 +1,7 @@
 'use client';
 import { Tip } from './Tip';
 import { phaseReport, alignText, type PhaseReport } from '../engine/phaseoffline';
-import { PICK_KINDS, lengthsFor, lengthLabel, lengthFits, applyPick, pickLabel } from '../engine/picker';
+import { PICK_KINDS, lengthsFor, lengthLabel, lengthFits, applyPick, pickLabel, shownKind } from '../engine/picker';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
 import { sectionBlend } from '../engine/sections';
@@ -533,7 +533,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
                 </section>
                 <section className="g-tcard g-picker" aria-label="Transition shape and length"><h3 className="g-tctitle">TRANSITION</h3>
-                    {(() => { const kind = (spec.pickKind as import('../engine/lanes').StartShapeKind | undefined) ?? null;
+                    {(() => { const kind = shownKind(spec.pickKind as import('../engine/lanes').StartShapeKind | undefined);
                         const beatSec = 60 / ((itemA.meta.bpm || 120)), totA = (itemA.meta.duration - itemA.meta.firstBeat) / beatSec, totB = (itemB.meta.duration - itemB.meta.firstBeat) / (60 / (itemB.meta.bpm || 120));
                         const vA = spec.lanes?.find((l) => l.control === 'volume' && l.deck === 'A'), vB = spec.lanes?.find((l) => l.control === 'volume' && l.deck === 'B'), L = Math.max(1, spec.lengthBeats);
                         const path = (pts?: { beat: number; value: number }[]) => pts ? pts.map((q, i) => `${i ? 'L' : 'M'}${(q.beat / L * 200).toFixed(1)} ${(30 - q.value * 28).toFixed(1)}`).join(' ') : '';

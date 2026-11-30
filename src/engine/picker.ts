@@ -2,7 +2,10 @@
 import { startShape, START_SHAPE_LABELS, type StartShapeKind } from './lanes';
 import type { TransitionSpec } from './studio';
 
-export const PICK_KINDS: StartShapeKind[] = ['blend', 'bassSwap', 'filterBlend', 'echoOut', 'loopBuild'];
+/** Ibrahim 11:01 PM: Blend and Bass swap are ONE choice (volumes cross, bass changes hands in the middle). The picker shows it once, as Blend; the 'bassSwap' lanes stay in the engine, identical, for old specs and tests. */
+export const PICK_KINDS: StartShapeKind[] = ['blend', 'filterBlend', 'echoOut', 'loopBuild'];
+/** an old spec built as Bass swap shows as the combined Blend */
+export const shownKind = (k: StartShapeKind | null | undefined): StartShapeKind | null => (k === 'bassSwap' ? 'blend' : k ?? null);
 /** lengths in beats: 8, 16, 32 for every shape; Blend and Bass swap also 16 and 32 BARS (64 and 128 beats) */
 export const BEAT_LENGTHS = [8, 16, 32] as const;
 export const BAR_LENGTHS_BEATS = [64, 128] as const;

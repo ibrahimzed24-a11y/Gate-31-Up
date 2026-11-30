@@ -33,3 +33,11 @@ describe('transition picker (SYNTHETIC tracks)', () => {
         const a = meta('a', 124, 400); expect(() => applyPick(defaultSpec(a, a), 'echoOut', 64)).toThrow();
     });
 });
+
+import { shownKind } from '../src/engine/picker';
+describe('one combined Blend (Ibrahim 11:01 PM)', () => {
+    it('the picker lists 4 shapes, no duplicate Bass swap, and an old Bass swap spec shows as Blend', () => {
+        expect(PICK_KINDS).toEqual(['blend', 'filterBlend', 'echoOut', 'loopBuild']);
+        expect(shownKind('bassSwap')).toBe('blend'); expect(shownKind('echoOut')).toBe('echoOut'); expect(shownKind(undefined)).toBeNull();
+    });
+});
