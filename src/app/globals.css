@@ -897,3 +897,5 @@ body { background: var(--bg); }
 /* an empty set: the canvas is only the ruler tall and the scroller clips below it, so give it room for the message */
 .g-tlcanvas:has(.g-tlempty) { min-height: 150px; }
 .g-tlscroll:has(.g-tlempty) { overflow-y: hidden; }
+/* Mixing help text: its own class, the shared .g-hint is hidden by several layout rules */
+.g-mixtext { display: block; color: var(--ink2); font-size: 13px; line-height: 1.4; margin: 2px 0 6px; }

@@ -585,7 +585,7 @@ export function App() {
         </>}
         {mixHelpOpen && <div className="g-set-bg" role="dialog" aria-modal="true" aria-label="Mixing help"><div className="g-set">
             <div className="g-set-top"><span className="g-ptitle">MIXING HELP</span><button type="button" className="g-x" onClick={() => setMixHelpOpen(false)}>Close</button></div>
-            <section className="g-set-sec"><p className="g-hint">Auto-sync matches the tempo of the second track to the first one when you press PLAY. You can also lock one BPM for the whole set.</p>
+            <section className="g-set-sec"><p className="g-mixtext">Auto-sync matches the tempo of the second track to the first one when you press PLAY. You can also lock one BPM for the whole set.</p>
                 <div className="g-set-row"><button type="button" className={'g-btn tiny' + (syncOn ? ' on' : '')} aria-pressed={syncOn} onClick={() => setSyncOn(true)}>Auto-sync ON</button><button type="button" className={'g-btn tiny' + (!syncOn ? ' on' : '')} aria-pressed={!syncOn} onClick={() => setSyncOn(false)}>OFF</button></div>
                 <div className="g-set-row"><input type="number" className="g-in" disabled={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className={'g-btn tiny' + (lockOn ? ' on' : '')} onClick={() => applyLock(!lockOn, Math.max(60, Math.min(200, lockVal)))}>{lockOn ? 'BPM locked' : 'Lock this BPM'}</button></div>
                 <div className="g-set-row"><button type="button" className="g-btn tiny" onClick={() => { setMixHelpOpen(false); setGuide(0); }}>Start the quick guide</button></div></section>
