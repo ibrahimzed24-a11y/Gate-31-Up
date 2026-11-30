@@ -645,7 +645,7 @@ body { background: var(--bg); }
   .g-lib .g-import { flex-wrap: wrap !important; gap: 6px 8px; row-gap: 6px; align-items: center; }
   .g-lib .g-import .g-mpreset { margin-left: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .g-lib .g-sortchips { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
-  .g-lib .g-list > .g-track { display: grid !important; grid-template-columns: minmax(0, 1fr) 76px 64px 92px 66px 64px 64px; align-items: center; column-gap: 8px; height: 46px; min-height: 46px; max-height: 46px; padding: 0 8px !important; overflow: hidden; box-sizing: border-box; }
+  .g-lib .g-list > .g-track { display: grid !important; grid-template-columns: minmax(0, 1fr) 76px 64px 92px 66px 64px 64px; align-items: center; column-gap: 8px; height: 58px; min-height: 58px; max-height: 58px; padding: 0 8px !important; overflow: hidden; box-sizing: border-box; }
   .g-lib .g-list > .g-track > .g-tn { display: flex; align-items: center; gap: 8px; min-width: 0; grid-column: auto; }
   .g-lib .g-list > .g-track .g-tt { min-width: 0; flex: 1 1 auto; }
   .g-lib .g-list > .g-track .g-tt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.25; }
@@ -901,3 +901,5 @@ body { background: var(--bg); }
 .g-mixtext { display: block; color: var(--ink2); font-size: 13px; line-height: 1.4; margin: 2px 0 6px; }
 /* library rows: chips wrap onto a second line when the row is narrow (desktop panel clipped the LUFS chip) */
 .g-librow .g-trusts { flex-wrap: wrap !important; overflow: visible; white-space: normal; row-gap: 2px !important; }
+/* Live library rows (desktop): the row is 58 px so the trust chips fit under the name; the chip row keeps full opacity */
+.g-lib .g-list > .g-track .g-tt .g-trusts, .g-lib .g-list > .g-track .g-tt .g-trusts .g-trust { opacity: 1; overflow: visible; }
