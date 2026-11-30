@@ -435,7 +435,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 const b0 = performance.now();
                 const nh = await buildSet(ctx, tracks, joins, out, engine.stretchFn, T, at) as OutHandle; nh.out = out;
                 buildMsRef.current = performance.now() - b0;
-                (window as unknown as { __g31playT?: unknown }).__g31playT = { seek, decodeMs, buildMs: Math.round(buildMsRef.current), tracks: tracks.length, tries };
+                (window as unknown as { __g31dbg?: unknown }).__g31dbg = nh;
+                (window as unknown as { __g31playT?: unknown }).__g31playT = { seek, decodeMs, buildMs: Math.round(buildMsRef.current), tracks: tracks.length, tries, T, at, nowAfterBuild: ctx.currentTime, late: builtLate(ctx.currentTime, T) };
                 if (builtLate(ctx.currentTime, T)) { nh.stop(); try { out.disconnect(); } catch { /* */ } continue; } // built too late to land on the playhead: retry with more lead
                 out.gain.setValueAtTime(0, T); out.gain.linearRampToValueAtTime(1, T + 0.02);
                 h = nh;

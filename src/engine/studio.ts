@@ -304,10 +304,11 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
         // Measured (offline render, 126->120 BPM click grid): with addBuffers preloaded, the worklet
         // anchors source position `input` AT `output` time - any pre-delay shows up as audio that far EARLY.
         // So schedule the anchor exactly at the intended wall time.
-        st.schedule({ output: Math.max(0, startWall), active: true, input: Math.max(0, startSrc), rate, semitones: tr.semis || 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
-        if (loop && loop.srcEnd > startSrc) { // loop extension: when the source reaches srcEnd, jump back to srcStart and repeat until stopWall
-            const seg = (loop.srcEnd - loop.srcStart) / rate; for (let k = 0, t = startWall + (loop.srcEnd - startSrc) / rate; t < stopWall && k < 64; k++, t += seg) st.schedule({ output: t, active: true, input: loop.srcStart, rate, semitones: tr.semis || 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
-        }
+        // Loop extension: the worklet's own loop (input wraps from loopEnd back to loopStart, position stays continuous), set on the ONE segment.
+        // Never call schedule() a second time here: each call drops every segment whose output time is still ahead of the worklet clock,
+        // so a later segment erased the start of a track that begins in the future (a click-to-play lead) and the track stayed silent until the loop point.
+        const lp = loop && loop.srcEnd > startSrc ? loop : null;
+        st.schedule({ output: Math.max(0, startWall), active: true, input: Math.max(0, startSrc), rate, semitones: tr.semis || 0, tonalityHz: 14000, loopStart: lp ? lp.srcStart : 0, loopEnd: lp ? lp.srcEnd : 0 });
         const left = loop ? Infinity : (tr.buf.duration - startSrc) / rate;
         // The stop must fire when the context clock reaches startWall + the playing length, NOT that length after now: a track that starts minutes into the set
         // used to be stopped before (or soon after) it began, so later tracks of a long set were silent (found Nov 30). stopDelayMs is unit tested.

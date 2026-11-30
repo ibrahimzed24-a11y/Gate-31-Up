@@ -269,7 +269,7 @@ export function buildSetFxBus(
 export async function buildSet(
     ctx: BaseAudioContext, tracks: StudioTrack[], joins: TransitionSpec[], dest: AudioNode,
     stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, t0Real = 0.05, seek = 0,
-): Promise<StudioHandle> {
+): Promise<StudioHandle & { dbg?: unknown }> {
     // seek: start playing `seek` seconds into the set. The timeline origin moves back by seek;
     // each track that is already running starts now, at the matching source offset.
     const t0 = t0Real - seek;
@@ -305,7 +305,7 @@ export async function buildSet(
     const taps = nodes.some((_, i) => i < nJ && jp[i]?.length) ? nodes.map((nd) => new Tap(ctx, nd.out, fxBus.input)) : [];
     const plugs = taps.length ? joins.map((j, i) => buildPluginBus(ctx, jp[i], t0 + plan.joinStart[i], plan.tls[i].beatLenMaster, { a: taps[i], b: taps[i + 1], aPre: nodes[i].filt }, helperOn(j.echoChecks, 'echoChecks'))) : [];
     return {
-        duration: plan.duration, timeline: plan.tls[0], startedAt: t0,
+        duration: plan.duration, timeline: plan.tls[0], startedAt: t0, dbg: { nodes, hps },
         stop: () => { nodes.forEach((nd) => nd.stop()); fxBus.stop(); plugs.forEach((h) => h.stop()); },
         elapsed: (now: number) => Math.max(0, Math.min(plan.duration, now - t0)),
     };
