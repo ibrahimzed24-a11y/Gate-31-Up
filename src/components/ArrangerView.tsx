@@ -19,7 +19,7 @@ import {
     TransitionSpec, TransitionCurves, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS, newTransId, savePreset,
 } from '../engine/studio';
 import { onsetsIn, measurePhase } from '../engine/phaseoffline';
-import { timeline } from '../engine/studio';
+import { timeline, prewarmStretch } from '../engine/studio';
 import * as T32 from '../engine/transition32';
 import * as HM from '../engine/harmony';
 import { leadSeconds, builtLate } from '../engine/seeklead';
@@ -413,7 +413,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const busyRef = useRef(false), pendingSeekRef = useRef(0);
     const playSet = async (seek = 0) => {
         const handoff = seek < 0 || (playing && seek > 0 && !!handleRef.current); // an edit rebuild (seek < 0) or a click-to-seek while playing: crossfade, never a hard cut
-        if (playing && !seek) { stopSet(); return; }
+        if (!seek && handleRef.current) { stopSet(); return; } // the handle, not the React flag, says whether a set is sounding: a stale flag made the first PLAY SET after OPEN IN LIVE a no-op
         if (metas.length < 2 || joins.length !== metas.length - 1) return;
         if (preparing || busyRef.current) { if (seek > 0) pendingSeekRef.current = seek; return; } // a click during a build is kept (the last one wins) and runs when the build ends, never dropped
         busyRef.current = true;
@@ -458,6 +458,20 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         else if (dirtyRef.current) { dirtyRef.current = false; void liveRebuild(); }
     };
     const playSetRef = useRef(playSet); playSetRef.current = playSet;
+    // OPEN IN LIVE hands the sound to the live decks: the set preview must not keep running underneath them
+    const openLive = (a: StudioItem, b: StudioItem) => { pendingSeekRef.current = 0; stopSet(); onLoadDecks(a, b); };
+    // pre-load every track of the set into a stretch worklet while nothing plays, so the first click does not pay for the resample and copy
+    useEffect(() => {
+        let dead = false;
+        const t = setTimeout(() => { (async () => {
+            for (const id of trackIds) {
+                if (dead || handleRef.current || busyRef.current || !engine.ctx) return;
+                const it = items.find((i) => i.meta.id === id); if (!it) continue;
+                try { const buf = await bufFor(it); if (dead || handleRef.current || busyRef.current) return; await prewarmStretch(engine.ctx, buf, engine.stretchFn); } catch { /* warming is only an optimisation */ }
+            }
+        })(); }, 400);
+        return () => { dead = true; clearTimeout(t); };
+    }, [trackIds, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const exportSet = async () => {
         if (metas.length < 2 || joins.length !== metas.length - 1 || exportPct !== null) return;
@@ -781,7 +795,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded advanced={advOpen}
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
-                    onLoadDecks={onLoadDecks} onGridEdit={onGridEdit}
+                    onLoadDecks={openLive} onGridEdit={onGridEdit}
                     slotPlugins={<>
 
                 
@@ -791,7 +805,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             {dock === 'auto' && <div className="g-dockbody g-autopanel">{assistants}</div>}
             {dock === 'decks' && <div className="g-dockbody g-dockdecks">
                 
-                <button type="button" className="g-btn" disabled={openJ === null || !joins[openJ ?? 0]} onClick={() => { if (openJ === null) return; const a = items.find((i) => i.meta.id === joins[openJ].aTrackId), b = items.find((i) => i.meta.id === joins[openJ].bTrackId); if (a && b) onLoadDecks(a, b); }}>LOAD PAIR ON LIVE DECKS</button>
+                <button type="button" className="g-btn" disabled={openJ === null || !joins[openJ ?? 0]} onClick={() => { if (openJ === null) return; const a = items.find((i) => i.meta.id === joins[openJ].aTrackId), b = items.find((i) => i.meta.id === joins[openJ].bTrackId); if (a && b) openLive(a, b); }}>LOAD PAIR ON LIVE DECKS</button>
             </div>}
         </section>
         {nLanes === 1 && <p className="g-empty">One track in the set. Add one more to create a transition on the timeline.</p>}

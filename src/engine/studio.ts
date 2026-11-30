@@ -266,6 +266,19 @@ function registerStretch(buf: AudioBuffer, node: unknown): PoolEntry {
     return e;
 }
 export const stretchPoolSize = () => stretchPool.length;
+/** Load a track into an idle stretch worklet ahead of the first click (realtime only): the resample and the copy of the whole decoded track are what made the first click 2-3 s slow.
+ *  Returns true when a worklet now holds this buffer (already there counts). A playing set is never touched: the caller skips while audio runs. */
+export async function prewarmStretch(ctx: BaseAudioContext, buf: AudioBuffer, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<boolean> {
+    if (!stretchFn || !isRealtime(ctx)) return false;
+    if (stretchPool.some((x) => x.buf === buf)) return true;
+    const st = await stretchFn(ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }) as { addBuffers(b: Float32Array[], t?: ArrayBuffer[]): Promise<void> | void };
+    const rb = await bufferAtRate(ctx, buf);
+    const L = rb.getChannelData(0).slice(), R = (rb.numberOfChannels > 1 ? rb.getChannelData(1) : rb.getChannelData(0)).slice();
+    await st.addBuffers([L, R], [L.buffer, R.buffer]);
+    if (stretchPool.some((x) => x.buf === buf)) return true; // another path loaded it meanwhile
+    registerStretch(buf, st).busy = false;
+    return true;
+}
 /** ms from now until a stretch node should be stopped: the context time of its end (start + min(planned length, source left)) minus the context time now */
 export const stopDelayMs = (now: number, startWall: number, stopWall: number, left: number): number => Math.max(0, startWall + Math.min(stopWall - startWall, left) - now) * 1000 + 100;
 
