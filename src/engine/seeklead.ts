@@ -9,7 +9,9 @@
  */
 export function leadSeconds(lastBuildMs: number, tries: number, handoff: boolean): number {
     const est = lastBuildMs > 0 ? lastBuildMs * 1.2 / 1000 + 0.2 : handoff ? 0.5 : 0.1;
-    return Math.min(30, Math.max(handoff ? 0.3 : 0.1, est) * Math.max(1, tries));
+    // the measured build time is already the right size: do NOT double it on the second try (that made the audio start 2x the build time later,
+    // seconds of silence while the status said Playing). Only a third and fourth try, after the build time itself grew, add margin.
+    return Math.min(30, Math.max(handoff ? 0.3 : 0.1, est) * Math.max(1, tries - 1));
 }
 /** true when the build ended after its start time, so its curves are already behind the audio clock */
 export function builtLate(now: number, startAt: number): boolean {

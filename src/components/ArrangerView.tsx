@@ -447,7 +447,9 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 else { old.stop(); try { old.out?.disconnect(); } catch { /* */ } }
             }
             handleRef.current = h; if (!handoff) { setPlayX(at); } setPlaying(true);
-            setStatus('Playing the whole set with its transitions and effects. This is what the export will sound like.');
+            const startWait = T - ctx.currentTime;
+            if (startWait > 0.5) setStatus(`Starting in ${Math.ceil(startWait)} s. The set is prepared from this position.`);
+            else setStatus('Playing the whole set with its transitions and effects. This is what the export will sound like.');
         } catch (err) { console.error('G31 playSet failed', err); setStatus('Could not play the set in this browser.'); }
         busyRef.current = false; setPreparing(false); if (!pendingSeekRef.current) setSeekMark(null);
         const ps = pendingSeekRef.current; pendingSeekRef.current = 0;
