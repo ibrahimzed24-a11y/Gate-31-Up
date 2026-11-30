@@ -22,6 +22,7 @@ import { onsetsIn, measurePhase } from '../engine/phaseoffline';
 import { timeline } from '../engine/studio';
 import * as T32 from '../engine/transition32';
 import * as HM from '../engine/harmony';
+import { leadSeconds, builtLate } from '../engine/seeklead';
 import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
 import { StudioView, StudioItem, resampleCurves } from './StudioView';
 import { Bands, computeBands, drawBandColumn, transitionBandGains } from '../engine/bands';
@@ -419,19 +420,23 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         clampParamTimes(); engine.init(); setPreparing(true);
         try {
             const tracks: StudioTrack[] = [];
+            const tDec0 = performance.now();
             for (const id of trackIds) { const it = items.find((i) => i.meta.id === id)!; tracks.push({ buf: await bufFor(it), meta: it.meta }); }
+            const decodeMs = Math.round(performance.now() - tDec0);
             const ctx = engine.ctx;
             let h: OutHandle | null = null, T = 0, at = 0, tries = 0;
-            while (!h && tries++ < 3) {
+            setStatus('Preparing the set to play from here. Long tracks can take a few seconds.');
+            while (!h && tries++ < 4) {
                 const old = handleRef.current as OutHandle | null;
-                const lead = Math.min(2, Math.max(0.3, buildMsRef.current * 1.6 / 1000 + 0.1)) * tries;
-                T = ctx.currentTime + (handoff ? lead : 0.1);
+                const lead = leadSeconds(buildMsRef.current, tries, handoff);
+                T = ctx.currentTime + (handoff || tries > 1 || buildMsRef.current > 0 ? lead : 0.1);
                 at = seek < 0 && old ? old.elapsed(T) : Math.max(0, seek);
                 const out = ctx.createGain(); out.gain.value = 0; out.connect(engine.master);
                 const b0 = performance.now();
                 const nh = await buildSet(ctx, tracks, joins, out, engine.stretchFn, T, at) as OutHandle; nh.out = out;
                 buildMsRef.current = performance.now() - b0;
-                if (handoff && seek < 0 && ctx.currentTime > T - 0.01) { nh.stop(); try { out.disconnect(); } catch { /* */ } continue; } // built too late to land on the playhead: retry with more lead
+                (window as unknown as { __g31playT?: unknown }).__g31playT = { seek, decodeMs, buildMs: Math.round(buildMsRef.current), tracks: tracks.length, tries };
+                if (builtLate(ctx.currentTime, T)) { nh.stop(); try { out.disconnect(); } catch { /* */ } continue; } // built too late to land on the playhead: retry with more lead
                 out.gain.setValueAtTime(0, T); out.gain.linearRampToValueAtTime(1, T + 0.02);
                 h = nh;
             }
@@ -535,7 +540,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             : { ...j, slideBeats: Math.max(-16, Math.min(16, j.slideBeats + beats)) });
     };
     const seekAt = (e: React.MouseEvent) => {
-        if (!plan || (e.target as Element).closest('.g-zone, button')) return;
+        if (!plan || (e.target as Element).closest('button:not(.g-zone)')) return; // a click on a transition zone seeks too (the zone still opens its editor)
         const r = e.currentTarget.getBoundingClientRect();
         const t = Math.max(0, Math.min(plan.duration - 0.1, (e.clientX - r.left) / pps));
         setSeekMark(Math.max(0.01, t)); void playSet(Math.max(0.01, t));
