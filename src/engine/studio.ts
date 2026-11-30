@@ -24,6 +24,12 @@ import { loudnessDb, matchTrimDb } from './loudness';
 import { buildPluginBus, Tap } from './pluginbus';
 import { buildFxBus, defaultFx, type FxSlot } from './fx';
 import { helperOn } from './helpers';
+import { FLAT_Q } from '../knowledge/eqmoves';
+import type { AutomationLane } from './lanes';
+import { buildLaneBus, runLanesOnBus } from './laneBus';
+export { migrateTransitionSpec, SPEC_VERSION } from './migrate';
+export type { AutomationLane, LaneControl, LaneDeck, LanePoint, StartShapeKind } from './lanes';
+export { startShape, evalLane, snapBeat, LANE_META, LANE_CONTROLS, START_SHAPE_LABELS, START_SHAPE_LENGTHS, laneLabel } from './lanes';
 export type { FxSlot, FxType } from './fx';
 export { FX_DEFS, MAX_FX_SLOTS, defaultFx } from './fx';
 
@@ -81,6 +87,10 @@ export interface TransitionSpec {
     echoChecks?: boolean;
     /** short outro rescue: when A's last sound ends before the blend does, repeat A's last 4 bars (loop extension) instead of leaving silence. Off by default. */
     loopExtend?: boolean;
+    /** Schema version (2 = AutomationLane[] mixer automation; legacy v1 fields preserved for compatibility) */
+    version?: number;
+    /** Unified mixer automation lanes (master beats from transition start) */
+    lanes?: AutomationLane[];
 }
 /** loop region (A source seconds) for a loop extension, or null when A's sound lasts through the blend. The region is the last 4 bars up to the last full bar before A's last sound. */
 export function loopFor(spec: TransitionSpec, a: TrackMeta, tl: StudioTimeline): { srcStart: number; srcEnd: number } | null {
@@ -217,7 +227,7 @@ function scheduleLane(p: AudioParam, tl: StudioTimeline, spec: TransitionSpec, p
 }
 
 export interface BuiltTrack {
-    out: GainNode; gain: GainNode; eqL: BiquadFilterNode; eqM: BiquadFilterNode; eqH: BiquadFilterNode; filt: BiquadFilterNode;
+    out: GainNode; gain: GainNode; eqL: BiquadFilterNode; eqM: BiquadFilterNode; eqH: BiquadFilterNode; filt: BiquadFilterNode; filtHp?: BiquadFilterNode;
     stop(): void;
 }
 
@@ -259,13 +269,20 @@ export const stretchPoolSize = () => stretchPool.length;
 /** ms from now until a stretch node should be stopped: the context time of its end (start + min(planned length, source left)) minus the context time now */
 export const stopDelayMs = (now: number, startWall: number, stopWall: number, left: number): number => Math.max(0, startWall + Math.min(stopWall - startWall, left) - now) * 1000 + 100;
 
-export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, loop?: { srcStart: number; srcEnd: number }): Promise<BuiltTrack> {
+export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, loop?: { srcStart: number; srcEnd: number }, dualFilter = false): Promise<BuiltTrack> {
     const gain = ctx.createGain(); const out = ctx.createGain();
     const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
     const eqM = ctx.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1200; eqM.Q.value = 0.7;
     const eqH = ctx.createBiquadFilter(); eqH.type = 'highshelf'; eqH.frequency.value = 4000;
-    const filt = ctx.createBiquadFilter(); filt.Q.value = 1;
-    eqL.connect(eqM); eqM.connect(eqH); eqH.connect(filt); filt.connect(gain); gain.connect(out); out.connect(dest);
+    const filt = ctx.createBiquadFilter(); filt.Q.value = dualFilter ? FLAT_Q : 1;
+    let filtHp: BiquadFilterNode | undefined;
+    if (dualFilter) {
+        filt.type = 'lowpass'; filt.frequency.value = 20000;
+        filtHp = ctx.createBiquadFilter(); filtHp.type = 'highpass'; filtHp.frequency.value = 20; filtHp.Q.value = FLAT_Q;
+        eqL.connect(eqM); eqM.connect(eqH); eqH.connect(filt); filt.connect(filtHp); filtHp.connect(gain); gain.connect(out); out.connect(dest);
+    } else {
+        eqL.connect(eqM); eqM.connect(eqH); eqH.connect(filt); filt.connect(gain); gain.connect(out); out.connect(dest);
+    }
     let stop: () => void = () => undefined;
     const useStretch = !!stretchFn && (Math.abs(rate - 1) > 0.002 || !!tr.semis);
     if (useStretch) {
@@ -306,7 +323,7 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
         } else s.stop(Math.max(startWall + 0.01, stopWall));
         stop = () => { for (const n of [s, ...extra]) { try { n.stop(); } catch { /* */ } try { n.disconnect(); } catch { /* */ } } };
     }
-    return { out, gain, eqL, eqM, eqH, filt, stop };
+    return { out, gain, eqL, eqM, eqH, filt, filtHp, stop };
 }
 
 export interface StudioHandle {
@@ -326,11 +343,40 @@ export async function buildMix(ctx: BaseAudioContext, A: StudioTrack, B: StudioT
     spec = fitLevel32(applyEqRecipe(spec), A, B);
     const tl = correctedTimeline(spec, A, B);
     B = withPitchFit(A, B, tl);
-    const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
+    const useLanes = Array.isArray(spec.lanes) && spec.lanes.length > 0;
     const aStart = Math.max(t0, t0Real), aSrc = (aStart - t0) * tl.rateA;
     const lp = helperOn(spec.loopExtend, 'loopExtend') ? loopFor(spec, A.meta, tl) : null; // short outro: repeat A's last bars so the blend is not left with silence
-    const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + (lp ? tl.wallEnd : tl.wallAStop)), fxBus.input, stretchFn, lp || undefined);
     const bStart = Math.max(t0 + tl.wallB0, t0Real), bSrc = tl.tBin + (bStart - (t0 + tl.wallB0)) * tl.rateB;
+
+    if (useLanes) {
+        // Unified v2 mixer-automation path (Studio preview and offline WAV export run this exact graph)
+        const laneTl = { wallStart: tl.wallStart, beatLenMaster: tl.beatLenMaster, lengthBeats: spec.lengthBeats, t0 };
+        const mixSum = ctx.createGain();
+        const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + (lp ? tl.wallEnd : tl.wallAStop)), mixSum, stretchFn, lp || undefined, true);
+        const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), mixSum, stretchFn, undefined, true);
+        if (helperOn(spec.loudnessMatch, 'loudnessMatch')) {
+            const winS = Math.min(16, spec.lengthBeats * tl.beatLenMaster), tr = matchTrimDb(loudnessDb(chansOf(A.buf), A.buf.sampleRate, tl.tAstart, tl.tAstart + winS * tl.rateA), loudnessDb(chansOf(B.buf), B.buf.sampleRate, tl.tBin, tl.tBin + winS * tl.rateB));
+            b.out.gain.value *= Math.pow(10, tr / 20);
+        }
+        const laneBus = buildLaneBus(
+            ctx,
+            { preFader: a.filtHp!, gain: a.gain, eqL: a.eqL, eqM: a.eqM, eqH: a.eqH, filtLp: a.filt, filtHp: a.filtHp! },
+            { preFader: b.filtHp!, gain: b.gain, eqL: b.eqL, eqM: b.eqM, eqH: b.eqH, filtLp: b.filt, filtHp: b.filtHp! },
+            laneTl,
+            dest,
+            true,
+        );
+        mixSum.connect(laneBus.sum);
+        runLanesOnBus(ctx, spec.lanes!, laneTl, laneBus.ports);
+        return {
+            duration: tl.duration, timeline: tl, startedAt: t0,
+            stop: () => { a.stop(); b.stop(); laneBus.stop(); try { mixSum.disconnect(); } catch { /* */ } },
+            elapsed: (now: number) => Math.max(0, Math.min(tl.duration, now - t0)),
+        };
+    }
+
+    const fxBus = buildFxBus(ctx, spec, tl, t0, dest);
+    const a = await buildTrack(ctx, A, tl.rateA, aStart, aSrc, Math.max(t0Real + 0.02, t0 + (lp ? tl.wallEnd : tl.wallAStop)), fxBus.input, stretchFn, lp || undefined);
     const b = await buildTrack(ctx, B, tl.rateB, bStart, bSrc, Math.max(t0Real + 0.02, t0 + tl.duration + 0.1), fxBus.input, stretchFn);
     automate(a, b, spec, tl, t0, A.meta);
     if (helperOn(spec.loudnessMatch, 'loudnessMatch')) { // incoming track gets a static trim so its blend window is as loud as the outgoing one

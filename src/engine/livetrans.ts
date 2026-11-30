@@ -5,12 +5,15 @@
 import type { Deck, Engine } from './engine';
 import { LivePlugins } from './livepl';
 import type { PluginFire } from './plugins';
+import type { AutomationLane } from './lanes';
+import { scheduleLanes, type LanePorts, type LaneTimeline } from './laneRegistry';
+import './lanes/index';
 import { vocalOutActive } from './vocalout';
 import { PhaseTracker } from './phasetrack';
 import { downbeats, snapDownbeat, incomingStart, shapeFor, LOW_KILL_DB, type Kind } from './seamless';
 import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
 
-export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; builtin: boolean; fxIgnored: boolean; /** bar-aligned start; lows hand over at swapBeat in a 1/16-note step; mids/highs cross by EQ (constant power) with both channel faders open */ seamless?: { swapBeat: number } }
+export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; lanes?: AutomationLane[]; builtin: boolean; fxIgnored: boolean; /** bar-aligned start; lows hand over at swapBeat in a 1/16-note step; mids/highs cross by EQ (constant power) with both channel faders open */ seamless?: { swapBeat: number } }
 
 const step = (len: number, at: number): CurvePoint[] => { const n = Math.max(1, Math.round(len)), k = Math.round(n * at); return Array.from({ length: n + 1 }, (_, i) => ({ beat: i, v: i < k ? 0 : 1 })); };
 
@@ -118,6 +121,24 @@ export class LiveTransitionRunner {
     private pl: LivePlugins | null = null;
     /** fire one transition plugin by hand on the playing deck (beat-quantised). Returns an error text, or the seconds until it ends. */
     firePlugin(f: PluginFire): { error: string } | { endsInSec: number; startsInSec: number } { const pl = (this.pl ||= new LivePlugins(this.e)); return pl.fire(f, this.plan ? this.plan.from : null); }
+    /** Schedule owner-placed AutomationLane[] directly on the Live decks via the exact same laneRegistry scheduler used by Studio and WAV export. */
+    scheduleOwnerLanes(lanes: readonly AutomationLane[], from: 0 | 1, startAt: number, lengthBeats: number, beatSec: number): void {
+        const e = this.e; if (!e.ready || !lanes.length) return;
+        const A = e.decks[from], B = e.decks[1 - from];
+        const mkLivePort = (d: Deck) => ({
+            gain: d.xfade,
+            eqL: d.low,
+            eqM: d.mid,
+            eqH: d.high,
+            filtLp: d.filt,
+            filtHp: d.filt,
+            fxSends: [],
+            loopState: { loopInBeat: 0, scheduled: [] as { beat: number; lengthBeats: number }[] },
+        });
+        const ports: LanePorts = { a: mkLivePort(A), b: mkLivePort(B), fxSlots: [] };
+        const tl: LaneTimeline = { wallStart: startAt, beatLenMaster: beatSec, lengthBeats, t0: 0 };
+        scheduleLanes(e.ctx, lanes, tl, ports);
+    }
     private tracker: PhaseTracker | null = null;
     /** diagnostics of the last blend's phase tracking */
     get trackLog() { return this.tracker ? this.tracker.log : []; }
@@ -171,12 +192,17 @@ export class LiveTransitionRunner {
         this.vocalOut = vocalOutActive({ vocalOut: opts?.vocalOut }, A.meta, B.meta);
         if (this.vocalOut.active) (this.pl ||= new LivePlugins(e)).schedule(from, 'vocalOut', startAt, shape.lengthBeats, beatSec);
         if (needMove) { e.setCrossfader(from); this.onProgress(from); } // only once every check has passed
-        // B muted and EQ-cut BEFORE it starts moving (lane values at t=0 for B: xfade 0 or whatever the curve says)
-        const mute = (d: Deck, g: Ev[], eq: Record<Band, Ev[]>, w: number) => { applyEvents(d.xfade.gain, g, w); for (const b of BANDS) if (!d.kill[b]) applyEvents(d[b].gain, eq[b], w, d.eq[b]); };
-        mute(A, lanes.xfadeA, lanes.eqA, startAt); // A = the outgoing deck, whichever side it is on
-        mute(B, lanes.xfadeB, lanes.eqB, startAt);
-        // B holds its pre-blend state from now (not only from startAt) so it is silent while it spins up
-        B.xfade.gain.setValueAtTime(lanes.xfadeB[0].v, now);
+        if (shape.lanes && shape.lanes.length > 0) {
+            this.scheduleOwnerLanes(shape.lanes, from, startAt, shape.lengthBeats, beatSec);
+            B.xfade.gain.setValueAtTime(0, now);
+        } else {
+            // B muted and EQ-cut BEFORE it starts moving (lane values at t=0 for B: xfade 0 or whatever the curve says)
+            const mute = (d: Deck, g: Ev[], eq: Record<Band, Ev[]>, w: number) => { applyEvents(d.xfade.gain, g, w); for (const b of BANDS) if (!d.kill[b]) applyEvents(d[b].gain, eq[b], w, d.eq[b]); };
+            mute(A, lanes.xfadeA, lanes.eqA, startAt); // A = the outgoing deck, whichever side it is on
+            mute(B, lanes.xfadeB, lanes.eqB, startAt);
+            // B holds its pre-blend state from now (not only from startAt) so it is silent while it spins up
+            B.xfade.gain.setValueAtTime(lanes.xfadeB[0].v, now);
+        }
         // filters: only when the shape uses them and the DJ is not already using the deck filter
         if (lanes.filtA.some((p) => Math.abs(p.v - lanes.filtA[0].v) > 1) && A.filt.type === 'allpass' && B.filt.type === 'allpass') {
             for (const [d, ev, ty] of [[A, lanes.filtA, 'lowpass'], [B, lanes.filtB, 'highpass']] as const) { (d as any).filtRoute(true); d.filt.type = ty; d.filt.Q.value = 1; applyEvents(d.filt.frequency, ev, startAt); }
