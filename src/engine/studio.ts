@@ -256,6 +256,8 @@ function registerStretch(buf: AudioBuffer, node: unknown): PoolEntry {
     return e;
 }
 export const stretchPoolSize = () => stretchPool.length;
+/** ms from now until a stretch node should be stopped: the context time of its end (start + min(planned length, source left)) minus the context time now */
+export const stopDelayMs = (now: number, startWall: number, stopWall: number, left: number): number => Math.max(0, startWall + Math.min(stopWall - startWall, left) - now) * 1000 + 100;
 
 export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: number, startWall: number, startSrc: number, stopWall: number, dest: AudioNode, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null, loop?: { srcStart: number; srcEnd: number }): Promise<BuiltTrack> {
     const gain = ctx.createGain(); const out = ctx.createGain();
@@ -290,7 +292,9 @@ export async function buildTrack(ctx: BaseAudioContext, tr: StudioTrack, rate: n
             const seg = (loop.srcEnd - loop.srcStart) / rate; for (let k = 0, t = startWall + (loop.srcEnd - startSrc) / rate; t < stopWall && k < 64; k++, t += seg) st.schedule({ output: t, active: true, input: loop.srcStart, rate, semitones: tr.semis || 0, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
         }
         const left = loop ? Infinity : (tr.buf.duration - startSrc) / rate;
-        const timer = setTimeout(() => { try { st.stop(); } catch { /* */ } }, Math.max(0, Math.min(stopWall - startWall, left)) * 1000 + 100);
+        // The stop must fire when the context clock reaches startWall + the playing length, NOT that length after now: a track that starts minutes into the set
+        // used to be stopped before (or soon after) it began, so later tracks of a long set were silent (found Nov 30). stopDelayMs is unit tested.
+        const timer = setTimeout(() => { try { st.stop(); } catch { /* */ } }, stopDelayMs(ctx.currentTime, startWall, stopWall, left));
         stop = () => { clearTimeout(timer); try { st.stop(); } catch { /* */ } try { st.disconnect(); } catch { /* */ } if (entry) entry.busy = false; };
     } else {
         const s = ctx.createBufferSource(); s.buffer = tr.buf; s.playbackRate.value = rate;
