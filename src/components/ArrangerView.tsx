@@ -6,6 +6,7 @@ import { keyStyle } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { trackLabel, plainName } from '../engine/tags';
 import { TrustChips } from './TrustChips';
+import { phaseReport, alignText } from '../engine/phaseoffline';
 import { CHAINS, applyChain, suggestChain, autoChainOn } from '../engine/chains';
 import { shapeFor } from '../engine/seamless';
 import { auditSet } from '../knowledge/audit';
@@ -538,6 +539,17 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         const viol = auditSet(ordered, nj, bpm, (m) => plainName(m.name)).filter((x) => x.rule !== 'R6-stretch-limit').map((x) => `Rule check, ${x.where}: ${x.text}`);
         setAutoRep({ lines: [...viol, ...big.map((x) => 'Big tempo jump: ' + x + '.'), ...(unsure.length ? ['Check first, not sure about: ' + unsure.join(' | ') + '. Those values were not used to pick anything.'] : ['Check first: tempo and key are sure on every track.']), `Opens with ${plainName(ordered[0].name)} at ${bpm} BPM. Set BPM is now ${bpm}.`, ...lines], bpm });
         setStatus(`Auto set: ${ids.length} tracks ordered, ${nj.length} transitions picked. You can undo it.`);
+        // beat alignment of every picked join, measured on the decoded audio; reported as it comes in (NOT VERIFIED when it cannot be measured)
+        void (async () => {
+            for (let k = 0; k < nj.length; k++) {
+                try {
+                    const ia = items.find((i) => i.meta.id === ids[k]), ib = items.find((i) => i.meta.id === ids[k + 1]); if (!ia || !ib) continue;
+                    const [ba, bb] = [await bufFor(ia), await bufFor(ib)], text = `${k + 1}. ${alignText(phaseReport(ba, bb, timeline(nj[k], ia.meta, ib.meta)))}`;
+                    setAutoRep((r) => (r ? { ...r, lines: [...r.lines, text] } : r));
+                } catch { setAutoRep((r) => (r ? { ...r, lines: [...r.lines, `${k + 1}. BEAT ALIGNMENT NOT VERIFIED (CHECK): the audio could not be read.`] } : r)); }
+                await new Promise((res) => setTimeout(res, 20));
+            }
+        })();
     };
     const lanes = trackIds.map((id, ix) => {
         const it = items.find((i) => i.meta.id === id);

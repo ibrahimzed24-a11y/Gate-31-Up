@@ -883,3 +883,6 @@ body { background: var(--bg); }
 /* set rows on the lanes: the label column is narrow, so chips wrap under the name and the name takes at most 2 lines */
 .g-tlhn .g-trusts { flex-wrap: wrap !important; white-space: normal; gap: 1px 3px !important; margin-top: 1px; }
 .g-tlhn b { -webkit-line-clamp: 2 !important; }
+
+.g-align.ok { color: var(--accent, #1fa8c9); }
+.g-align.check { color: #b7791f; font-weight: 600; }

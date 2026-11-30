@@ -45,3 +45,29 @@ describe('phaseReport kick offset before/after (SYNTHETIC click tracks)', () => 
         expect(r.measured).toBe(false); expect(r.corr.dBin).toBe(0);
     });
 });
+
+import { measurePhaseWindows } from '../src/engine/phaseoffline';
+function mixed(first: number, secs: number, seed: number, kickWins: number[]): AudioBuffer {
+    const x = new Float32Array(SR * secs), T = 60 / 124; let r = seed;
+    for (let i = 0; i < x.length; i++) { r = (r * 1103515245 + 12345) & 0x7fffffff; x[i] = (r / 0x7fffffff - 0.5) * 0.5; } // unrelated noise bed
+    for (const w of kickWins) for (let t = w * 8 + first; t < (w + 1) * 8 && t < secs - 0.2; t += T) for (let i = 0; i < 0.12 * SR; i++) x[Math.floor(t * SR) + i] += 2 * Math.sin(2 * Math.PI * (55 + 90 * Math.exp(-i / 300)) * i / SR) * Math.exp(-i / 700);
+    return { sampleRate: SR, length: x.length, duration: secs, numberOfChannels: 1, getChannelData: () => x } as unknown as AudioBuffer;
+}
+describe('measurePhaseWindows long blends (SYNTHETIC)', () => {
+    const tl64 = { rateA: 1, rateB: 1, tAstart: 0, wallStart: 0, wallEnd: 64, wallB0: 0, tBin: 0 };
+    it('finds a 60 ms late B over 64 s of steady kicks', () => {
+        const c = measurePhaseWindows(kicks(124, 0.3, 70), kicks(124, 0.36, 70), tl64);
+        expect(c.pairs).toBeGreaterThanOrEqual(3); expect(Math.abs(c.offsetMs - 60)).toBeLessThan(10);
+    });
+    it('finds it when only 3 of 8 windows have kicks (the rest is unrelated noise)', () => {
+        const c = measurePhaseWindows(mixed(0.3, 70, 3, [1, 4, 6]), mixed(0.36, 70, 9, [1, 4, 6]), tl64);
+        expect(c.pairs).toBeGreaterThanOrEqual(3); expect(Math.abs(c.offsetMs - 60)).toBeLessThan(12);
+    });
+    it('null: noise only stays NOT measured, no correction', () => {
+        const c = measurePhaseWindows(mixed(0.3, 70, 3, []), mixed(0.3, 70, 9, []), tl64);
+        expect(c.pairs).toBe(0); expect(c.dBin).toBe(0);
+    });
+    it('too short to vote (under 3 windows): not measured', () => {
+        expect(measurePhaseWindows(kicks(124, 0.3, 70), kicks(124, 0.36, 70), { ...tl64, wallEnd: 20 }).pairs).toBe(0);
+    });
+});

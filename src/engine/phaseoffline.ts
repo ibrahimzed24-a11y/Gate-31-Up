@@ -54,7 +54,7 @@ function envelope(buf: AudioBuffer, from: number, to: number, full: boolean) {
     return { t0: i0 / sr, dt: hop / sr, e };
 }
 export interface XcPiece { lagMs: number; peak: number }
-export function xcPieces(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }, full: boolean): XcPiece[] {
+export function xcPieces(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }, full: boolean, count = 4): XcPiece[] {
     const span = tl.wallEnd - tl.wallB0, n = Math.floor(span / XC_DT); if (!(span > 8) || n < 400) return [];
     const ea = envelope(A, tl.tAstart + (tl.wallB0 - tl.wallStart) * tl.rateA - 0.5, tl.tAstart + (tl.wallEnd - tl.wallStart) * tl.rateA + 0.5, full), eb = envelope(B, tl.tBin - 0.5, tl.tBin + span * tl.rateB + 0.5, full);
     const at = (en: { t0: number; dt: number; e: number[] }, s: number) => { const k = (s - en.t0) / en.dt, k0 = Math.floor(k); if (k0 < 0 || k0 + 1 >= en.e.length) return 0; return en.e[k0] * (1 - (k - k0)) + en.e[k0 + 1] * (k - k0); };
@@ -62,14 +62,35 @@ export function xcPieces(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; ra
     for (let k = 0; k < n; k++) { const w = tl.wallB0 + k * XC_DT; wa[k] = at(ea, tl.tAstart + (w - tl.wallStart) * tl.rateA); wb[k] = at(eb, tl.tBin + (w - tl.wallB0) * tl.rateB); }
     const norm = (v: Float64Array) => { let m = 0; for (const q of v) m += q; m /= v.length; let s = 0; for (const q of v) s += (q - m) ** 2; s = Math.sqrt(s / v.length) || 1; return v.map((q) => (q - m) / s); };
     const na = norm(wa), nb = norm(wb), L = Math.round(XC_LAG / XC_DT), out: XcPiece[] = [];
-    for (let p = 0; p < 4; p++) {
-        const K0 = Math.floor(n * p / 4), K1 = Math.floor(n * (p + 1) / 4); let bi = 0, bv = -Infinity;
+    for (let p = 0; p < count; p++) {
+        const K0 = Math.floor(n * p / count), K1 = Math.floor(n * (p + 1) / count); let bi = 0, bv = -Infinity;
         for (let l = -L; l <= L; l++) { let acc = 0; for (let k = Math.max(K0, -l); k < Math.min(K1, n - l); k++) acc += na[k] * nb[k + l]; acc /= (K1 - K0); if (acc > bv) { bv = acc; bi = l; } }
         out.push({ lagMs: bi * XC_DT * 1000, peak: bv });
     }
     return out;
 }
+/** Long blends (32 bars and up): the 4 big pieces can each hold a break with no kick, so none matches. Here the blend is cut into short windows (about 8 s), each band is tried in each window,
+ *  windows whose match is clearly above noise vote, and the MEDIAN lag is used when at least 3 windows (and at least half of the voting ones) agree within 10 ms. No slope is fitted. */
+export const XC_WIN_SEC = 8, XC_AGREE_MS = 10, XC_MIN_WINDOWS = 3;
+export function measurePhaseWindows(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
+    const span = tl.wallEnd - tl.wallB0; if (!(span >= 3 * XC_WIN_SEC)) return NO_CORR;
+    const count = Math.min(24, Math.floor(span / XC_WIN_SEC));
+    const votes: { lag: number; peak: number }[] = [];
+    for (const full of [true, false]) {
+        const ps = xcPieces(A, B, tl, full, count);
+        ps.forEach((q) => { if (q.peak >= XC_MIN_PEAK && Math.abs(q.lagMs) < XC_LAG * 1000 - 12) votes.push({ lag: q.lagMs, peak: q.peak }); });
+    }
+    if (votes.length < XC_MIN_WINDOWS) return NO_CORR;
+    const med = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2; };
+    const m0 = med(votes.map((v) => v.lag)), agree = votes.filter((v) => Math.abs(v.lag - m0) <= XC_AGREE_MS);
+    if (agree.length < XC_MIN_WINDOWS || agree.length * 2 < votes.length) return NO_CORR;
+    const m = med(agree.map((v) => v.lag)), c0 = Math.max(-XC_MAX_SHIFT, Math.min(XC_MAX_SHIFT, m / 1000));
+    return { rateMul: 1, dBin: c0 * tl.rateB, pairs: agree.length, offsetMs: c0 * 1000, slopePpm: 0 };
+}
 export function measurePhaseXC(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
+    const x = measurePhaseXC4(A, B, tl); return x.pairs ? x : measurePhaseWindows(A, B, tl);
+}
+function measurePhaseXC4(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
     const span = tl.wallEnd - tl.wallB0; if (!(span > 8)) return NO_CORR;
     // per band: keep the pieces that agree with the strongest piece (within 40 ms); a stray piece is dropped, not a reason to give up
     const perBand = [true, false].map((full) => {
@@ -104,4 +125,11 @@ export function phaseReport(A: AudioBuffer, B: AudioBuffer, tl: PhaseTl): PhaseR
     const afterMs = after.pairs ? after.offsetMs : 0;
     if (Math.abs(afterMs) > Math.abs(c.offsetMs)) return { measured: true, beforeMs: c.offsetMs, afterMs: c.offsetMs, applied: false, within10: Math.abs(c.offsetMs) <= 10, corr: NO_CORR };
     return { measured: true, beforeMs: c.offsetMs, afterMs, applied: true, within10: Math.abs(afterMs) <= 10, corr: c };
+}
+
+/** one plain line for a transition's beat alignment: the numbers when measured, else an honest NOT VERIFIED (never a silent guess) */
+export function alignText(r: PhaseReport): string {
+    if (!r.measured) return 'BEAT ALIGNMENT NOT VERIFIED (CHECK): the kick offset between the two tracks could not be measured here, so nothing was corrected. Listen to this join.';
+    const f = (v: number | null) => (v === null ? '?' : (v >= 0 ? '+' : '') + v.toFixed(1));
+    return `Beat alignment measured: kick offset ${f(r.beforeMs)} ms before the fix, ${f(r.afterMs)} ms after${r.within10 ? ' (within 10 ms)' : ' (still over 10 ms: CHECK)'}.`;
 }

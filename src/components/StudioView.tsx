@@ -1,5 +1,6 @@
 'use client';
 import { Tip } from './Tip';
+import { phaseReport, alignText, type PhaseReport } from '../engine/phaseoffline';
 import { PICK_KINDS, lengthsFor, lengthLabel, lengthFits, applyPick, pickLabel } from '../engine/picker';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
@@ -261,6 +262,14 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         return () => cancelAnimationFrame(raf);
     }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // beat alignment of this transition: measured on the decoded audio (debounced), or NOT VERIFIED
+    const [align, setAlign] = useState<PhaseReport | 'pending' | null>(null);
+    useEffect(() => {
+        if (!effSpec || !itemA || !itemB) { setAlign(null); return; }
+        let dead = false; setAlign('pending');
+        const t = setTimeout(async () => { try { const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]); if (dead) return; setAlign(phaseReport(ba, bb, timeline(effSpec, itemA.meta, itemB.meta))); } catch { if (!dead) setAlign(null); } }, 500);
+        return () => { dead = true; clearTimeout(t); };
+    }, [effSpec, itemA, itemB]); // eslint-disable-line react-hooks/exhaustive-deps
     const leadRef = useRef(0.1);
     const play = async (seek = 0) => {
         if (!effSpec || !itemA || !itemB) return;
@@ -527,6 +536,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                                     onClick={() => { if (!kind) return; stopPreview(); setSpec(applyPick(spec, kind, n)); }}>{lengthLabel(n)}</button>; })}</div>
                             {kind && <svg className="g-pickprev" viewBox="0 0 200 32" width="100%" height="32" role="img" aria-label="Volume of A and B across the transition"><path d={path(vA?.points)} fill="none" stroke="currentColor" opacity="0.5" strokeWidth="1.5" /><path d={path(vB?.points)} fill="none" stroke="var(--accent, #1fa8c9)" strokeWidth="1.5" /></svg>}
                             <div className="g-row"><button type="button" className="g-btn" disabled={!!busy} onClick={() => { if (playing) stopPreview(); else void play(0); }}>{busy ? 'PREPARING…' : playing ? 'STOP' : 'PLAY THIS TRANSITION'}</button><button type="button" className="g-btn" disabled={!!busy} onClick={() => void exportWav()}>EXPORT WAV</button></div>
+                            {align && align !== 'pending' && <p className={'g-simplefacts g-align' + (align.measured && align.within10 ? ' ok' : ' check')} role="status">{alignText(align)}</p>}
+                            {align === 'pending' && <p className="g-simplefacts">Checking beat alignment…</p>}
                             {!kind && <p className="g-simplefacts">Now: {spec.name || 'Auto blend'}, {lengthLabel(spec.lengthBeats)} (from AUTO SET or the position you chose; its curves are not one of the five shapes). Pick a shape to replace it. Preview and export play exactly what you pick.</p>}
                         </>; })()}
                 </section>
