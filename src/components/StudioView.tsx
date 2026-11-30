@@ -547,7 +547,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                             <div className="g-row"><button type="button" className="g-btn" disabled={!!busy} onClick={() => { if (playing) stopPreview(); else void play(0); }}>{busy ? 'PREPARING…' : playing ? 'STOP' : 'PLAY THIS TRANSITION'}</button><button type="button" className="g-btn" disabled={!!busy} onClick={() => void exportWav()}>EXPORT WAV</button></div>
                             {align && align !== 'pending' && <p className={'g-simplefacts g-align' + (align.measured && align.within10 ? ' ok' : ' check')} role="status">{alignText(align)}</p>}
                             {align === 'pending' && <p className="g-simplefacts">Checking beat alignment…</p>}
-                            {!kind && <p className="g-simplefacts">Now: {spec.name || 'Auto blend'}, {lengthLabel(spec.lengthBeats)} (from AUTO SET or the position you chose; its curves are not one of the five shapes). Pick a shape to replace it. Preview and export play exactly what you pick.</p>}
+                            {!kind && <p className="g-simplefacts">Now: {spec.name || 'Auto blend'}{/\d+[- ]?(bar|beat)/i.test(spec.name || '') ? '' : ', ' + lengthLabel(spec.lengthBeats)} (from AUTO SET or the position you chose; its curves are not one of the shapes above). Pick a shape to replace it. Preview and export play exactly what you pick.</p>}
                         </>; })()}
                 </section>
                 </div>

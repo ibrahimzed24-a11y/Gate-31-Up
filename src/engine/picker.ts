@@ -1,4 +1,4 @@
-// Transition picker: one of five shapes and a length, built as mixer automation lanes (the same data the preview and the WAV export play).
+// Transition picker: one of the listed shapes and a length, built as mixer automation lanes (the same data the preview and the WAV export play).
 import { startShape, START_SHAPE_LABELS, type StartShapeKind } from './lanes';
 import type { TransitionSpec } from './studio';
 
