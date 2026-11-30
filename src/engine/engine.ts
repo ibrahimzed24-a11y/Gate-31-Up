@@ -1,5 +1,6 @@
 import { keyDeltaSemis } from './setkey';
 import { playStartPos } from './playpos';
+import { clampParamTimes } from './safeparam';
 import { phrasePoints } from './autocue';
 import { syncGridToConstant } from './gridedit';
 import { analyseChannels } from './analyzecore';
@@ -153,6 +154,7 @@ export class Engine {
     setQuantize(on: boolean) { this.quantize = on; try { localStorage.setItem('gate31.quantize', on ? '1' : '0'); } catch { /* blocked */ } }
     setKeyLock(on: boolean) { this.keyLock = on; for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) l.applyShift(); }
     init() {
+        clampParamTimes(); // every path (Studio pair, Studio set, Live): a seek can schedule automation at a negative time, which the browser rejects
         if (this.ready) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
         const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
         // 'interactive' (the default) uses the smallest output buffer and is the first to underrun when the main thread is busy (scrolling, big canvases). 'balanced' trades a few ms of latency for headroom; override with localStorage g31-latency = interactive | balanced | playback.
