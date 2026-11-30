@@ -93,3 +93,15 @@ export function measurePhaseXC(A: AudioBuffer, B: AudioBuffer, tl: { rateA: numb
 export function measurePhase(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
     const x = measurePhaseXC(A, B, tl); return x.pairs ? x : measurePhaseOnsets(A, B, tl);
 }
+
+type PhaseTl = { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number };
+export interface PhaseReport { measured: boolean; beforeMs: number | null; afterMs: number | null; applied: boolean; within10: boolean; corr: PhaseCorr }
+/** kick offset of B against A before and after the phase fix, in ms (positive = B late). The fix is only kept if the measured offset after it is not larger than before: never worse than before. */
+export function phaseReport(A: AudioBuffer, B: AudioBuffer, tl: PhaseTl): PhaseReport {
+    const c = measurePhase(A, B, tl);
+    if (!c.pairs) return { measured: false, beforeMs: null, afterMs: null, applied: false, within10: false, corr: NO_CORR };
+    const after = measurePhase(A, B, { ...tl, tBin: tl.tBin + c.dBin });
+    const afterMs = after.pairs ? after.offsetMs : 0;
+    if (Math.abs(afterMs) > Math.abs(c.offsetMs)) return { measured: true, beforeMs: c.offsetMs, afterMs: c.offsetMs, applied: false, within10: Math.abs(c.offsetMs) <= 10, corr: NO_CORR };
+    return { measured: true, beforeMs: c.offsetMs, afterMs, applied: true, within10: Math.abs(afterMs) <= 10, corr: c };
+}

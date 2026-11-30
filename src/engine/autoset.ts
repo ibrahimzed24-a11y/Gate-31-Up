@@ -92,11 +92,17 @@ export function setBpmFromFirst(first: { bpm: number; bpmSure?: boolean }, all?:
     return r(first.bpm > 0 ? first.bpm : 120);
 }
 
-/** how far apart two Camelot keys are in semitones (0..6), treating the relative major/minor of a number as the same pitch centre; null when a key is unknown. The shift the engine can apply is limited to 2 (R28), so more than 2 is a warning. */
+/** the smallest pitch shift of b, in semitones (0..6), after which b is harmonically compatible with a (same Camelot number, or one step on the wheel, A/B switch allowed). 0 = already compatible; null when a key is unknown.
+ *  One semitone up moves a key 7 places round the Camelot wheel. The engine can shift by 2 at most (R28), so more than 2 is a warning. */
 export function keyGapSemitones(a: string, b: string): number | null {
-    const pc = (c: string) => { const m = /^(\d{1,2})([AB])$/i.exec((c || '').trim()); if (!m) return null; const n = +m[1]; if (n < 1 || n > 12) return null; return (((7 * (n - 8)) % 12) + 12) % 12; };
-    const x = pc(a), y = pc(b); if (x === null || y === null) return null;
-    const d = Math.abs(x - y) % 12; return Math.min(d, 12 - d);
+    const m = /^(\d{1,2})([AB])$/i.exec((b || '').trim()); if (!m || camelotDistance(a, b) === null && !/^(\d{1,2})([AB])$/i.test((a || '').trim())) return null;
+    if (!/^(\d{1,2})([AB])$/i.test((a || '').trim())) return null;
+    const n = +m[1], L = m[2].toUpperCase(); if (n < 1 || n > 12) return null;
+    for (let s = 0; s <= 6; s++) for (const sg of s === 0 ? [1] : [1, -1]) {
+        const n2 = ((((n - 1 + 7 * s * sg) % 12) + 12) % 12) + 1, d = camelotDistance(a, `${n2}${L}`);
+        if (d !== null && d <= 1) return s;
+    }
+    return 6;
 }
 export const KEY_GAP_WARN = 2;
 
@@ -107,7 +113,7 @@ export function pairReason(a: AsTrack, b: AsTrack): string {
     const tempo = !tOk ? 'tempo not sure' : Math.abs(pct) < 1.5 ? 'same tempo' : `tempo ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct).toFixed(0)}%`;
     const key = d === null ? (kOk ? 'key unknown' : 'key not sure') : d === 0 ? `same key ${a.camelot}` : d === 1 ? `keys fit (${a.camelot} to ${b.camelot})` : `keys differ (${a.camelot} to ${b.camelot})`;
     const gap = kOk ? keyGapSemitones(a.camelot, b.camelot) : null;
-    const warn = gap !== null && gap > KEY_GAP_WARN ? `, WARNING key gap ${gap} semitones (a shift only reaches 2)` : '';
+    const warn = gap !== null && gap > KEY_GAP_WARN ? `, WARNING key gap ${gap} semitones (Key-Lock shifts at most 2)` : '';
     return `${tempo}, ${key}${warn}`;
 }
 

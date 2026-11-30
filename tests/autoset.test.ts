@@ -53,15 +53,30 @@ describe('autoset ordering', () => {
 import { keyGapSemitones, pairReason as pairReasonK } from '../src/engine/autoset';
 describe('key gap warning (SYNTHETIC keys)', () => {
     const t = (camelot: string) => ({ id: camelot, bpm: 120, camelot, bpmConf: 1, bpmSure: true, keySure: true } as never);
-    it('measures semitones, relative major/minor count as the same centre', () => {
-        expect(keyGapSemitones('8A', '8B')).toBe(0);
-        expect(keyGapSemitones('8B', '9B')).toBe(5); // a fifth up = 7 semitones, shortest way round = 5
-        expect(keyGapSemitones('8B', '10B')).toBe(2);
-        expect(keyGapSemitones('8B', '2B')).toBe(6);
+    it('gap = semitone shift of B that makes the keys compatible (0 when already compatible)', () => {
+        expect(keyGapSemitones('8A', '8B')).toBe(0);   // relative major/minor
+        expect(keyGapSemitones('8B', '9B')).toBe(0);   // a wheel neighbour
+        expect(keyGapSemitones('8B', '10B')).toBe(2);  // D major down 2 = C major
+        expect(keyGapSemitones('8B', '2B')).toBe(1);   // F# down 1 = F, a neighbour of C
         expect(keyGapSemitones('8B', '?')).toBeNull();
+        expect(keyGapSemitones('?', '8B')).toBeNull();
     });
-    it('warns only above 2 semitones', () => {
+    it('same mode never needs more than 2 semitones; a mode change can need more; the warning shows only above 2', () => {
+        let same = 0, mixed = 0; for (let x = 1; x <= 12; x++) for (let y = 1; y <= 12; y++) { same = Math.max(same, keyGapSemitones(`${x}A`, `${y}A`)!); mixed = Math.max(mixed, keyGapSemitones(`${x}A`, `${y}B`)!); }
+        expect(same).toBe(2); expect(mixed).toBe(6);
+        const far = Array.from({ length: 12 }, (_, i) => `${i + 1}B`).find((y) => keyGapSemitones('8A', y)! > 2);
+        expect(far).toBeDefined(); expect(pairReasonK(t('8A'), t(far!))).toContain(`WARNING key gap ${keyGapSemitones('8A', far!)} semitones`);
         expect(pairReasonK(t('8B'), t('10B'))).not.toMatch(/WARNING/);
-        expect(pairReasonK(t('8B'), t('2B'))).toMatch(/WARNING key gap 6 semitones/);
+    });
+});
+
+import { camelotDistance as camD } from '../src/engine/position';
+describe('key order (SYNTHETIC keys, same tempo)', () => {
+    it('chains tracks along the Camelot wheel: at most one unavoidable jump between two runs', () => {
+        const tr = [T('a', 124, '8A', .5), T('b', 124, '2A', .5), T('c', 124, '9A', .5), T('d', 124, '3A', .5), T('e', 124, '10A', .5), T('f', 124, '4A', .5)];
+        const o = orderSet(tr, { opener: 0 });
+        expect([...o].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+        let far = 0; for (let i = 1; i < o.length; i++) if (camD(tr[o[i - 1]].camelot, tr[o[i]].camelot)! > 1) far++;
+        expect(far).toBeLessThanOrEqual(1);
     });
 });

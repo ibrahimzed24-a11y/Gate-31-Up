@@ -24,3 +24,24 @@ describe('measurePhaseXC', () => {
         expect(c.pairs).toBe(0); expect(c.dBin).toBe(0);
     });
 });
+
+import { phaseReport } from '../src/engine/phaseoffline';
+describe('phaseReport kick offset before/after (SYNTHETIC click tracks)', () => {
+    it('a 100 ms late B: before about 100 ms, after within 10 ms, fix applied', () => {
+        const r = phaseReport(kicks(124, 0.3, 70), kicks(124, 0.4, 70), tl);
+        expect(r.measured).toBe(true); expect(Math.abs(r.beforeMs! - 100)).toBeLessThan(10);
+        expect(Math.abs(r.afterMs!)).toBeLessThanOrEqual(10); expect(r.within10).toBe(true); expect(r.applied).toBe(true);
+    });
+    it('an early B (70 ms): same, after within 10 ms', () => {
+        const r = phaseReport(kicks(124, 0.4, 70), kicks(124, 0.33, 70), tl);
+        expect(Math.abs(r.beforeMs! + 70)).toBeLessThan(10); expect(Math.abs(r.afterMs!)).toBeLessThanOrEqual(10);
+    });
+    it('already aligned: never worse than before', () => {
+        const r = phaseReport(kicks(124, 0.3, 70), kicks(124, 0.3, 70), tl);
+        expect(Math.abs(r.afterMs ?? 0)).toBeLessThanOrEqual(Math.abs(r.beforeMs ?? 0) + 1e-9);
+    });
+    it('noise B: not measured, no correction', () => {
+        const r = phaseReport(kicks(124, 0.3, 70), kicks(124, 0.3, 70, 5), tl);
+        expect(r.measured).toBe(false); expect(r.corr.dBin).toBe(0);
+    });
+});
