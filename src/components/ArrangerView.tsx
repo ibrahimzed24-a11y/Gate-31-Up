@@ -583,8 +583,6 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <span className="g-sp" />
             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 80} onClick={() => setZoom((z) => Math.min(80, z * 1.5))}>+</button>
                 <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>
-            {loops && <button type="button" className={'g-btn tiny' + (loopsOpen ? ' on' : '')} aria-expanded={loopsOpen} onClick={() => setLoopsOpen((v) => { try { localStorage.setItem('gate31.studio.loopsOpen', v ? '0' : '1'); } catch { /* blocked */ } return !v; })}>LOOPS</button>}
-            <button type="button" className="g-btn tiny" aria-label={tStyle === '32bar' ? 'AUTO SET transition style: 32 bars, long blend. Press for the classic short style.' : 'AUTO SET transition style: classic, short. Press for the 32-bar long blend.'} title="Transition style AUTO SET uses. 32 BARS is the default: a long blend where the new track comes in with its low closed, then the old track closes band by band. CLASSIC is the earlier shorter blend." onClick={() => setTStyle((v) => { const n = v === '32bar' ? 'classic' : '32bar'; try { localStorage.setItem('gate31.autoset.style', n); } catch { /* blocked */ } return n; })}>{tStyle === '32bar' ? '32 BARS' : 'CLASSIC'}</button>
             <button type="button" className="g-btn tiny g-autoset accent" disabled={metas.length < 2 || pendingAnalysis > 0} title={pendingAnalysis > 0 ? `Still analysing ${pendingAnalysis} track${pendingAnalysis > 1 ? 's' : ''} (tempo, beats, key). AUTO SET waits until every track is analysed.` : "Puts the tracks in a good order, sets the tempo from the first track and picks a transition for every pair. You can undo it."} onClick={autoSet}>{pendingAnalysis > 0 ? `ANALYSING ${pendingAnalysis}` : 'AUTO SET'}</button>
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
@@ -593,7 +591,6 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             </button>
         </div>
 
-        {loops && loopsOpen && <div className="g-studioloops">{loops}</div>}
 
         <div className={'g-studiobody' + (bodyH ? '' : ' fit')} style={{ ['--lib-w' as string]: libW + 'px', ...(bodyH ? { height: bodyH } : {}) }}>
             {/* library: always visible on laptop, a drawer on phones */}
@@ -769,7 +766,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 {dock === 'transition' && advOpen && openJ !== null && joins[openJ] && <span className="g-curvepick" role="group" aria-label="Curve shown on the timeline">
                     {([['xfade', 'VOLUME'], ['filter', 'FILTER'], ['eqLow', 'LOW'], ['eqMid', 'MID'], ['eqHigh', 'HIGH']] as const).map(([k, l]) => <button key={k} type="button" className={'g-btn tiny' + (curveLane === k ? ' on' : '')} aria-pressed={curveLane === k} onClick={() => setCurveLane(k)}>{l}</button>)}
                     <button type="button" className="g-btn tiny" title="Zoom the timeline to this transition" onClick={() => zoomToJoin(openJ)}>FOCUS</button>
-                    <button type="button" className="g-btn tiny" title="Show the whole set" onClick={() => setZoom(1)}>FIT SET</button></span>}
+                    </span>}
                 {dock === 'transition' && <button type="button" className={'g-btn tiny' + (advOpen ? ' on' : '')} aria-expanded={advOpen} title="Shows the extra tools: length, styles, bass timing, curves, effects. Not needed for a good result: Gate 31 sets the blend by itself." onClick={toggleAdv}>{advOpen ? 'HIDE ADVANCED' : 'ADVANCED'}</button>}
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {plainName(metas[openJ]?.name ?? "")} → {plainName(metas[openJ + 1]?.name ?? "")}</span>}
             </div>
@@ -792,10 +789,5 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             </div>}
         </section>
         {nLanes === 1 && <p className="g-empty">One track in the set. Add one more to create a transition on the timeline.</p>}
-        <div className="g-row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
-            <button type="button" className="g-btn tiny" disabled={!undoRef.current.length} onClick={undo} title="Undo the last order, add or remove (Ctrl+Z)">UNDO</button>
-            <button type="button" className="g-btn tiny" disabled={!redoRef.current.length} onClick={redo} title="Redo (Ctrl+Shift+Z)">REDO</button>
-            <button type="button" className="g-btn tiny" onClick={() => { stopSet(); clearSet(); setTrackIds([]); setJoins([]); setOpenJoin(null); setStatus('Studio: set cleared on this device.'); }} disabled={!nLanes}>CLEAR SET</button>
-        </div>
     </div>;
 }
