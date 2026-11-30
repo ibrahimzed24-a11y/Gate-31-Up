@@ -877,3 +877,9 @@ body { background: var(--bg); }
 /* compact trust chips: one line, never wrapping (library rows and drawer at 390 px) */
 .g-trusts { display: flex !important; flex-wrap: nowrap !important; gap: 3px !important; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .g-trust { font-size: 8px !important; padding: 0 4px !important; line-height: 1.5; flex: 0 0 auto; }
+/* Studio library drawer: names wrap to 2 lines instead of being cut, and the open drawer keeps a gap above the TRACKS panel */
+.g-librow .g-arrname b { white-space: normal !important; display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; overflow: hidden; }
+.g-studiobody .g-lib.open { margin-bottom: 14px; flex: none; }
+/* set rows on the lanes: the label column is narrow, so chips wrap under the name and the name takes at most 2 lines */
+.g-tlhn .g-trusts { flex-wrap: wrap !important; white-space: normal; gap: 1px 3px !important; margin-top: 1px; }
+.g-tlhn b { -webkit-line-clamp: 2 !important; }
