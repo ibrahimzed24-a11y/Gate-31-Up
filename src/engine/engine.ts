@@ -1,4 +1,5 @@
 import { keyDeltaSemis } from './setkey';
+import { playStartPos } from './playpos';
 import { phrasePoints } from './autocue';
 import { syncGridToConstant } from './gridedit';
 import { computeBands } from './bands';
@@ -445,7 +446,7 @@ export class Deck {
         s.onended = () => { if (this.src === s && this.playing) { this.playing = false; this.anchorPos = this.buffer ? this.buffer.duration : 0; this.src = null; this.onEnd?.(); } };
         this.src = s;
     }
-    play(auto = true) { if (!this.buffer || this.playing) return; { const back = this.slipTake(); if (back !== null) this.anchorPos = back; } if (this.anchorPos >= this.buffer.duration - 0.05) this.anchorPos = 0; if (auto) this.autoStart(); this.playing = true; this.startSrc(); }
+    play(auto = true) { if (!this.buffer || this.playing) return; { const back = this.slipTake(); if (back !== null) this.anchorPos = back; } this.anchorPos = playStartPos(this.anchorPos, this.buffer.duration); if (auto) this.autoStart(); this.playing = true; this.startSrc(); }
     /** Auto-sync at the moment a deck starts: match the tempo and/or snap to the beat of the deck that is already playing, from any point of the track */
     autoStart() {
         const e = this.e; if (e.autoSync === 'off' || e.lockBpm || !this.meta || !this.meta.bpm) return;
