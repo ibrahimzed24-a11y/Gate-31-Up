@@ -158,9 +158,13 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
     </div>;
 }
 
-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit, slotPlugins, advanced = true, sharedBuf }: {
+export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit, slotPlugins, advanced = true, sharedBuf, onPlayStart, stopRef }: {
     /** the set view's decoded-track cache: when given, the editor reuses those buffers (no second decode, and the pre-warmed stretch workers match) */
     sharedBuf?: (it: StudioItem) => Promise<AudioBuffer>;
+    /** one owner of sound: called before this preview starts so the set preview (and its builds) is stopped first */
+    onPlayStart?: () => void;
+    /** lets the set preview stop this one before it starts */
+    stopRef?: { current: (() => void) | null };
     /** called after a track's grid was edited here (Bar +1), so the app saves it with the track */
     onGridEdit?: (m: TrackMeta) => void;
     /** 3-band waveform data by track id (the editor falls back to the single-colour wave when missing) */
@@ -245,7 +249,9 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const effSpec = useMemo(() => (spec ? applyMacros(spec, macros) : null), [spec, macros]);
 
     // stop preview (also called when the user switches away)
-    const stopPreview = () => { handleRef.current?.stop(); handleRef.current = null; setPlaying(false); setPlayX(-1); };
+    const genP = useRef(0); // bumps on every stop: a build that finishes after a stop is thrown away, never started
+    const stopPreview = () => { genP.current++; const was = !!handleRef.current; handleRef.current?.stop(); handleRef.current = null; setPlaying(false); setPlayX(-1); setBusy(''); if (was) setStatus('Transition preview stopped.'); };
+    if (stopRef) stopRef.current = stopPreview;
     useEffect(() => () => { handleRef.current?.stop(); handleRef.current = null; }, []);
 
     useEffect(() => {
@@ -273,10 +279,12 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const leadRef = useRef(0.1);
     const play = async (seek = 0) => {
         if (!effSpec || !itemA || !itemB) return;
-        engine.init(); if (!handleRef.current) { setBusy('Preparing the mix…'); setStatus('Preparing the transition. A long track can take a few seconds the first time.'); }
+        engine.init(); if (!handleRef.current) onPlayStart?.(); const myP = genP.current;
+        if (!handleRef.current) { setBusy('Preparing the mix…'); setStatus('Preparing the transition. A long track can take a few seconds the first time.'); }
         try {
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
-            const old = handleRef.current; if (!old) stopPreview();
+            if (myP !== genP.current) return;
+            const old = handleRef.current;
             const ctx = engine.ctx; let h: StudioHandle | null = null;
             // the mix is scheduled at absolute clock times from T chosen BEFORE the build; a build that ends after T would misalign sound and automation, so it is thrown away and rebuilt with a lead that covers the measured build time
             for (let tries = 0; !h && tries < 3; tries++) {
@@ -287,6 +295,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                 h = nh;
             }
             if (!h) throw new Error('late');
+            if (myP !== genP.current) { h.stop(); setBusy(''); return; } // stopped or taken over while building
             old?.stop(); handleRef.current = h; setPlaying(true); setPlayX(seek);
             if (!old) setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
         } catch { setStatus('Could not start the studio preview.'); }

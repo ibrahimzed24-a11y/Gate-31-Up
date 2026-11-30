@@ -365,10 +365,13 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
 
     const bufFor = async (it: StudioItem): Promise<AudioBuffer> => {
         const c = bufsRef.current; const hit = c.get(it.meta.id); if (hit) return hit;
+        // one decode per track: callers that arrive while it is running wait for the same promise (a second full decode of a long track is hundreds of MB)
+        const fl = decFlight.current, run = fl.get(it.meta.id); if (run) return run;
         engine.init();
-        const buf = it.demo ? demoBufs[it.demo] : await engine.decode(it.file!);
-        c.set(it.meta.id, buf); return buf;
+        const p = (async () => { const buf = it.demo ? demoBufs[it.demo] : await engine.decode(it.file!); c.set(it.meta.id, buf); return buf; })();
+        fl.set(it.meta.id, p); try { return await p; } finally { fl.delete(it.meta.id); }
     };
+    const decFlight = useRef(new Map<string, Promise<AudioBuffer>>());
 
     // 3-band colours for every lane (decoded once, cached by track id)
     useEffect(() => {
@@ -414,12 +417,14 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     /** seek < 0 = handoff while playing: the new graph is built on its own gain, starts exactly on the old playhead and the old one fades out over 20 ms */
     const busyRef = useRef(false), pendingSeekRef = useRef(0), genRef = useRef(0);
     /** drop any build in flight (its result is thrown away when it lands) and clear the busy flags, so the next PLAY SET is never swallowed */
+    const drawerStop = useRef<(() => void) | null>(null);
     const cancelBuilds = () => { genRef.current++; busyRef.current = false; pendingSeekRef.current = 0; dirtyRef.current = false; setPreparing(false); setSeekMark(null); };
     const playSet = async (seek = 0) => {
         const handoff = seek < 0 || (playing && seek > 0 && !!handleRef.current); // an edit rebuild (seek < 0) or a click-to-seek while playing: crossfade, never a hard cut
         if (!seek && handleRef.current) { stopSet(); return; } // the handle, not the React flag, says whether a set is sounding: a stale flag made the first PLAY SET after OPEN IN LIVE a no-op
         if (metas.length < 2 || joins.length !== metas.length - 1) return;
         if (preparing || busyRef.current) { if (seek > 0) pendingSeekRef.current = seek; return; } // a click during a build is kept (the last one wins) and runs when the build ends, never dropped
+        drawerStop.current?.(); // one owner of sound: the drawer's transition preview stops before the set preview starts
         busyRef.current = true; const myGen = genRef.current;
         clampParamTimes(); engine.init(); setPreparing(true);
         try {
@@ -808,7 +813,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {plainName(metas[openJ]?.name ?? "")} → {plainName(metas[openJ + 1]?.name ?? "")}</span>}
             </div>
             {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>
-                <StudioView sharedBuf={bufFor} engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
+                <StudioView sharedBuf={bufFor} stopRef={drawerStop} onPlayStart={() => { cancelBuilds(); if (handleRef.current) { stopSet(); setStatus('Set preview stopped. The transition preview is playing.'); } }} engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded advanced={advOpen}
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
