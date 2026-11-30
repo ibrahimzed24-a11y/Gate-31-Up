@@ -187,8 +187,17 @@ describe('T4 & T10: Scheduler timing, accuracy, and negative controls (SYNTHETIC
             expect(Math.abs(params.volA.valueAt(expectedT) - pt.value)).toBeLessThanOrEqual(0.01);
         }
         const eqLB = lanes.find((l) => l.deck === 'B' && l.control === 'lowEQ')!;
-        expect(Math.abs(params.eqLB.valueAt(tl.wallStart + 0) - (-24))).toBeLessThanOrEqual(0.1);
-        expect(Math.abs(params.eqLB.valueAt(tl.wallStart + 8 * tl.beatLenMaster) - 0)).toBeLessThanOrEqual(0.1);
+        // Spec (lowEQ.ts and bassSwapEqLanes comments, patch 4): the bass swap is a clickless step centred on the swap beat
+        // (4 ms ramp, +-2 ms, inside the "+-5 ms of the swap beat" tolerance). Before the ramp B's bass is closed (-24 dB);
+        // after it B's bass is at the lane's own target for that beat (compensation, not 0 dB: comp(volB[S])). Exactly on the
+        // beat the value is mid-ramp, so it is not asserted as a target. (An earlier version of this check expected 0 dB at the beat.)
+        const swapPt = eqLB.points.find((p) => p.curve === 'step')!;
+        const tSwap = tl.t0 + tl.wallStart + swapPt.beat * tl.beatLenMaster;
+        expect(Math.abs(params.eqLB.valueAt(tl.t0 + tl.wallStart + 0) - (-24))).toBeLessThanOrEqual(0.1);
+        expect(Math.abs(params.eqLB.valueAt(tSwap - 0.005) - (-24))).toBeLessThanOrEqual(0.1);
+        expect(Math.abs(params.eqLB.valueAt(tSwap + 0.005) - swapPt.value)).toBeLessThanOrEqual(0.1);
+        const mid = params.eqLB.valueAt(tSwap);
+        expect(mid).toBeGreaterThan(-24); expect(mid).toBeLessThan(swapPt.value); // the step is centred: half done on the beat
     });
 
     it('T10 negative control: detects when a lane is inverted/wrong', () => {
