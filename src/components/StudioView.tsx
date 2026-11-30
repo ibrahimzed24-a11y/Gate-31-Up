@@ -157,7 +157,9 @@ function VFader({ label, top, bottom, value, onChange, onNudge, disabled }: { la
     </div>;
 }
 
-export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit, slotPlugins, advanced = true }: {
+export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, selA, selB, specCtl, onSpecChange, embedded, bandsOf, onGridEdit, slotPlugins, advanced = true, sharedBuf }: {
+    /** the set view's decoded-track cache: when given, the editor reuses those buffers (no second decode, and the pre-warmed stretch workers match) */
+    sharedBuf?: (it: StudioItem) => Promise<AudioBuffer>;
     /** called after a track's grid was edited here (Bar +1), so the app saves it with the track */
     onGridEdit?: (m: TrackMeta) => void;
     /** 3-band waveform data by track id (the editor falls back to the single-colour wave when missing) */
@@ -221,6 +223,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
     const sugChain = itemA && itemB ? suggestChain(itemA.meta.genre?.name, itemB.meta.genre?.name) : null;
 
     const bufFor = async (it: StudioItem): Promise<AudioBuffer> => {
+        if (sharedBuf) return sharedBuf(it);
         const c = bufsRef.current; const hit = c.get(it.meta.id); if (hit) return hit;
         engine.init();
         const buf = it.demo ? demoBufs[it.demo] : await engine.decode(it.file!);
@@ -258,13 +261,23 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
         return () => cancelAnimationFrame(raf);
     }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    const leadRef = useRef(0.1);
     const play = async (seek = 0) => {
         if (!effSpec || !itemA || !itemB) return;
-        engine.init(); if (!handleRef.current) setBusy('Preparing the mix…');
+        engine.init(); if (!handleRef.current) { setBusy('Preparing the mix…'); setStatus('Preparing the transition. A long track can take a few seconds the first time.'); }
         try {
             const [ba, bb] = await Promise.all([bufFor(itemA), bufFor(itemB)]);
             const old = handleRef.current; if (!old) stopPreview();
-            const h = await buildMix(engine.ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, engine.ctx.currentTime + 0.1, seek);
+            const ctx = engine.ctx; let h: StudioHandle | null = null;
+            // the mix is scheduled at absolute clock times from T chosen BEFORE the build; a build that ends after T would misalign sound and automation, so it is thrown away and rebuilt with a lead that covers the measured build time
+            for (let tries = 0; !h && tries < 3; tries++) {
+                const T = ctx.currentTime + leadRef.current, b0 = performance.now();
+                const nh = await buildMix(ctx, { buf: ba, meta: itemA.meta }, { buf: bb, meta: itemB.meta }, effSpec, engine.master, engine.stretchFn, T, seek);
+                const ms = performance.now() - b0; leadRef.current = Math.min(6, Math.max(0.1, ms / 1000 + 0.4));
+                if (ctx.currentTime > T - 0.02 && tries < 2) { nh.stop(); continue; }
+                h = nh;
+            }
+            if (!h) throw new Error('late');
             old?.stop(); handleRef.current = h; setPlaying(true); setPlayX(seek);
             if (!old) setStatus(`Studio: playing "${effSpec.name}" (${fmt(h.duration)} mix).`);
         } catch { setStatus('Could not start the studio preview.'); }
@@ -513,8 +526,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                                 return <button key={n} type="button" className={'g-btn tiny' + (on ? ' on' : '')} aria-pressed={on} disabled={spec.locked || !kind || !f.ok} title={!kind ? 'Pick a shape first' : f.ok ? (n >= 64 ? `${lengthLabel(n)} (${n} beats)` : `${n} beats`) : f.why}
                                     onClick={() => { if (!kind) return; stopPreview(); setSpec(applyPick(spec, kind, n)); }}>{lengthLabel(n)}</button>; })}</div>
                             {kind && <svg className="g-pickprev" viewBox="0 0 200 32" width="100%" height="32" role="img" aria-label="Volume of A and B across the transition"><path d={path(vA?.points)} fill="none" stroke="currentColor" opacity="0.5" strokeWidth="1.5" /><path d={path(vB?.points)} fill="none" stroke="var(--accent, #1fa8c9)" strokeWidth="1.5" /></svg>}
-                            <div className="g-row"><button type="button" className="g-btn" disabled={!kind || !!busy} onClick={() => { if (playing) stopPreview(); else void play(0); }}>{playing ? 'STOP' : 'PLAY THIS TRANSITION'}</button><button type="button" className="g-btn" disabled={!kind || !!busy} onClick={() => void exportWav()}>EXPORT WAV</button></div>
-                            {!kind && <p className="g-simplefacts">Pick a shape. Preview and export play exactly that shape.</p>}
+                            <div className="g-row"><button type="button" className="g-btn" disabled={!!busy} onClick={() => { if (playing) stopPreview(); else void play(0); }}>{busy ? 'PREPARING…' : playing ? 'STOP' : 'PLAY THIS TRANSITION'}</button><button type="button" className="g-btn" disabled={!!busy} onClick={() => void exportWav()}>EXPORT WAV</button></div>
+                            {!kind && <p className="g-simplefacts">Now: {spec.name || 'Auto blend'}, {lengthLabel(spec.lengthBeats)} (from AUTO SET or the position you chose; its curves are not one of the five shapes). Pick a shape to replace it. Preview and export play exactly what you pick.</p>}
                         </>; })()}
                 </section>
                 </div>

@@ -796,7 +796,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {plainName(metas[openJ]?.name ?? "")} → {plainName(metas[openJ + 1]?.name ?? "")}</span>}
             </div>
             {dock === 'transition' && (openJ !== null && joins[openJ] ? <div className="g-dockbody" ref={inspRef}>
-                <StudioView engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
+                <StudioView sharedBuf={bufFor} engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus}
                     selA={joins[openJ].aTrackId} selB={joins[openJ].bTrackId} embedded advanced={advOpen}
                     bandsOf={(id) => bandMap[id] ?? items.find((i) => i.meta.id === id)?.meta.bands}
                     specCtl={joins[openJ]} onSpecChange={(ns) => editJoin(openJ!, ns)}
