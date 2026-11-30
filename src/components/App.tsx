@@ -309,12 +309,6 @@ export function App() {
         const [saved, crates] = await Promise.all([loadItems(), loadCrates()]);
         if (off) return;
         if (saved.length) { setItems((cur) => [...saved.map((s) => ({ meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist })), ...cur]); setPlaylists((cur) => Array.from(new Set([...cur, ...crates, ...saved.map((s) => s.playlist)]))); setStatus(`Restored ${saved.length} saved track(s) from this device.`);
-            // put the decks back as they were before the refresh (loaded track, position, tempo). Never starts playback.
-            void (async () => { try { const st = JSON.parse(localStorage.getItem('g31-decks') || 'null') as ({ id: string; pos: number; rate: number } | null)[] | null; if (!st) return;
-                for (let di = 0; di < 2; di++) { const s0 = st[di]; if (!s0 || off) continue; const row = saved.find((x) => x.meta.id === s0.id); if (!row) continue;
-                    await loadToRef.current({ meta: row.meta, file: new File([row.blob], row.name, { type: row.type }), playlist: row.playlist }, di);
-                    const dk = engine.decks[di]; if (dk.meta && dk.meta.id === s0.id) { if (Math.abs(s0.rate - 1) > 1e-4) dk.setRate(s0.rate); dk.seek(Math.max(0, Math.min(s0.pos, (dk.meta.duration || s0.pos) - 0.1))); } }
-                bump(); setStatus('Restored your decks (paused). Press PLAY when ready.'); } catch { /* nothing to restore */ } })();
             // tracks saved by an older build: add the 3-band waveform and re-run the (improved) beat grid once, one track at a time in the background. Hand-corrected grids are kept.
             void (async () => { for (const s of saved) { if (off) return; const need = !s.meta.bands || s.meta.keyConf === undefined || (!s.meta.grid?.user_corrections?.length && s.meta.grid?.analysis_version !== GRID_VERSION); if (!need) continue;
                 try { const it: Item = { meta: s.meta, file: new File([s.blob], s.name, { type: s.type }), playlist: s.playlist }; engine.init(); const buf = await engine.decode(it.file!);
@@ -389,8 +383,6 @@ export function App() {
         setBusy(''); bump();
     };
     const loadToRef = useRef(loadTo); loadToRef.current = loadTo;
-    useEffect(() => { const save = () => { try { if (!engine.ready) return; const st = engine.decks.map((d) => d.meta && !d.meta.id.startsWith('demo') ? { id: d.meta.id, pos: d.pos(), rate: d.rate } : null); if (st.some(Boolean)) localStorage.setItem('g31-decks', JSON.stringify(st)); } catch { /* storage unavailable */ } };
-        const iv = setInterval(save, 1000); window.addEventListener('pagehide', save); return () => { clearInterval(iv); window.removeEventListener('pagehide', save); }; }, []);
     // Live transitions (shape + start point applied between the live decks)
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
@@ -423,9 +415,7 @@ export function App() {
     const sorted = [...shown].sort((a, b) => { for (const k of sortKeys) { const d = cmpCrit(k, a, b); if (d) return d; } return a.meta.bpm - b.meta.bpm || a.meta.name.localeCompare(b.meta.name); });
     sortedRef.current = sorted;
     const xfm = useMap('xfade', 'CROSSFADER', 0, 1, (v) => { setXf(v); engine.init(); engine.setCrossfader(v); });
-    const [simple, setSimple] = useState(true);
-    useEffect(() => { try { const v = localStorage.getItem('gate31.simple'); if (v !== null) setSimple(v === '1'); } catch { /* blocked */ } }, []);
-    const toggleSimple = () => { const v = !simple; setSimple(v); try { localStorage.setItem('gate31.simple', v ? '1' : '0'); } catch { /* blocked */ } };
+    const simple = false; // Simple mode removed: everything shows (locked OFF)
     const [guide, setGuide] = useState(-1); // -1 hidden, 0..5 current step, 6 finished
     const xfRef = useRef(0.5); xfRef.current = xf;
     const [soundOk, setSoundOk] = useState(false); const [wiz, setWiz] = useState(-1); // setup wizard step, -1 hidden
@@ -520,7 +510,7 @@ export function App() {
                 <LoopBar slot={L} /></div>; })}</div></section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
-            <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><button type="button" className="g-btn tiny" aria-label="Quick guide" title="Quick guide" onClick={() => setGuide(0)}>?</button><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
+            <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><button type="button" className="g-btn tiny" aria-label="Quick guide" title="Quick guide" onClick={() => setGuide(0)}>?</button><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {updateReady && <div className="g-status g-update" role="status">A new version of Gate 31 is ready. <button type="button" className="g-btn tiny" onClick={() => location.reload()}>Reload now</button></div>}
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
         <div style={mode === 'studio' ? undefined : { display: 'none' }} data-studio-host><ArrangerView onGridEdit={saveMeta} loops={loopsNode} active={mode === 'studio'} engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} addRequest={studioAdd} onAddHandled={() => setStudioAdd(null)} onImport={(f) => void importFiles(f)}
@@ -595,23 +585,6 @@ export function App() {
         </section>
         </div>
         </>}
-        {wiz >= 0 && <div className="g-wiz-bg" role="dialog" aria-modal="true" aria-label="Setup wizard"><div className="g-wiz">
-            <div className="g-wiz-top"><span className="g-wiz-step">SETUP {wiz + 1} / 6</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < wiz ? 'done' : i === wiz ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={() => closeWizard(false)}>Skip setup</button></div>
-            {wiz === 0 && <><h2>Welcome to GATE 31</h2><p>Let us set up in 1 minute. First, pick how it looks.</p>
-                <div className="g-wiz-opts"><button type="button" className={'g-btn' + (theme === 'light' ? ' on' : '')} onClick={() => setTheme('light')}>Light</button><button type="button" className={'g-btn' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme('dark')}>Dark</button></div></>}
-            {wiz === 1 && <><h2>How much do you want to see?</h2><p>Beginner shows only the basics. Pro shows every control (FX, hot cues, loops). You can change it any time at the top, and find controller and sound options in Settings.</p>
-                <div className="g-wiz-opts"><button type="button" className={'g-btn' + (simple ? ' on' : '')} onClick={() => { setSimple(true); try { localStorage.setItem('gate31.simple', '1'); } catch { /* blocked */ } }}>Beginner</button><button type="button" className={'g-btn' + (!simple ? ' on' : '')} onClick={() => { setSimple(false); try { localStorage.setItem('gate31.simple', '0'); } catch { /* blocked */ } }}>Pro</button></div></>}
-            {wiz === 2 && <><h2>Check your sound</h2><p>Turn your volume up a little and press the button. You should hear a drum hit. On iPhone, also switch off silent mode. Using a DJ controller or headphones? Plug them in first.</p>
-                <div className="g-wiz-opts"><button type="button" className="g-btn" onClick={() => { engine.init(); engine.pad(0); setSoundOk(true); }}>Play test sound</button>{soundOk && <span className="g-wiz-note">Played. No sound? Check volume, silent mode and output device.</span>}</div></>}
-            {wiz === 3 && <><h2>Add your music</h2><p>Choose audio files from this device (MP3, WAV and more, including songs from Suno). They stay on your device. Gate 31 finds the BPM and key for you.</p>
-                <div className="g-wiz-opts"><label className="g-btn file">Choose audio files<input type="file" multiple accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aif,.aiff" onChange={(e) => { if (e.target.files?.length) void importFiles(e.target.files); e.target.value = ''; }} /></label></div>
-                <p className="g-wiz-note">{items.length ? items.length + ' track(s) in your library.' : 'No tracks yet. You can add them later too.'}</p></>}
-            {wiz === 4 && <><h2>DJ controller (optional)</h2><p>{!midi.supported ? 'This browser cannot talk to MIDI controllers. Use Chrome or Edge on a computer or Android.' : midi.devices.length ? 'Found: ' + midi.devices.join(', ') + '. Press Auto-map, then move one control on it for each step.' : 'Plug in your controller and it shows up here. You can skip this.'}</p>
-                <div className="g-wiz-opts"><button type="button" className="g-btn" disabled={!midi.supported || !midi.devices.length} onClick={() => { setSimple(false); setWiz(-1); setSetOpen(true); midi.startWizard(); }}>Auto-map my controller</button></div></>}
-            {wiz === 5 && <><h2>Mixing help</h2><p>Auto-sync matches the tempo of the second track to the first one when you press PLAY. You can also lock one BPM for the whole set.</p>
-                <div className="g-wiz-opts"><button type="button" className={'g-btn' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(true)}>Auto-sync ON</button><button type="button" className={'g-btn' + (!syncOn ? ' on' : '')} onClick={() => setSyncOn(false)}>OFF</button>
-                    <input type="number" className="g-in" disabled={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Wizard master BPM" onChange={(e) => { const v = parseFloat(e.target.value); setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className={'g-btn' + (lockOn ? ' on' : '')} onClick={() => applyLock(!lockOn, Math.max(60, Math.min(200, lockVal)))}>{lockOn ? 'BPM locked' : 'Lock this BPM'}</button></div></>}
-            <div className="g-wiz-nav"><button type="button" className="g-btn" disabled={wiz === 0} onClick={() => setWiz(wiz - 1)}>Back</button>{wiz < 5 ? <button type="button" className="g-btn big play on" onClick={() => setWiz(wiz + 1)}>Next</button> : <button type="button" className="g-btn big play on" onClick={() => closeWizard(true)}>Finish and start the guide</button>}</div></div></div>}
         {setOpen && <div className="g-set-bg" role="dialog" aria-modal="true" aria-label="Settings"><div className="g-set">
             <div className="g-set-top"><span className="g-ptitle">SETTINGS</span><button type="button" className="g-x" onClick={() => setSetOpen(false)}>Close</button></div>
             <HelpersSettings />
