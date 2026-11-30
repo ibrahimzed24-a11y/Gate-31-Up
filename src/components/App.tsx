@@ -172,6 +172,14 @@ function Fader({ label, min, max, step, value, onChange, reset, sub, mid, disabl
     return <label className={'g-fader' + mp.cls} onClickCapture={mp.pick}><input type="range" disabled={disabled} min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(parseFloat(e.target.value))} onDoubleClick={() => reset !== undefined && onChange(reset)} /><span className="g-klabel">{label}</span>{sub && <span className="g-kval">{sub}</span>}</label>;
 }
 
+/** The ONE place a deck is started or stopped by the user (button, keyboard, MIDI): PLAY on a deck the crossfader has closed moves the crossfader or says why it is silent; stopping a deck while the other plays muted moves the crossfader to it. */
+function toggleDeckSafe(idx: number, setStatus: (s: string) => void) {
+    const x = engine.decks[idx]; if (!x || !x.meta) return;
+    if (!x.playing && !x.braking) { const fx = xfadeFix(engine.xf, idx, !!engine.decks[1 - idx]?.playing); if (fx.xf !== undefined) { engine.setCrossfader(fx.xf); engine.onXf?.(fx.xf); } if (fx.notice) { pinned = { text: fx.notice, until: Date.now() + PIN_MS }; setStatus(fx.notice); } }
+    const wasPlaying = x.playing; x.toggle();
+    if (wasPlaying && !x.playing) { const o = engine.decks[1 - idx]; if (o?.playing) { const fo = xfadeFix(engine.xf, 1 - idx, false); if (fo.xf !== undefined) { engine.setCrossfader(fo.xf); engine.onXf?.(fo.xf); setStatus(`Deck ${'AB'[idx]} stopped: crossfader moved to deck ${'AB'[1 - idx]}, which was silent.`); } } }
+}
+
 function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTransport }: { idx: number; bump: () => void; tick: number; syncMode: SyncMode; setStatus: (s: string) => void; saveMeta: (m: TrackMeta) => void; onManualTransport?: () => void }) {
     const d = (): Deck | null => engine.ready ? engine.decks[idx] : null;
     const dk = d(); const m = dk && dk.meta;
@@ -184,7 +192,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
     const jogDrag = useRef<{ cx: number; cy: number; ang: number; edge: boolean } | null>(null);
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
-    const play = () => { const x = d(); if (!x || !x.meta) return; onManualTransport?.(); engine.init(); if (!x.playing && !x.braking) { const fx = xfadeFix(engine.xf, idx, !!engine.decks[1 - idx]?.playing); if (fx.xf !== undefined) { engine.setCrossfader(fx.xf); engine.onXf?.(fx.xf); } if (fx.notice) { pinned = { text: fx.notice, until: Date.now() + PIN_MS }; setStatus(fx.notice); } } const wasPlaying = x.playing; x.toggle(); if (wasPlaying && !x.playing) { const o = engine.decks[1 - idx]; if (o?.playing) { const fo = xfadeFix(engine.xf, 1 - idx, false); if (fo.xf !== undefined) { engine.setCrossfader(fo.xf); engine.onXf?.(fo.xf); setStatus(`Deck ${'AB'[idx]} stopped: crossfader moved to deck ${'AB'[1 - idx]}, which was silent.`); } } } bump(); f(); };
+    const play = () => { const x = d(); if (!x || !x.meta) return; onManualTransport?.(); engine.init(); toggleDeckSafe(idx, setStatus); bump(); f(); };
     const doSync = () => { const x = d(); if (!x) return; (engine as any).syncs = ((engine as any).syncs || 0) + 1; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
     const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
@@ -451,7 +459,7 @@ export function App() {
         const iv = setInterval(() => { void autoDjTickRef.current(); }, 200);
         return () => clearInterval(iv);
     }, [autoDj]);
-    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { if (!decksVisibleRef.current) return; manualTransport(); engine.decks[0].toggle(); bump(); } else if (k === 'p') { if (!decksVisibleRef.current) return; manualTransport(); engine.decks[1].toggle(); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump, manualTransport]);
+    useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { if (!decksVisibleRef.current) return; manualTransport(); toggleDeckSafe(0, setStatus); bump(); } else if (k === 'p') { if (!decksVisibleRef.current) return; manualTransport(); toggleDeckSafe(1, setStatus); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump, manualTransport]);
     const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
     const [genreSel, setGenreSel] = useState('');
     const shown = items.filter((i) => (pl === 'Library' || inCrate(i, pl)) && (!genreSel || genreKey(i.meta.genre) === genreSel));
