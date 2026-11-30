@@ -2,7 +2,7 @@ import { keyDeltaSemis } from './setkey';
 import { playStartPos } from './playpos';
 import { phrasePoints } from './autocue';
 import { syncGridToConstant } from './gridedit';
-import { computeBands } from './bands';
+import { analyseChannels } from './analyzecore';
 import { detectBpm, detectKey, downmix, peaks } from '../analysis/analysis';
 import { analyseGenre } from './genre';
 import { RECORDER_SRC, encodeWav, joinChunks } from './recorder';
@@ -214,23 +214,23 @@ export class Engine {
     mono(buf: AudioBuffer): Float32Array { const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c)); return downmix(chs); }
     analyse(buf: AudioBuffer, name: string): TrackMeta {
         const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
-        const mono = downmix(chs);
-        const b = detectBpm(mono, buf.sampleRate), k = detectKey(mono, buf.sampleRate);
-        return { id: newId(), name, duration: buf.duration, bpm: b.bpm, firstBeat: b.firstBeat, bpmConf: b.confidence, keyConf: k.confidence, key: k.key, camelot: k.camelot, hi: peaks(mono, Math.max(10, Math.floor(buf.duration * 100))), bands: computeBands(buf), genre: analyseGenre(mono, buf.sampleRate, b.bpm, b.firstBeat) || undefined };
+        const r = analyseChannels(chs, buf.sampleRate, buf.duration);
+        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, keyConf: r.k.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: r.bands, genre: r.genre || undefined };
     }
 
     private aw: Worker | null = null; private aseq = 0; private apend = new Map<number, (r: any) => void>();
     /** same result as analyse(), but the heavy work runs in a Web Worker so the screen never freezes (falls back to analyse() without Worker support) */
     async analyseAsync(buf: AudioBuffer, name: string): Promise<TrackMeta> {
-        const mono = this.mono(buf);
+        // the channels are copied (a few ms) and sent to the Worker; downmix, tempo, key, genre, peaks and the 3-band columns all run there
+        const chs: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c).slice());
         const r: any = await new Promise((res) => {
             try {
                 if (!this.aw) { this.aw = new Worker(new URL('./analysis.worker.ts', import.meta.url)); this.aw.onmessage = (e) => { const f = this.apend.get(e.data.id); this.apend.delete(e.data.id); f?.(e.data); }; this.aw.onerror = () => { this.aw = null; for (const f of this.apend.values()) f(null); this.apend.clear(); }; }
-                const id = ++this.aseq; this.apend.set(id, res); const copy = new Float32Array(mono); this.aw.postMessage({ id, mono: copy, sr: buf.sampleRate, dur: buf.duration }, [copy.buffer]);
+                const id = ++this.aseq; this.apend.set(id, res); this.aw.postMessage({ id, chs, sr: buf.sampleRate, dur: buf.duration }, chs.map((c) => c.buffer));
             } catch { res(null); }
         });
         if (!r || r.error) return this.analyse(buf, name);
-        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, keyConf: r.k.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: computeBands(buf), genre: r.genre || undefined };
+        return { id: newId(), name, duration: buf.duration, bpm: r.b.bpm, firstBeat: r.b.firstBeat, bpmConf: r.b.confidence, keyConf: r.k.confidence, key: r.k.key, camelot: r.k.camelot, hi: r.hi, bands: r.bands, genre: r.genre || undefined };
     }
 
     /** tempo of the playing deck (or null) used to match loops */

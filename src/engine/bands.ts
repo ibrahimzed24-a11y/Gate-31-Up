@@ -5,11 +5,15 @@ export interface Bands { low: Float32Array; mid: Float32Array; high: Float32Arra
 export const BAND_COLORS = ['#3B6CF0', '#F2A431', '#3FD3EE'] as const;
 
 export function computeBands(buf: AudioBuffer): Bands {
-    const n = buf.length, sr = buf.sampleRate, ch = buf.numberOfChannels;
+    const data: Float32Array[] = []; for (let c = 0; c < buf.numberOfChannels; c++) data.push(buf.getChannelData(c));
+    return computeBandsFromChannels(data, buf.sampleRate);
+}
+/** same as computeBands, on plain channel arrays (usable in a Worker and in tests) */
+export function computeBandsFromChannels(data: Float32Array[], sr: number): Bands {
+    const n = data[0].length, ch = data.length;
     const win = Math.max(1, Math.round(sr / 100)), cols = Math.max(1, Math.floor(n / win));
     const low = new Float32Array(cols), mid = new Float32Array(cols), high = new Float32Array(cols);
     const a1 = Math.exp(-2 * Math.PI * 200 / sr), a2 = Math.exp(-2 * Math.PI * 2500 / sr);
-    const data: Float32Array[] = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
     let l1 = 0, l2 = 0;
     for (let k = 0; k < cols; k++) {
         let pl = 0, pm = 0, ph = 0; const s0 = k * win;
