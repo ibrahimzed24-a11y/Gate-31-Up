@@ -49,3 +49,19 @@ describe('autoset ordering', () => {
         expect(pairReason(T('a', 130, '8A', 1), T('b', 124, '9A', 1))).toMatch(/tempo down 5%.*keys fit/);
     });
 });
+
+import { keyGapSemitones, pairReason as pairReasonK } from '../src/engine/autoset';
+describe('key gap warning (SYNTHETIC keys)', () => {
+    const t = (camelot: string) => ({ id: camelot, bpm: 120, camelot, bpmConf: 1, bpmSure: true, keySure: true } as never);
+    it('measures semitones, relative major/minor count as the same centre', () => {
+        expect(keyGapSemitones('8A', '8B')).toBe(0);
+        expect(keyGapSemitones('8B', '9B')).toBe(5); // a fifth up = 7 semitones, shortest way round = 5
+        expect(keyGapSemitones('8B', '10B')).toBe(2);
+        expect(keyGapSemitones('8B', '2B')).toBe(6);
+        expect(keyGapSemitones('8B', '?')).toBeNull();
+    });
+    it('warns only above 2 semitones', () => {
+        expect(pairReasonK(t('8B'), t('10B'))).not.toMatch(/WARNING/);
+        expect(pairReasonK(t('8B'), t('2B'))).toMatch(/WARNING key gap 6 semitones/);
+    });
+});

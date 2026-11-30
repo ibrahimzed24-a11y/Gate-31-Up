@@ -92,13 +92,23 @@ export function setBpmFromFirst(first: { bpm: number; bpmSure?: boolean }, all?:
     return r(first.bpm > 0 ? first.bpm : 120);
 }
 
+/** how far apart two Camelot keys are in semitones (0..6), treating the relative major/minor of a number as the same pitch centre; null when a key is unknown. The shift the engine can apply is limited to 2 (R28), so more than 2 is a warning. */
+export function keyGapSemitones(a: string, b: string): number | null {
+    const pc = (c: string) => { const m = /^(\d{1,2})([AB])$/i.exec((c || '').trim()); if (!m) return null; const n = +m[1]; if (n < 1 || n > 12) return null; return (((7 * (n - 8)) % 12) + 12) % 12; };
+    const x = pc(a), y = pc(b); if (x === null || y === null) return null;
+    const d = Math.abs(x - y) % 12; return Math.min(d, 12 - d);
+}
+export const KEY_GAP_WARN = 2;
+
 /** one plain sentence for why b follows a */
 export function pairReason(a: AsTrack, b: AsTrack): string {
     const pct = a.bpm > 0 ? (b.bpm - a.bpm) / a.bpm * 100 : 0, kOk = a.keySure !== false && b.keySure !== false, d = kOk ? camelotDistance(a.camelot, b.camelot) : null;
     const tOk = a.bpmSure !== false && b.bpmSure !== false;
     const tempo = !tOk ? 'tempo not sure' : Math.abs(pct) < 1.5 ? 'same tempo' : `tempo ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct).toFixed(0)}%`;
     const key = d === null ? (kOk ? 'key unknown' : 'key not sure') : d === 0 ? `same key ${a.camelot}` : d === 1 ? `keys fit (${a.camelot} to ${b.camelot})` : `keys differ (${a.camelot} to ${b.camelot})`;
-    return `${tempo}, ${key}`;
+    const gap = kOk ? keyGapSemitones(a.camelot, b.camelot) : null;
+    const warn = gap !== null && gap > KEY_GAP_WARN ? `, WARNING key gap ${gap} semitones (a shift only reaches 2)` : '';
+    return `${tempo}, ${key}${warn}`;
 }
 
 /** the transition for one pair: the best-scoring position, plus the ready-made chain suggested by the two genres when one with the same length is available */
