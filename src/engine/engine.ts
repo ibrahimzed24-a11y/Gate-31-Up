@@ -190,6 +190,7 @@ export class Engine {
             const a = new Audio(wav); a.loop = true; a.setAttribute('playsinline', ''); void a.play().catch(() => undefined);
         } catch { /* unsupported */ }
     }
+    onXf: ((x: number) => void) | null = null; /** UI hook: the crossfader was moved by the app, not by the user */
     setCrossfader(x: number) {
         this.xf = x;
         if (!this.ready) return;

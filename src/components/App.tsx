@@ -1,4 +1,5 @@
 'use client';
+import { xfadeFix } from '../engine/xfadefix';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelpersSettings } from './HelpersSettings';
 import { midi, targets, actions } from '../engine/midi';
@@ -182,7 +183,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
     const jogDrag = useRef<{ cx: number; cy: number; ang: number; edge: boolean } | null>(null);
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
-    const play = () => { const x = d(); if (!x || !x.meta) return; onManualTransport?.(); engine.init(); x.toggle(); bump(); f(); };
+    const play = () => { const x = d(); if (!x || !x.meta) return; onManualTransport?.(); engine.init(); if (!x.playing && !x.braking) { const fx = xfadeFix(engine.xf, idx, !!engine.decks[1 - idx]?.playing); if (fx.xf !== undefined) { engine.setCrossfader(fx.xf); engine.onXf?.(fx.xf); } if (fx.notice) setStatus(fx.notice); } const wasPlaying = x.playing; x.toggle(); if (wasPlaying && !x.playing) { const o = engine.decks[1 - idx]; if (o?.playing) { const fo = xfadeFix(engine.xf, 1 - idx, false); if (fo.xf !== undefined) { engine.setCrossfader(fo.xf); engine.onXf?.(fo.xf); setStatus(`Deck ${'AB'[idx]} stopped: crossfader moved to deck ${'AB'[1 - idx]}, which was silent.`); } } } bump(); f(); };
     const doSync = () => { const x = d(); if (!x) return; (engine as any).syncs = ((engine as any).syncs || 0) + 1; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
     const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
@@ -399,6 +400,7 @@ export function App() {
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     const toggleAutoDjLive = () => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); };
     const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
+    useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
     const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current, autoDjRef.current.phase === 'fading'); if (r.cancelFade) autoDjRef.current.phase = 'idle'; if (r.announce !== null) setStatus(r.announce); }, []);
