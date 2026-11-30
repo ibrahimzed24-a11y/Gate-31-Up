@@ -1,5 +1,6 @@
 'use client';
 import { Tip } from './Tip';
+import { PICK_KINDS, lengthsFor, lengthLabel, lengthFits, applyPick, pickLabel } from '../engine/picker';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
 import { sectionBlend } from '../engine/sections';
@@ -500,6 +501,22 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     const rows = checklist(cands[k], itemA!.meta, itemB!.meta);
                     return <div className="g-readout" role="list" aria-label={'Checks for ' + cands[k].title}><span className="g-klabel">{cands[k].title.toUpperCase()}</span>{rows.map((r) => <span key={r.label} role="listitem" className={'g-chk ' + (r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'na')} title={r.text}><i aria-hidden>{r.ok === true ? '✓' : r.ok === false ? '!' : '·'}</i>{r.label}<small>{r.text}</small></span>)}</div>; })()}
                 </section>
+                <section className="g-tcard g-picker" aria-label="Transition shape and length"><h3 className="g-tctitle">TRANSITION</h3>
+                    {(() => { const kind = (spec.pickKind as import('../engine/lanes').StartShapeKind | undefined) ?? null;
+                        const beatSec = 60 / ((itemA.meta.bpm || 120)), totA = (itemA.meta.duration - itemA.meta.firstBeat) / beatSec, totB = (itemB.meta.duration - itemB.meta.firstBeat) / (60 / (itemB.meta.bpm || 120));
+                        const vA = spec.lanes?.find((l) => l.control === 'volume' && l.deck === 'A'), vB = spec.lanes?.find((l) => l.control === 'volume' && l.deck === 'B'), L = Math.max(1, spec.lengthBeats);
+                        const path = (pts?: { beat: number; value: number }[]) => pts ? pts.map((q, i) => `${i ? 'L' : 'M'}${(q.beat / L * 200).toFixed(1)} ${(30 - q.value * 28).toFixed(1)}`).join(' ') : '';
+                        return <>
+                            <div className="g-pickkinds" role="group" aria-label="Transition shape">{PICK_KINDS.map((k) => <button key={k} type="button" className={'g-btn g-pickkind' + (kind === k ? ' on' : '')} aria-pressed={kind === k} disabled={spec.locked}
+                                onClick={() => { const cur = spec.lengthBeats; const L2 = lengthsFor(k).includes(cur) ? cur : 16; stopPreview(); setSpec(applyPick(spec, k, L2)); }}>{pickLabel(k)}</button>)}</div>
+                            <div className="g-picklens" role="group" aria-label="Transition length"><span className="g-klabel">LENGTH</span>{(kind ? lengthsFor(kind) : [8, 16, 32]).map((n) => { const f = lengthFits(n, spec.startBeatA, spec.bInBeat, totA, totB), on = !!kind && spec.lengthBeats === n;
+                                return <button key={n} type="button" className={'g-btn tiny' + (on ? ' on' : '')} aria-pressed={on} disabled={spec.locked || !kind || !f.ok} title={!kind ? 'Pick a shape first' : f.ok ? (n >= 64 ? `${lengthLabel(n)} (${n} beats)` : `${n} beats`) : f.why}
+                                    onClick={() => { if (!kind) return; stopPreview(); setSpec(applyPick(spec, kind, n)); }}>{lengthLabel(n)}</button>; })}</div>
+                            {kind && <svg className="g-pickprev" viewBox="0 0 200 32" width="100%" height="32" role="img" aria-label="Volume of A and B across the transition"><path d={path(vA?.points)} fill="none" stroke="currentColor" opacity="0.5" strokeWidth="1.5" /><path d={path(vB?.points)} fill="none" stroke="var(--accent, #1fa8c9)" strokeWidth="1.5" /></svg>}
+                            <div className="g-row"><button type="button" className="g-btn" disabled={!kind || !!busy} onClick={() => { if (playing) stopPreview(); else void play(0); }}>{playing ? 'STOP' : 'PLAY THIS TRANSITION'}</button><button type="button" className="g-btn" disabled={!kind || !!busy} onClick={() => void exportWav()}>EXPORT WAV</button></div>
+                            {!kind && <p className="g-simplefacts">Pick a shape. Preview and export play exactly that shape.</p>}
+                        </>; })()}
+                </section>
                 </div>
             </>}
             {!spec && <p className="g-empty">Pick track A and track B from the library to open a transition frame on the timeline.</p>}
@@ -510,5 +527,5 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 // ---- measurement hooks (used by the offline verification harness; not part of the UI) ----
 export function exposeStudioDebug(engine: Engine) {
     if (typeof window === 'undefined') return;
-    (window as unknown as { __g31studio: unknown }).__g31studio = { shapeFor, buildMix, renderMixWav, timeline, correctedTimeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, stretchPoolSize, renderSetWav, planSet };
+    (window as unknown as { __g31studio: unknown }).__g31studio = { applyPick, shapeFor, buildMix, renderMixWav, timeline, correctedTimeline, defaultSpec, defaultCurves, newTransId, engine, linearBeats, flatBeats, evalCurve, applyMacros, buildSet, stretchPoolSize, renderSetWav, planSet };
 }

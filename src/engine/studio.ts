@@ -91,6 +91,8 @@ export interface TransitionSpec {
     version?: number;
     /** Unified mixer automation lanes (master beats from transition start) */
     lanes?: AutomationLane[];
+    /** which start shape the picker built the lanes from (for the highlighted button); missing on hand-edited or older transitions */
+    pickKind?: string;
 }
 /** loop region (A source seconds) for a loop extension, or null when A's sound lasts through the blend. The region is the last 4 bars up to the last full bar before A's last sound. */
 export function loopFor(spec: TransitionSpec, a: TrackMeta, tl: StudioTimeline): { srcStart: number; srcEnd: number } | null {
