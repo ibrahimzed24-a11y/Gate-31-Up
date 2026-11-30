@@ -14,19 +14,15 @@ import { autoCuePoints, phrasePoints } from '../engine/autocue';
 import { keyStyle, ALL_KEYS } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
-import { AutoDjTrack, autoDjOnManualTransport, pickNext, transitionSeconds } from '../engine/autodj';
 import { exposeStudioDebug } from './StudioView';
 import { drawBandColumn, computeBands } from '../engine/bands';
 import { GRID_VERSION } from '../engine/beatgrid';
 import { ArrangerView } from './ArrangerView';
 import { TapTempo } from '../engine/taptempo';
-import { LivePluginStrip } from './LivePluginStrip';
-import { PLUGIN_DEFS, PLUGIN_ORDER, newPlugin, type PluginFire, type PluginInstance } from '../engine/plugins';
 import { Tip } from './Tip';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
-import { LiveTransition } from './LiveTransition';
 import { deckMix, type TransitionSnapshot } from '../engine/livetrans';
 import { LiveTransitionRunner } from '../engine/livetrans';
 
@@ -398,67 +394,13 @@ export function App() {
     const loadToRef = useRef(loadTo); loadToRef.current = loadTo;
     useEffect(() => { const save = () => { try { if (!engine.ready) return; const st = engine.decks.map((d) => d.meta && !d.meta.id.startsWith('demo') ? { id: d.meta.id, pos: d.pos(), rate: d.rate } : null); if (st.some(Boolean)) localStorage.setItem('g31-decks', JSON.stringify(st)); } catch { /* storage unavailable */ } };
         const iv = setInterval(save, 1000); window.addEventListener('pagehide', save); return () => { clearInterval(iv); window.removeEventListener('pagehide', save); }; }, []);
-    // ---- Auto-DJ: mixes through the library list on its own (harmonic next-track choice, beat-matched start, timed crossfade)
-    const [autoDj, setAutoDj] = useState(false);
-    const [autoDjBeats, setAutoDjBeats] = useState(16);
-    const autoDjRef = useRef({ phase: 'idle' as 'idle' | 'loading' | 'fading', t0: 0, dur: 0, from: 0.5, to: 0.5, oldIdx: 0, lastName: '' });
-    const autoDjOnRef = useRef(false); autoDjOnRef.current = autoDj;
     // Live transitions (shape + start point applied between the live decks)
-    const livePlugins = React.useMemo(() => PLUGIN_ORDER.filter((id) => PLUGIN_DEFS[id].audio).map((id) => ({ ...newPlugin(id, 0), trigger: 'manual' as const })), []);
-    const [firedPl, setFiredPl] = useState<string[]>([]);
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
-    const toggleAutoDjLive = () => { engine.init(); if (!autoDj && ltRunner.current!.state.phase !== 'idle') { setStatus('A transition is armed. Cancel it before starting Auto-DJ.'); return; } if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); };
-    const autoDjToggleRef = useRef(toggleAutoDjLive); autoDjToggleRef.current = toggleAutoDjLive;
     useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
-    const manualTransport = useCallback(() => { const r = autoDjOnManualTransport(autoDjOnRef.current, autoDjRef.current.phase === 'fading'); if (r.cancelFade) autoDjRef.current.phase = 'idle'; if (r.announce !== null) setStatus(r.announce); }, []);
+    const manualTransport = useCallback(() => { /* nothing to stand down: no Auto-DJ */ }, []);
     const sortedRef = useRef<Item[]>([]);
-    const autoDjTickRef = useRef<() => Promise<void>>(async () => {});
-    const autoDjTick = async () => {
-        const st = autoDjRef.current; if (!engine.ready || st.phase === 'loading') return;
-        const [A, B] = engine.decks;
-        if (st.phase === 'fading') {
-            const k = Math.min(1, (engine.ctx.currentTime - st.t0) / st.dur), v = st.from + (st.to - st.from) * k;
-            engine.setCrossfader(v); setXf(v);
-            if (k >= 1) { engine.decks[st.oldIdx].pause(); st.phase = 'idle'; bump(); }
-            return;
-        }
-        const playing = [A, B].filter((d) => d.playing && d.meta && d.buffer);
-        if (playing.length === 0) { // Auto-DJ never starts or stops playback: it only does the transitions. With nothing playing it waits for the DJ to press Play.
-            if (!(st as { waited?: boolean }).waited) { (st as { waited?: boolean }).waited = true; setStatus('Auto-DJ is on and waiting: press PLAY on a deck. It will only handle the transitions.'); }
-            return;
-        }
-        (st as { waited?: boolean }).waited = false;
-        if (playing.length !== 1) return; // both decks playing outside a fade = the user is mixing; leave them to it
-        const P = playing[0], Qi = P === A ? 1 : 0, pm = P.meta!;
-        if (P.loop.on || P.scratching) return; // guardrails: never start a transition out of a loop or a scratch
-        const b = P.beatLen(); if (!b || !pm.bpm) return;
-        const transWall = transitionSeconds(autoDjBeats, b, P.rate);
-        const remainWall = (P.buffer!.duration - P.pos()) / P.rate;
-        // start on a phrase boundary: the last phrase cue that still leaves room for the whole mix. Missed it (track started later), or no trusted grid: start when the mix just fits before the end.
-        const fit = P.phraseCues().filter((c) => (P.buffer!.duration - c.t) / P.rate >= transWall), tgt = fit.length ? fit[fit.length - 1].t : null, pnow = P.pos();
-        if (tgt !== null && pnow < tgt - 0.05 * P.rate) return;
-        if (tgt === null || pnow > tgt + 16 * b) { if (remainWall > transWall) return; }
-        const tracks: AutoDjTrack[] = sortedRef.current.map((i, idx) => ({ idx, name: i.meta.name, bpm: i.meta.bpm, bpmConf: i.meta.bpmConf ?? 1, camelot: i.meta.camelot }));
-        const curIdx = sortedRef.current.findIndex((i) => i.meta.name === pm.name);
-        const next = pickNext(tracks, curIdx, P.bpmNow);
-        if (!next) { setAutoDj(false); setStatus('Auto-DJ stopped: no next track in the list fits the tempo (needs +/-10% max).'); return; }
-        const item = sortedRef.current[next.idx];
-        st.phase = 'loading'; await loadTo(item, Qi);
-        if (!autoDjOnRef.current) { st.phase = 'idle'; return; } // disengaged while the track was loading
-        const Q = engine.decks[Qi];
-        Q.setRate(Math.max(0.5, Math.min(1.5, P.bpmNow / next.bpm)));
-        Q.seek(Q.meta?.firstBeat || 0); Q.play(false); Q.syncPhase(P);
-        st.phase = 'fading'; st.t0 = engine.ctx.currentTime; st.dur = Math.max(1, transWall); st.from = engine.xf; st.to = Qi === 0 ? 0 : 1; st.oldIdx = 1 - Qi; st.lastName = next.name;
-        setStatus(`Auto-DJ: transitioning to ${'AB'[Qi]} ("${next.name}") over ${autoDjBeats} beats.`); bump();
-    };
-    autoDjTickRef.current = autoDjTick; // always the latest closure; the interval below must not restart on renders
-    useEffect(() => {
-        if (!autoDj) return;
-        const iv = setInterval(() => { void autoDjTickRef.current(); }, 200);
-        return () => clearInterval(iv);
-    }, [autoDj]);
     useEffect(() => { const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return; const k = e.key.toLowerCase(); if (!engine.ready) return; if (k === 'q') { if (!decksVisibleRef.current) return; manualTransport(); toggleDeckSafe(0, setStatus); bump(); } else if (k === 'p') { if (!decksVisibleRef.current) return; manualTransport(); toggleDeckSafe(1, setStatus); bump(); } else if (/^[1-8]$/.test(k)) { engine.loops[parseInt(k, 10) - 1]?.toggle(); lb(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [bump, manualTransport]);
     const inCrate = (i: Item, c: string) => i.playlist === c || !!i.meta.crates?.includes(c);
     const [genreSel, setGenreSel] = useState('');
@@ -515,8 +457,7 @@ export function App() {
     useEffect(() => {
         actions.set('browse', (d) => { const b = browseRef.current; if (!b.sorted.length) return; const i = Math.max(0, b.sorted.findIndex((x) => x.meta.id === b.selId)); const n = Math.max(0, Math.min(b.sorted.length - 1, (b.selId ? i : -1) + (d > 0 ? 1 : -1))); setSelId(b.sorted[n].meta.id); });
         (['A', 'B'] as const).forEach((L, di) => actions.set('load.' + L, (v) => { const b = browseRef.current; const it = b.sorted.find((x) => x.meta.id === b.selId); if (v > 0 && it) void b.loadTo(it, di); }));
-        actions.set('autodj.toggle', (v) => { if (v > 0) autoDjToggleRef.current(); });
-    return () => { actions.delete('browse'); actions.delete('load.A'); actions.delete('load.B'); actions.delete('autodj.toggle'); };
+    return () => { actions.delete('browse'); actions.delete('load.A'); actions.delete('load.B'); };
     }, []);
     // a knob or fader you just dragged lets go of the keyboard: arrow keys scroll the page again instead of silently changing the value (Tab still focuses them for keyboard use)
     useEffect(() => { const f = () => { const a = document.activeElement as HTMLElement | null; if (a && a.getAttribute('role') === 'slider' && /g-pp-knob|g-knobsm|g-knobbig|g-vfader/.test(a.className)) a.blur(); }; window.addEventListener('pointerup', f); return () => window.removeEventListener('pointerup', f); }, []);
@@ -582,7 +523,7 @@ export function App() {
                 <LoopBar slot={L} /></div>; })}</div></section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
-            <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><button type="button" className="g-btn tiny" aria-label="Quick guide" title="Quick guide" onClick={() => setGuide(0)}>?</button>{autoDj && <button type="button" className="g-btn tiny on" title="Auto-DJ is mixing the decks - tap to stop it" onClick={() => { autoDjRef.current.phase = 'idle'; setAutoDj(false); setStatus('Auto-DJ off.'); }}>AUTO-DJ ON</button>}<label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
+            <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><button type="button" className="g-btn tiny" aria-label="Quick guide" title="Quick guide" onClick={() => setGuide(0)}>?</button><label className="g-theme g-mode"><span className="g-klabel">{simple ? 'SIMPLE' : 'PRO'}</span><button type="button" role="switch" aria-checked={!simple} aria-label="Pro mode (show all controls)" className={'g-switch' + (!simple ? ' on' : '')} onClick={toggleSimple}><i /></button></label><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {updateReady && <div className="g-status g-update" role="status">A new version of Gate 31 is ready. <button type="button" className="g-btn tiny" onClick={() => location.reload()}>Reload now</button></div>}
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
         <div style={mode === 'studio' ? undefined : { display: 'none' }} data-studio-host><ArrangerView onGridEdit={saveMeta} loops={loopsNode} active={mode === 'studio'} engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} addRequest={studioAdd} onAddHandled={() => setStudioAdd(null)} onImport={(f) => void importFiles(f)}
@@ -595,16 +536,10 @@ export function App() {
                 <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
                     <button type="button" role="switch" aria-checked={syncOn} aria-label="Auto-sync" className={'g-switch' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(!syncOn)}><i /></button>
                     <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
-                <div className="g-sync"><span className="g-klabel" title="Mixes through the list on its own: picks a harmonic next track, beat-matches it, and crossfades over the chosen length">AUTO-DJ</span>
-                    <button type="button" role="switch" aria-checked={autoDj} aria-label="Auto-DJ" className={'g-switch' + (autoDj ? ' on' : '')} onClick={() => { engine.init(); if (!autoDj && sortedRef.current.length < 2) { setStatus('Auto-DJ needs at least 2 tracks in the list.'); return; } if (!autoDj) autoDjRef.current.phase = 'idle'; setAutoDj(!autoDj); }}><i /></button>
-                    <select value={autoDjBeats} disabled={!autoDj} onChange={(e) => setAutoDjBeats(parseInt(e.target.value, 10))} aria-label="Auto-DJ transition length"><option value={8}>8 beats</option><option value={16}>16 beats</option><option value={32}>32 beats</option></select></div>
             </>} /></div>
         {mode === 'live' && <>
         <section className="g-panel g-livestrip" aria-label="Auto controls">
             <span className="g-ptitle">AUTO</span>
-            <div className="g-sync"><span className="g-klabel" title="Mixes through the list on its own: picks a harmonic next track, beat-matches it, and crossfades over the chosen length">AUTO-DJ</span>
-                <button type="button" role="switch" aria-checked={autoDj} aria-label="Auto-DJ" className={'g-switch' + (autoDj ? ' on' : '')} onClick={() => toggleAutoDjLive()}><i /></button>
-                <select value={autoDjBeats} disabled={!autoDj} onChange={(e) => setAutoDjBeats(parseInt(e.target.value, 10))} aria-label="Auto-DJ transition length"><option value={8}>8 beats</option><option value={16}>16 beats</option><option value={32}>32 beats</option></select></div>
             <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key. The choice is remembered on this device.">SET KEY</span>
                 <select aria-label="Set key (live)" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
                 <button type="button" className="g-btn tiny" disabled={!setKeyUi} aria-label="Set key down a semitone (live)" onClick={() => stepSetKey(-1)}>−1</button>
@@ -615,11 +550,6 @@ export function App() {
                 <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode (live)"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
-            {/* Live plugin strip. Source of `items` is the owner's to wire (next transition of the set); window.__g31plugins is a stand-in for testing. Fires go to runner.firePlugin when it exists. */}
-            <LivePluginStrip items={((typeof window !== 'undefined' && (window as unknown as { __g31plugins?: PluginInstance[] }).__g31plugins) || livePlugins)} secondsToStart={(() => { const sn = ltRunner.current!.snapshot(); return sn ? sn.secondsToStart : null; })()} firedIds={firedPl} 
-                onFire={(p) => { const f: PluginFire = { mode: p.mode, target: p.target, instanceId: p.id, plugin: p.plugin, atTime: engine.ready ? engine.ctx.currentTime : 0, lengthBeats: p.lengthBeats, amount: p.amount, main: p.main, curve: p.curve }; const r = ltRunner.current!.firePlugin(f); if ('error' in r) { setStatus(r.error); return; } setFiredPl((a) => (a.includes(p.id) ? a : [...a, p.id])); setTimeout(() => setFiredPl((a) => a.filter((x) => x !== p.id)), Math.max(300, r.endsInSec * 1000)); }}
-                 />
-            <LiveTransition engine={engine} runner={ltRunner.current!} setStatus={setStatus} autoDjOn={autoDj} stopAutoDj={() => autoDjToggleRef.current()} tick={tick} />
         </section>
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
         <div className="g-decks" data-dv={dv} style={layout.waveH ? { ['--wave-h' as string]: layout.waveH + 'px' } : undefined}>
