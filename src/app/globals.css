@@ -899,3 +899,5 @@ body { background: var(--bg); }
 .g-tlscroll:has(.g-tlempty) { overflow-y: hidden; }
 /* Mixing help text: its own class, the shared .g-hint is hidden by several layout rules */
 .g-mixtext { display: block; color: var(--ink2); font-size: 13px; line-height: 1.4; margin: 2px 0 6px; }
+/* library rows: chips wrap onto a second line when the row is narrow (desktop panel clipped the LUFS chip) */
+.g-librow .g-trusts { flex-wrap: wrap !important; overflow: visible; white-space: normal; row-gap: 2px !important; }
