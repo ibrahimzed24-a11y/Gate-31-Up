@@ -410,19 +410,22 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const buildMsRef = useRef(250);
     type OutHandle = StudioHandle & { out?: GainNode };
     /** seek < 0 = handoff while playing: the new graph is built on its own gain, starts exactly on the old playhead and the old one fades out over 20 ms */
-    const busyRef = useRef(false), pendingSeekRef = useRef(0);
+    const busyRef = useRef(false), pendingSeekRef = useRef(0), genRef = useRef(0);
+    /** drop any build in flight (its result is thrown away when it lands) and clear the busy flags, so the next PLAY SET is never swallowed */
+    const cancelBuilds = () => { genRef.current++; busyRef.current = false; pendingSeekRef.current = 0; dirtyRef.current = false; setPreparing(false); setSeekMark(null); };
     const playSet = async (seek = 0) => {
         const handoff = seek < 0 || (playing && seek > 0 && !!handleRef.current); // an edit rebuild (seek < 0) or a click-to-seek while playing: crossfade, never a hard cut
         if (!seek && handleRef.current) { stopSet(); return; } // the handle, not the React flag, says whether a set is sounding: a stale flag made the first PLAY SET after OPEN IN LIVE a no-op
         if (metas.length < 2 || joins.length !== metas.length - 1) return;
         if (preparing || busyRef.current) { if (seek > 0) pendingSeekRef.current = seek; return; } // a click during a build is kept (the last one wins) and runs when the build ends, never dropped
-        busyRef.current = true;
+        busyRef.current = true; const myGen = genRef.current;
         clampParamTimes(); engine.init(); setPreparing(true);
         try {
             const tracks: StudioTrack[] = [];
             const tDec0 = performance.now();
             for (const id of trackIds) { const it = items.find((i) => i.meta.id === id)!; tracks.push({ buf: await bufFor(it), meta: it.meta }); }
             const decodeMs = Math.round(performance.now() - tDec0);
+            if (genRef.current !== myGen) return;
             const ctx = engine.ctx;
             let h: OutHandle | null = null, T = 0, at = 0, tries = 0;
             setStatus('Preparing the set to play from here. Long tracks can take a few seconds.');
@@ -435,6 +438,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 const b0 = performance.now();
                 const nh = await buildSet(ctx, tracks, joins, out, engine.stretchFn, T, at) as OutHandle; nh.out = out;
                 buildMsRef.current = performance.now() - b0;
+                if (genRef.current !== myGen) { nh.stop(); try { out.disconnect(); } catch { /* */ } return; } // cancelled while building (OPEN IN LIVE, re-entry): never start it
                 (window as unknown as { __g31dbg?: unknown }).__g31dbg = nh;
                 (window as unknown as { __g31playT?: unknown }).__g31playT = { seek, decodeMs, buildMs: Math.round(buildMsRef.current), tracks: tracks.length, tries, T, at, nowAfterBuild: ctx.currentTime, late: builtLate(ctx.currentTime, T) };
                 if (builtLate(ctx.currentTime, T)) { nh.stop(); try { out.disconnect(); } catch { /* */ } continue; } // built too late to land on the playhead: retry with more lead
@@ -459,7 +463,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     };
     const playSetRef = useRef(playSet); playSetRef.current = playSet;
     // OPEN IN LIVE hands the sound to the live decks: the set preview must not keep running underneath them
-    const openLive = (a: StudioItem, b: StudioItem) => { pendingSeekRef.current = 0; stopSet(); onLoadDecks(a, b); };
+    const openLive = (a: StudioItem, b: StudioItem) => { cancelBuilds(); stopSet(); setStatus('Set preview stopped. The pair is on the live decks.'); onLoadDecks(a, b); };
     // pre-load every track of the set into a stretch worklet while nothing plays, so the first click does not pay for the resample and copy
     useEffect(() => {
         let dead = false;
