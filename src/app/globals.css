@@ -873,3 +873,7 @@ body { background: var(--bg); }
 .g-picker .g-pickkind.on, .g-picker .g-btn.tiny.on { color: var(--accent, #1fa8c9); box-shadow: inset 2px 2px 5px rgba(0,0,0,.18), inset -2px -2px 5px rgba(255,255,255,.5); }
 .g-picker .g-picklens { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .g-picker .g-pickprev { margin: 6px 0; color: var(--muted, #6b7785); }
+
+/* compact trust chips: one line, never wrapping (library rows and drawer at 390 px) */
+.g-trusts { display: flex !important; flex-wrap: nowrap !important; gap: 3px !important; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.g-trust { font-size: 8px !important; padding: 0 4px !important; line-height: 1.5; flex: 0 0 auto; }
