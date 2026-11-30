@@ -893,7 +893,7 @@ body { background: var(--bg); }
 :root[data-theme="dark"] .g-trust.notsure { color: #ffb4b4; }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] .g-trust { color: var(--ink); background: var(--inset); } :root[data-theme="system"] .g-trust.sure { color: var(--accent); } :root[data-theme="system"] .g-trust.check { color: #ffd479; } :root[data-theme="system"] .g-trust.notsure { color: #ffb4b4; } }
 /* empty set text stays fully inside the visible panel (was half clipped when the drawer was open) */
-.g-tlempty { left: 8px !important; right: auto !important; width: min(340px, calc(100vw - 40px)); box-sizing: border-box; padding: 0 8px; overflow-wrap: anywhere; white-space: normal; }
+.g-tlempty { left: 8px !important; right: auto !important; width: min(340px, calc(100% - 16px)); box-sizing: border-box; padding: 0 8px; overflow-wrap: anywhere; white-space: normal; }
 /* an empty set: the canvas is only the ruler tall and the scroller clips below it, so give it room for the message */
 .g-tlcanvas:has(.g-tlempty) { min-height: 150px; }
 .g-tlscroll:has(.g-tlempty) { overflow-y: hidden; }
