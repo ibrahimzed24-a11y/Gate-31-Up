@@ -5,6 +5,7 @@ import { Tip } from './Tip';
 import { keyStyle } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { trackLabel, plainName } from '../engine/tags';
+import { TrustChips } from './TrustChips';
 import { CHAINS, applyChain, suggestChain, autoChainOn } from '../engine/chains';
 import { shapeFor } from '../engine/seamless';
 import { auditSet } from '../knowledge/audit';
@@ -645,7 +646,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     <div style={{ height: RULER_H }} className="g-tlcorner"><span className="g-ptitle">TRACKS</span></div>
                     {lanes.map(({ it, ix }) => <div key={it.meta.id} className={'g-tlh' + (nowIx === ix ? ' now' : '') + (dragIx === ix ? ' dragging' : '')} style={{ height: LANE_H, ...(dragIx === ix ? { transform: `translateY(${dragDy}px)` } : {}) }}>
                         <span className="g-arrnum" style={{ background: laneColor(ix) }}>{ix + 1}</span>
-                        <span className="g-tlhn"><b title={it.meta.name}>{trackLabel(it.meta)}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? <span className="g-drift"><Tip label="Tempo not steady" text="The beat of this track is not steady (it drifts from one fixed tempo). SYNC, loops and transitions use one tempo, so they may slip off the beat later in the track.">~</Tip></span> : null}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}<GenreChip g={it.meta.genre} /></span></span>
+                        <span className="g-tlhn"><b title={it.meta.name}>{trackLabel(it.meta)}</b><span className="g-arrmeta">{it.meta.grid?.tempo.variable ? <span className="g-drift"><Tip label="Tempo not steady" text="The beat of this track is not steady (it drifts from one fixed tempo). SYNC, loops and transitions use one tempo, so they may slip off the beat later in the track.">~</Tip></span> : null}{it.meta.bpm.toFixed(0)} BPM · {it.meta.camelot}<GenreChip g={it.meta.genre} /></span><TrustChips m={it.meta} /></span>
                         <button type="button" className="g-grip" aria-label={`Drag to re-order ${it.meta.name}. Or press Up and Down.`} title="Drag to change the order (Up/Down keys too)"
                             onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); pushUndo(); rowDrag.current = { from: ix, cur: ix, y0: e.clientY }; setDragIx(ix); setDragDy(0); }}
                             onPointerMove={(e) => { const d = rowDrag.current; if (!d) return; const dy = e.clientY - d.y0; const to = Math.max(0, Math.min(nLanes - 1, Math.round(d.from + dy / LANE_H))); if (to !== d.cur) { moveTrack(d.cur, to); d.cur = to; setDragIx(to); } setDragDy(dy - (d.cur - d.from) * LANE_H); }}
