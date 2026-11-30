@@ -1,5 +1,6 @@
 'use client';
-import { xfadeFix } from '../engine/xfadefix';
+import { xfadeFix, statusWithPin, PIN_MS, PinnedNotice } from '../engine/xfadefix';
+let pinned: PinnedNotice | null = null;
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelpersSettings } from './HelpersSettings';
 import { midi, targets, actions } from '../engine/midi';
@@ -183,7 +184,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
     const jogDrag = useRef<{ cx: number; cy: number; ang: number; edge: boolean } | null>(null);
     useEffect(() => { const x = d(); if (x) setTempo((x.rate - 1) * 100); }, [tick, m]);
     const other = () => engine.decks[1 - idx];
-    const play = () => { const x = d(); if (!x || !x.meta) return; onManualTransport?.(); engine.init(); if (!x.playing && !x.braking) { const fx = xfadeFix(engine.xf, idx, !!engine.decks[1 - idx]?.playing); if (fx.xf !== undefined) { engine.setCrossfader(fx.xf); engine.onXf?.(fx.xf); } if (fx.notice) setStatus(fx.notice); } const wasPlaying = x.playing; x.toggle(); if (wasPlaying && !x.playing) { const o = engine.decks[1 - idx]; if (o?.playing) { const fo = xfadeFix(engine.xf, 1 - idx, false); if (fo.xf !== undefined) { engine.setCrossfader(fo.xf); engine.onXf?.(fo.xf); setStatus(`Deck ${'AB'[idx]} stopped: crossfader moved to deck ${'AB'[1 - idx]}, which was silent.`); } } } bump(); f(); };
+    const play = () => { const x = d(); if (!x || !x.meta) return; onManualTransport?.(); engine.init(); if (!x.playing && !x.braking) { const fx = xfadeFix(engine.xf, idx, !!engine.decks[1 - idx]?.playing); if (fx.xf !== undefined) { engine.setCrossfader(fx.xf); engine.onXf?.(fx.xf); } if (fx.notice) { pinned = { text: fx.notice, until: Date.now() + PIN_MS }; setStatus(fx.notice); } } const wasPlaying = x.playing; x.toggle(); if (wasPlaying && !x.playing) { const o = engine.decks[1 - idx]; if (o?.playing) { const fo = xfadeFix(engine.xf, 1 - idx, false); if (fo.xf !== undefined) { engine.setCrossfader(fo.xf); engine.onXf?.(fo.xf); setStatus(`Deck ${'AB'[idx]} stopped: crossfader moved to deck ${'AB'[1 - idx]}, which was silent.`); } } } bump(); f(); };
     const doSync = () => { const x = d(); if (!x) return; (engine as any).syncs = ((engine as any).syncs || 0) + 1; if (engine.lockBpm) { setStatus('Tempo is locked to the master BPM.'); return; } const msg = x.sync(other()); setStatus(msg || `Deck ${'AB'[idx]} synced to ${(x.bpmNow).toFixed(1)} BPM`); setTempo((x.rate - 1) * 100); f(); };
     const setBand = (b: 'low' | 'mid' | 'high', v: number) => { setEq((q) => ({ ...q, [b]: v })); d()?.setEq(b, v); };
     const toggleKill = (b: 'low' | 'mid' | 'high') => { const v = !kill[b]; setKill({ ...kill, [b]: v }); d()?.setKill(b, v); };
@@ -280,7 +281,7 @@ export function App() {
     const decksVisible = mode === 'live';
     const decksVisibleRef = useRef(decksVisible); decksVisibleRef.current = decksVisible;
     const syncMode: SyncMode = syncOn ? syncKind : 'off';
-    useEffect(() => { engine.autoSync = syncMode; engine.onAuto = setStatus; return () => { engine.onAuto = null; }; }, [syncMode]);
+    useEffect(() => { engine.autoSync = syncMode; engine.onAuto = (m: string) => setStatus(statusWithPin(pinned, Date.now(), m)); return () => { engine.onAuto = null; }; }, [syncMode]);
     useEffect(() => { try { const on = localStorage.getItem('g31-sync'); if (on !== null) setSyncOn(on === '1'); const kind = localStorage.getItem('g31-synckind'); if (kind === 'full' || kind === 'tempo') setSyncKind(kind); } catch { /* storage blocked */ } }, []);
     useEffect(() => { try { localStorage.setItem('g31-sync', syncOn ? '1' : '0'); localStorage.setItem('g31-synckind', syncKind); } catch { /* storage blocked */ } }, [syncOn, syncKind]);
     const meter = useRef<HTMLDivElement>(null);

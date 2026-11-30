@@ -13,3 +13,14 @@ describe('the deck left playing after the other stops', () => {
   it('B stopped while A plays with the crossfader on B (xf 1): move to A', () => { expect(xfadeFix(1, 0, false).xf).toBe(0); });
   it('A stopped while B plays with the crossfader on B: nothing to do', () => { expect(xfadeFix(1, 1, false)).toEqual({}); });
 });
+
+import { statusWithPin, PIN_MS } from '../src/engine/xfadefix';
+describe('the silence notice is not overwritten by auto-sync (QA, Nov 30)', () => {
+  const pin = { text: 'Deck A is silent: the crossfader is on deck B. Move it to hear both.', until: 1000 + PIN_MS };
+  it('auto-sync message arriving 300 ms after PLAY keeps the notice first', () => {
+    const s = statusWithPin(pin, 1300, 'Auto-sync: matched to 120.0 BPM and snapped to the beat');
+    expect(s.startsWith('Deck A is silent')).toBe(true); expect(s).toMatch(/Auto-sync/);
+  });
+  it('after the pin expires the sync message shows alone (control)', () => { expect(statusWithPin(pin, 1000 + PIN_MS + 1, 'x')).toBe('x'); });
+  it('no pin: unchanged (control)', () => { expect(statusWithPin(null, 5, 'x')).toBe('x'); });
+});

@@ -7,3 +7,11 @@ export function xfadeFix(xf: number, idx: number, otherPlaying: boolean): { xf?:
     if (!otherPlaying) return { xf: idx === 0 ? 0 : 1, notice: `Crossfader moved to deck ${'AB'[idx]} so you can hear it.` };
     return { notice: `Deck ${'AB'[idx]} is silent: the crossfader is on deck ${'AB'[1 - idx]}. Move it to hear both.` };
 }
+
+/** A silence notice stays on screen over later auto-sync messages for this long (ms). */
+export const PIN_MS = 8000;
+export interface PinnedNotice { text: string; until: number }
+/** Status line to show for an incoming auto-sync message while a silence notice may be pinned: the notice leads, the sync message follows. */
+export function statusWithPin(pin: PinnedNotice | null, now: number, msg: string): string {
+    return pin && now < pin.until ? (msg ? `${pin.text} (${msg})` : pin.text) : msg;
+}

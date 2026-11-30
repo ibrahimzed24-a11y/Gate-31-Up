@@ -137,6 +137,8 @@ function automateSetTrack(nodes: BuiltTrack, hp: BiquadFilterNode, i: number, jo
 
 // ---- set FX bus: all effect paths built once, each join's slots scheduled in its own window ----
 
+/** a seek past a join puts its window before now: AudioParam times must not be negative (found Nov 30: seeking deep into a set threw and left the set silent) */
+export const Z = (t: number) => Math.max(0, t);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const knob = (v: number) => clamp01(v / 100);
 
@@ -184,50 +186,50 @@ export function buildSetFxBus(
         const gate = get('gate');
         if (gate) {
             const depth = knob(gate.k1), sub = gate.k2 < 50 ? beat / 2 : beat / 4;
-            gateG.gain.setValueAtTime(1, W0);
+            gateG.gain.setValueAtTime(1, Z(W0));
             for (let t = W0; t < W1 - 0.001; t += sub) {
-                gateG.gain.setValueAtTime(1 - depth, t);
-                gateG.gain.linearRampToValueAtTime(1, t + sub * 0.55);
+                gateG.gain.setValueAtTime(1 - depth, Z(t));
+                gateG.gain.linearRampToValueAtTime(1, Z(t + sub * 0.55));
             }
-            gateG.gain.setValueAtTime(1, W1);
+            gateG.gain.setValueAtTime(1, Z(W1));
         }
         const pump = get('pumper');
         if (pump) {
             const depth = knob(pump.k1) * 0.9, every = pump.k2 < 33 ? beat * 2 : pump.k2 < 66 ? beat : beat / 2;
-            pumpG.gain.setValueAtTime(1, W0);
+            pumpG.gain.setValueAtTime(1, Z(W0));
             for (let t = W0; t < W1 - 0.001; t += every) {
-                pumpG.gain.setValueAtTime(1 - depth, t);
-                pumpG.gain.linearRampToValueAtTime(1, t + every * 0.85);
+                pumpG.gain.setValueAtTime(1 - depth, Z(t));
+                pumpG.gain.linearRampToValueAtTime(1, Z(t + every * 0.85));
             }
-            pumpG.gain.setValueAtTime(1, W1);
+            pumpG.gain.setValueAtTime(1, Z(W1));
         }
         const fl = get('filter');
         if (fl) {
-            flt.Q.setValueAtTime(0.7 + knob(fl.k2) * 11, W0);
+            flt.Q.setValueAtTime(0.7 + knob(fl.k2) * 11, Z(W0));
             const bottom = Math.max(60, 19000 * Math.pow(250 / 19000, knob(fl.k1)));
-            flt.frequency.setValueAtTime(19000, W0);
-            flt.frequency.exponentialRampToValueAtTime(bottom, W1);
-            flt.frequency.exponentialRampToValueAtTime(19000, W1 + beat * 0.5);
-            flt.Q.setValueAtTime(0.7, W1 + beat * 0.5);
+            flt.frequency.setValueAtTime(19000, Z(W0));
+            flt.frequency.exponentialRampToValueAtTime(bottom, Z(W1));
+            flt.frequency.exponentialRampToValueAtTime(19000, Z(W1 + beat * 0.5));
+            flt.Q.setValueAtTime(0.7, Z(W1 + beat * 0.5));
         }
         const dl = get('delay');
         if (dl) {
             const time = dl.k1 < 33 ? beat / 2 : dl.k1 < 66 ? beat : beat * 1.5;
-            dly.delayTime.setValueAtTime(time, W0);
-            dFb.gain.setValueAtTime(Math.min(0.45, knob(dl.k2) * 0.5), W0);
-            dWet.gain.setValueAtTime(0, W0);
-            dWet.gain.linearRampToValueAtTime(0.35, W0 + beat);
-            dWet.gain.setValueAtTime(0.35, W1);
-            dWet.gain.linearRampToValueAtTime(0, W1 + beat * 2);
-            dFb.gain.linearRampToValueAtTime(0, W1 + beat * 2 + 0.05);
+            dly.delayTime.setValueAtTime(time, Z(W0));
+            dFb.gain.setValueAtTime(Math.min(0.45, knob(dl.k2) * 0.5), Z(W0));
+            dWet.gain.setValueAtTime(0, Z(W0));
+            dWet.gain.linearRampToValueAtTime(0.35, Z(W0 + beat));
+            dWet.gain.setValueAtTime(0.35, Z(W1));
+            dWet.gain.linearRampToValueAtTime(0, Z(W1 + beat * 2));
+            dFb.gain.linearRampToValueAtTime(0, Z(W1 + beat * 2 + 0.05));
         }
         const rv = get('reverb');
         if (rv) {
             const amt = 0.08 + knob(rv.k2) * 0.4;
-            rWet.gain.setValueAtTime(0, W0);
-            rWet.gain.linearRampToValueAtTime(amt, W0 + beat);
-            rWet.gain.setValueAtTime(amt, W1);
-            rWet.gain.linearRampToValueAtTime(0, W1 + beat);
+            rWet.gain.setValueAtTime(0, Z(W0));
+            rWet.gain.linearRampToValueAtTime(amt, Z(W0 + beat));
+            rWet.gain.setValueAtTime(amt, Z(W1));
+            rWet.gain.linearRampToValueAtTime(0, Z(W1 + beat));
         }
         const ris = get('riser');
         if (ris) {
@@ -240,14 +242,14 @@ export function buildSetFxBus(
             }
             const src = ctx.createBufferSource(); src.buffer = nb;
             const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1;
-            bp.frequency.setValueAtTime(500, W0);
-            bp.frequency.exponentialRampToValueAtTime(600 + knob(ris.k2) * 7000, W1);
+            bp.frequency.setValueAtTime(500, Z(W0));
+            bp.frequency.exponentialRampToValueAtTime(600 + knob(ris.k2) * 7000, Z(W1));
             const g = ctx.createGain();
-            g.gain.setValueAtTime(0.0001, W0);
-            g.gain.exponentialRampToValueAtTime(Math.max(0.0002, knob(ris.k1) * 0.4), W1);
-            g.gain.linearRampToValueAtTime(0, W1 + 0.08);
+            g.gain.setValueAtTime(0.0001, Z(W0));
+            g.gain.exponentialRampToValueAtTime(Math.max(0.0002, knob(ris.k1) * 0.4), Z(W1));
+            g.gain.linearRampToValueAtTime(0, Z(W1 + 0.08));
             src.connect(bp); bp.connect(g); g.connect(dest);
-            src.start(W0); src.stop(W1 + 0.15);
+            src.start(Z(W0)); src.stop(Z(W1 + 0.15));
             stops.push(() => { try { src.stop(); } catch { /* already stopped */ } });
         }
     });
