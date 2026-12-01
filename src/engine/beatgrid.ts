@@ -110,10 +110,16 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     const rf = refineBpm(env, top.bpm), rb = rf.bpm; let { beats, strength } = track(env, rb);
     // steady check: lay a constant grid at the comb-fitted tempo and see how many grid beats sit on a real onset peak. A steady track (most machine-made dance music) then gets one straight grid, which cannot drift; a track that does not fit keeps the tracker's beats.
     let beatsF0: number[] | null = null;
-    { const q = 60 * FPS / rb, nn = env.length, top25 = [...env].sort((a, b) => b - a)[Math.floor(nn * 0.02)] || 1, grid: number[] = [], res: number[] = []; let hit = 0, tot = 0;
-        for (let t = rf.phase; t < nn - 3; t += q) { const c = Math.round(t); let bi = c, bv3 = -1; for (let k = Math.max(1, c - 2); k <= Math.min(nn - 2, c + 2); k++) if (env[k] > bv3) { bv3 = env[k]; bi = k; } tot++; const isHit = bv3 >= 0.3 * top25; if (isHit) { hit++; res.push(Math.abs(bi - t)); } grid.push(t); }
-        res.sort((a, b) => a - b); const r97 = res.length ? res[Math.floor(res.length * 0.97)] : 99;
-        if (tot >= 16 && hit / tot >= 0.6 && r97 <= 2) { // trim the grid to the span between its first and last onset hits
+    { const sres: (number | null)[] = [], q = 60 * FPS / rb, nn = env.length, top25 = [...env].sort((a, b) => b - a)[Math.floor(nn * 0.02)] || 1, grid: number[] = [], res: number[] = []; let hit = 0, tot = 0;
+        for (let t = rf.phase; t < nn - 3; t += q) { const c = Math.round(t); let bi = c, bv3 = -1; for (let k = Math.max(1, c - 2); k <= Math.min(nn - 2, c + 2); k++) if (env[k] > bv3) { bv3 = env[k]; bi = k; } tot++; const isHit = bv3 >= 0.3 * top25; if (isHit) { hit++; res.push(Math.abs(bi - t)); } sres.push(isHit ? bi - t : null); grid.push(t); }
+        res.sort((a, b) => a - b);
+        const r97 = res.length ? res[Math.floor(res.length * 0.97)] : 99;
+        // windowed check: in every stretch of 16 beats where the kick is present (8+ hits), the grid must sit within 1.5 frames of the onsets. Breakdowns without drums are ignored, so a track that rests for a while is still steady; a track whose tempo wanders fails because its drum windows slide off the grid.
+        const envMean = env.reduce((a, b) => a + b, 0) / Math.max(1, nn); let offGrid = 0; const wm: number[] = []; for (let w0 = 0; w0 + 16 <= sres.length; w0 += 8) { const r = sres.slice(w0, w0 + 16).filter((v): v is number => v !== null).sort((a, b) => a - b); if (r.length >= 8) wm.push(r[Math.floor(r.length / 2)]); else { // few hits: fine if the music is quiet there (a break), a miss if there is drum energy that the grid does not hit
+                const a0 = Math.floor(grid[w0]), a1 = Math.min(nn - 1, Math.floor(grid[Math.min(grid.length - 1, w0 + 15)])); let e = 0; for (let k = a0; k <= a1; k++) e += env[k]; if (a1 > a0 && e / (a1 - a0 + 1) >= 0.5 * envMean) offGrid++; } }
+        // the window medians must stay put: a wandering tempo makes them slide away from the grid
+        const windowSteady = wm.length >= 4 && offGrid <= 0.1 * (wm.length + offGrid) && Math.max(...wm) - Math.min(...wm) <= 1.5;
+        if (tot >= 16 && ((hit / tot >= 0.6 && r97 <= 2) || windowSteady)) { // trim the grid to the span between its first and last onset hits
             const first = grid.findIndex((t) => { const c = Math.round(t); return Math.max(env[c - 1] ?? 0, env[c] ?? 0, env[c + 1] ?? 0) >= 0.3 * top25; });
             let last = grid.length - 1; while (last > first && !(Math.max(env[Math.round(grid[last]) - 1] ?? 0, env[Math.round(grid[last])] ?? 0, env[Math.round(grid[last]) + 1] ?? 0) >= 0.3 * top25)) last--;
             const g = grid.slice(Math.max(0, first), last + 1); if (g.length >= 8) { beatsF0 = g; beats = g.map((t) => Math.round(t)); strength = beats.map((i) => Math.max(env[i - 1] ?? 0, env[i] ?? 0, env[i + 1] ?? 0)); }
