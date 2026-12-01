@@ -1,8 +1,12 @@
 name: release-mac-x64
 on:
+  push:
+    branches: [native-picker-3]
   workflow_dispatch:
     inputs:
-      tag: { description: 'release tag, e.g. rc-21', required: true }
+      tag: { description: 'release tag, e.g. rc-21', required: false }
+env:
+  TAG: ${{ inputs.tag || format('g31-mac-x64-{0}', github.sha) }}
 jobs:
   build:
     runs-on: macos-latest   # arm64 runner, cross-builds the Intel (x64) app
@@ -19,6 +23,6 @@ jobs:
       - name: publish to Gate-31-Releases
         env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
         run: |
-          gh release create "${{ inputs.tag }}" dist-desktop/*.dmg dist-desktop/*.zip dist-desktop/SHA256SUMS.txt \
-            --repo "${{ github.repository_owner }}/Gate-31-Releases" --title "Gate 31 ${{ inputs.tag }} (macOS Intel, unsigned)" \
-            --notes "Unsigned macOS x64 build. First run: see FIRST-RUN.md in the source repo."
+          gh release create "$TAG" dist-desktop/*.dmg dist-desktop/*.zip dist-desktop/SHA256SUMS.txt \
+            --repo "${{ github.repository_owner }}/Gate-31-Releases" --prerelease --title "Gate 31 $TAG (macOS Intel, unsigned, pre-release)" \
+            --notes "Unsigned macOS x64 build. First run: 1) open the dmg and drag Gate 31 to Applications. 2) Right-click Gate 31, Open, Open. 3) If macOS says damaged: xattr -dr com.apple.quarantine /Applications/Gate\ 31.app"
