@@ -1,0 +1,1800 @@
+{
+ "n": 603,
+ "cvWeighted": 0.6796019900497513,
+ "cvExact": 0.5887230514096186,
+ "kinds": {
+  "parallel": 30,
+  "exact": 355,
+  "relative": 31,
+  "other": 108,
+  "fifth": 79
+ },
+ "reliability": [
+  {
+   "range": "0.0-0.2",
+   "n": 0,
+   "meanConfidence": 0,
+   "exactAccuracy": 0,
+   "weightedScore": 0
+  },
+  {
+   "range": "0.2-0.4",
+   "n": 73,
+   "meanConfidence": 0.34,
+   "exactAccuracy": 0.384,
+   "weightedScore": 0.501
+  },
+  {
+   "range": "0.4-0.6",
+   "n": 235,
+   "meanConfidence": 0.513,
+   "exactAccuracy": 0.489,
+   "weightedScore": 0.605
+  },
+  {
+   "range": "0.6-0.8",
+   "n": 259,
+   "meanConfidence": 0.691,
+   "exactAccuracy": 0.71,
+   "weightedScore": 0.777
+  },
+  {
+   "range": "0.8-1.0",
+   "n": 36,
+   "meanConfidence": 0.862,
+   "exactAccuracy": 0.778,
+   "weightedScore": 0.825
+  }
+ ],
+ "sureAt": 0.7,
+ "checkAt": 0.47,
+ "byRefMode": {
+  "minor": {
+   "n": 510,
+   "exact": 332
+  },
+  "major": {
+   "n": 93,
+   "exact": 23
+  }
+ },
+ "bestL2": 0,
+ "failures": [
+  {
+   "id": "1004923",
+   "ref": "C minor",
+   "est": "C major",
+   "kind": "parallel",
+   "conf": 0.4
+  },
+  {
+   "id": "10089",
+   "ref": "D major",
+   "est": "B minor",
+   "kind": "relative",
+   "conf": 0.36
+  },
+  {
+   "id": "1009960",
+   "ref": "Eb minor",
+   "est": "Db minor",
+   "kind": "other",
+   "conf": 0.52
+  },
+  {
+   "id": "1026478",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.67
+  },
+  {
+   "id": "1033148",
+   "ref": "F minor",
+   "est": "E minor",
+   "kind": "other",
+   "conf": 0.41
+  },
+  {
+   "id": "1041574",
+   "ref": "Ab major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.75
+  },
+  {
+   "id": "1043194",
+   "ref": "Db minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.21
+  },
+  {
+   "id": "1140027",
+   "ref": "Db minor",
+   "est": "C minor",
+   "kind": "other",
+   "conf": 0.62
+  },
+  {
+   "id": "1161234",
+   "ref": "C major",
+   "est": "C minor",
+   "kind": "parallel",
+   "conf": 0.73
+  },
+  {
+   "id": "1164898",
+   "ref": "C major",
+   "est": "A minor",
+   "kind": "relative",
+   "conf": 0.6
+  },
+  {
+   "id": "1178656",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.68
+  },
+  {
+   "id": "1206025",
+   "ref": "A minor",
+   "est": "C minor",
+   "kind": "other",
+   "conf": 0.47
+  },
+  {
+   "id": "1224698",
+   "ref": "G major",
+   "est": "G minor",
+   "kind": "parallel",
+   "conf": 0.63
+  },
+  {
+   "id": "1234669",
+   "ref": "G minor",
+   "est": "Ab minor",
+   "kind": "other",
+   "conf": 0.35
+  },
+  {
+   "id": "1234670",
+   "ref": "F minor",
+   "est": "C minor",
+   "kind": "fifth",
+   "conf": 0.49
+  },
+  {
+   "id": "1234748",
+   "ref": "G minor",
+   "est": "Bb major",
+   "kind": "relative",
+   "conf": 0.68
+  },
+  {
+   "id": "1234750",
+   "ref": "D minor",
+   "est": "A minor",
+   "kind": "fifth",
+   "conf": 0.53
+  },
+  {
+   "id": "1234751",
+   "ref": "Bb major",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.68
+  },
+  {
+   "id": "1257593",
+   "ref": "B minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.38
+  },
+  {
+   "id": "1316308",
+   "ref": "G major",
+   "est": "G minor",
+   "kind": "parallel",
+   "conf": 0.29
+  },
+  {
+   "id": "1353830",
+   "ref": "D minor",
+   "est": "A minor",
+   "kind": "fifth",
+   "conf": 0.69
+  },
+  {
+   "id": "1356281",
+   "ref": "Eb major",
+   "est": "Eb minor",
+   "kind": "parallel",
+   "conf": 0.78
+  },
+  {
+   "id": "1389887",
+   "ref": "Ab minor",
+   "est": "C minor",
+   "kind": "other",
+   "conf": 0.56
+  },
+  {
+   "id": "1574723",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.62
+  },
+  {
+   "id": "1626779",
+   "ref": "Bb minor",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.45
+  },
+  {
+   "id": "1650934",
+   "ref": "F minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "1652412",
+   "ref": "D minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.57
+  },
+  {
+   "id": "1673811",
+   "ref": "D major",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.38
+  },
+  {
+   "id": "1678455",
+   "ref": "Gb minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.53
+  },
+  {
+   "id": "1681074",
+   "ref": "F minor",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.27
+  },
+  {
+   "id": "1681077",
+   "ref": "Ab minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.39
+  },
+  {
+   "id": "1681085",
+   "ref": "F major",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.35
+  },
+  {
+   "id": "1706844",
+   "ref": "Eb major",
+   "est": "Eb minor",
+   "kind": "parallel",
+   "conf": 0.45
+  },
+  {
+   "id": "1725800",
+   "ref": "G minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.58
+  },
+  {
+   "id": "1771576",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.59
+  },
+  {
+   "id": "1785226",
+   "ref": "Gb minor",
+   "est": "Gb major",
+   "kind": "parallel",
+   "conf": 0.57
+  },
+  {
+   "id": "1792026",
+   "ref": "D minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.47
+  },
+  {
+   "id": "1792506",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.39
+  },
+  {
+   "id": "1796518",
+   "ref": "Db minor",
+   "est": "C minor",
+   "kind": "other",
+   "conf": 0.56
+  },
+  {
+   "id": "1822087",
+   "ref": "B minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.56
+  },
+  {
+   "id": "1822502",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.64
+  },
+  {
+   "id": "1850984",
+   "ref": "A minor",
+   "est": "D minor",
+   "kind": "fifth",
+   "conf": 0.66
+  },
+  {
+   "id": "1856889",
+   "ref": "Gb minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.41
+  },
+  {
+   "id": "1880732",
+   "ref": "Eb minor",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.6
+  },
+  {
+   "id": "1904501",
+   "ref": "C minor",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.76
+  },
+  {
+   "id": "191347",
+   "ref": "Eb minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.42
+  },
+  {
+   "id": "1948785",
+   "ref": "E minor",
+   "est": "A minor",
+   "kind": "fifth",
+   "conf": 0.44
+  },
+  {
+   "id": "1960032",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.68
+  },
+  {
+   "id": "1964905",
+   "ref": "A minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.66
+  },
+  {
+   "id": "1978917",
+   "ref": "D minor",
+   "est": "Gb minor",
+   "kind": "other",
+   "conf": 0.47
+  },
+  {
+   "id": "1982269",
+   "ref": "A minor",
+   "est": "D minor",
+   "kind": "fifth",
+   "conf": 0.5
+  },
+  {
+   "id": "1990297",
+   "ref": "A minor",
+   "est": "C major",
+   "kind": "relative",
+   "conf": 0.44
+  },
+  {
+   "id": "2006103",
+   "ref": "Db minor",
+   "est": "Ab minor",
+   "kind": "fifth",
+   "conf": 0.64
+  },
+  {
+   "id": "2007977",
+   "ref": "Db minor",
+   "est": "Ab minor",
+   "kind": "fifth",
+   "conf": 0.59
+  },
+  {
+   "id": "2026524",
+   "ref": "Eb minor",
+   "est": "Gb major",
+   "kind": "relative",
+   "conf": 0.47
+  },
+  {
+   "id": "2029598",
+   "ref": "E minor",
+   "est": "A minor",
+   "kind": "fifth",
+   "conf": 0.49
+  },
+  {
+   "id": "203493",
+   "ref": "G minor",
+   "est": "Bb major",
+   "kind": "relative",
+   "conf": 0.73
+  },
+  {
+   "id": "2046342",
+   "ref": "E minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.8
+  },
+  {
+   "id": "2047796",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.48
+  },
+  {
+   "id": "2052966",
+   "ref": "Bb minor",
+   "est": "Db minor",
+   "kind": "other",
+   "conf": 0.27
+  },
+  {
+   "id": "2053495",
+   "ref": "B minor",
+   "est": "E minor",
+   "kind": "fifth",
+   "conf": 0.52
+  },
+  {
+   "id": "2054968",
+   "ref": "C major",
+   "est": "C minor",
+   "kind": "parallel",
+   "conf": 0.51
+  },
+  {
+   "id": "2059625",
+   "ref": "Gb minor",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.74
+  },
+  {
+   "id": "2081732",
+   "ref": "E minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.61
+  },
+  {
+   "id": "209206",
+   "ref": "G major",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.75
+  },
+  {
+   "id": "2435861",
+   "ref": "C minor",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.69
+  },
+  {
+   "id": "2447748",
+   "ref": "Ab minor",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.71
+  },
+  {
+   "id": "2666332",
+   "ref": "A major",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "2666528",
+   "ref": "Db minor",
+   "est": "Gb minor",
+   "kind": "fifth",
+   "conf": 0.3
+  },
+  {
+   "id": "2673254",
+   "ref": "D minor",
+   "est": "E minor",
+   "kind": "other",
+   "conf": 0.43
+  },
+  {
+   "id": "2676506",
+   "ref": "C minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "2725284",
+   "ref": "G minor",
+   "est": "Ab minor",
+   "kind": "other",
+   "conf": 0.59
+  },
+  {
+   "id": "272788",
+   "ref": "Bb major",
+   "est": "Bb minor",
+   "kind": "parallel",
+   "conf": 0.78
+  },
+  {
+   "id": "2760321",
+   "ref": "C major",
+   "est": "C minor",
+   "kind": "parallel",
+   "conf": 0.52
+  },
+  {
+   "id": "2996293",
+   "ref": "D major",
+   "est": "E minor",
+   "kind": "other",
+   "conf": 0.74
+  },
+  {
+   "id": "3024384",
+   "ref": "A minor",
+   "est": "E minor",
+   "kind": "fifth",
+   "conf": 0.74
+  },
+  {
+   "id": "3069201",
+   "ref": "C major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.38
+  },
+  {
+   "id": "3076768",
+   "ref": "A major",
+   "est": "A minor",
+   "kind": "parallel",
+   "conf": 0.71
+  },
+  {
+   "id": "3114501",
+   "ref": "Bb minor",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.31
+  },
+  {
+   "id": "3116329",
+   "ref": "G minor",
+   "est": "Bb major",
+   "kind": "relative",
+   "conf": 0.69
+  },
+  {
+   "id": "3129757",
+   "ref": "Db minor",
+   "est": "Gb minor",
+   "kind": "fifth",
+   "conf": 0.43
+  },
+  {
+   "id": "3150078",
+   "ref": "D major",
+   "est": "Gb minor",
+   "kind": "other",
+   "conf": 0.62
+  },
+  {
+   "id": "3151513",
+   "ref": "D minor",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.81
+  },
+  {
+   "id": "3165770",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.63
+  },
+  {
+   "id": "3178155",
+   "ref": "A minor",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.75
+  },
+  {
+   "id": "3211603",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.63
+  },
+  {
+   "id": "3211733",
+   "ref": "D minor",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.8
+  },
+  {
+   "id": "3228698",
+   "ref": "E minor",
+   "est": "E major",
+   "kind": "parallel",
+   "conf": 0.55
+  },
+  {
+   "id": "3229038",
+   "ref": "Eb major",
+   "est": "C minor",
+   "kind": "relative",
+   "conf": 0.55
+  },
+  {
+   "id": "3232851",
+   "ref": "A minor",
+   "est": "A major",
+   "kind": "parallel",
+   "conf": 0.37
+  },
+  {
+   "id": "3233653",
+   "ref": "F major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.7
+  },
+  {
+   "id": "3250632",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.83
+  },
+  {
+   "id": "3262951",
+   "ref": "C minor",
+   "est": "Eb major",
+   "kind": "relative",
+   "conf": 0.35
+  },
+  {
+   "id": "3270413",
+   "ref": "A minor",
+   "est": "E minor",
+   "kind": "fifth",
+   "conf": 0.37
+  },
+  {
+   "id": "3275147",
+   "ref": "F minor",
+   "est": "Eb major",
+   "kind": "other",
+   "conf": 0.36
+  },
+  {
+   "id": "3284384",
+   "ref": "A minor",
+   "est": "B major",
+   "kind": "other",
+   "conf": 0.54
+  },
+  {
+   "id": "3302298",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.48
+  },
+  {
+   "id": "3313145",
+   "ref": "E major",
+   "est": "Db minor",
+   "kind": "relative",
+   "conf": 0.7
+  },
+  {
+   "id": "3317232",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.38
+  },
+  {
+   "id": "3317417",
+   "ref": "G minor",
+   "est": "C minor",
+   "kind": "fifth",
+   "conf": 0.24
+  },
+  {
+   "id": "3319290",
+   "ref": "F major",
+   "est": "F minor",
+   "kind": "parallel",
+   "conf": 0.9
+  },
+  {
+   "id": "3319589",
+   "ref": "Gb minor",
+   "est": "E minor",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "3334471",
+   "ref": "Gb minor",
+   "est": "Ab minor",
+   "kind": "other",
+   "conf": 0.62
+  },
+  {
+   "id": "3344291",
+   "ref": "D minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.33
+  },
+  {
+   "id": "3345479",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.3
+  },
+  {
+   "id": "3354212",
+   "ref": "Gb major",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.74
+  },
+  {
+   "id": "3356535",
+   "ref": "F minor",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.79
+  },
+  {
+   "id": "3361909",
+   "ref": "Eb major",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.5
+  },
+  {
+   "id": "3363602",
+   "ref": "B minor",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.69
+  },
+  {
+   "id": "3364661",
+   "ref": "A major",
+   "est": "E major",
+   "kind": "fifth",
+   "conf": 0.63
+  },
+  {
+   "id": "3367551",
+   "ref": "Db minor",
+   "est": "E major",
+   "kind": "relative",
+   "conf": 0.68
+  },
+  {
+   "id": "3367553",
+   "ref": "Db minor",
+   "est": "E major",
+   "kind": "relative",
+   "conf": 0.54
+  },
+  {
+   "id": "3367555",
+   "ref": "Eb minor",
+   "est": "Eb major",
+   "kind": "parallel",
+   "conf": 0.71
+  },
+  {
+   "id": "3372108",
+   "ref": "Eb minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.53
+  },
+  {
+   "id": "3377323",
+   "ref": "F minor",
+   "est": "F major",
+   "kind": "parallel",
+   "conf": 0.51
+  },
+  {
+   "id": "3379400",
+   "ref": "C minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.44
+  },
+  {
+   "id": "3383171",
+   "ref": "A minor",
+   "est": "A major",
+   "kind": "parallel",
+   "conf": 0.55
+  },
+  {
+   "id": "3389317",
+   "ref": "A minor",
+   "est": "E minor",
+   "kind": "fifth",
+   "conf": 0.67
+  },
+  {
+   "id": "3390952",
+   "ref": "C minor",
+   "est": "F minor",
+   "kind": "fifth",
+   "conf": 0.21
+  },
+  {
+   "id": "3397932",
+   "ref": "B minor",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.37
+  },
+  {
+   "id": "3400782",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.38
+  },
+  {
+   "id": "3402886",
+   "ref": "Gb major",
+   "est": "Gb minor",
+   "kind": "parallel",
+   "conf": 0.61
+  },
+  {
+   "id": "341832",
+   "ref": "G major",
+   "est": "E minor",
+   "kind": "relative",
+   "conf": 0.47
+  },
+  {
+   "id": "3426285",
+   "ref": "Eb minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.54
+  },
+  {
+   "id": "3428673",
+   "ref": "C minor",
+   "est": "F minor",
+   "kind": "fifth",
+   "conf": 0.36
+  },
+  {
+   "id": "3432247",
+   "ref": "E minor",
+   "est": "G major",
+   "kind": "relative",
+   "conf": 0.43
+  },
+  {
+   "id": "3450181",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.51
+  },
+  {
+   "id": "3516363",
+   "ref": "G minor",
+   "est": "D minor",
+   "kind": "fifth",
+   "conf": 0.64
+  },
+  {
+   "id": "3517044",
+   "ref": "F minor",
+   "est": "Db major",
+   "kind": "other",
+   "conf": 0.36
+  },
+  {
+   "id": "3519499",
+   "ref": "G minor",
+   "est": "Ab minor",
+   "kind": "other",
+   "conf": 0.46
+  },
+  {
+   "id": "3533740",
+   "ref": "B minor",
+   "est": "A major",
+   "kind": "other",
+   "conf": 0.38
+  },
+  {
+   "id": "3535112",
+   "ref": "Bb minor",
+   "est": "Eb minor",
+   "kind": "fifth",
+   "conf": 0.35
+  },
+  {
+   "id": "3561744",
+   "ref": "G minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.7
+  },
+  {
+   "id": "3568438",
+   "ref": "Ab major",
+   "est": "C minor",
+   "kind": "other",
+   "conf": 0.63
+  },
+  {
+   "id": "3568459",
+   "ref": "G major",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.66
+  },
+  {
+   "id": "3568465",
+   "ref": "A minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.45
+  },
+  {
+   "id": "3572702",
+   "ref": "E minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.65
+  },
+  {
+   "id": "3574815",
+   "ref": "A minor",
+   "est": "E minor",
+   "kind": "fifth",
+   "conf": 0.83
+  },
+  {
+   "id": "3590070",
+   "ref": "Gb minor",
+   "est": "A major",
+   "kind": "relative",
+   "conf": 0.44
+  },
+  {
+   "id": "3596904",
+   "ref": "A major",
+   "est": "Ab minor",
+   "kind": "other",
+   "conf": 0.63
+  },
+  {
+   "id": "3602280",
+   "ref": "G minor",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.56
+  },
+  {
+   "id": "3625787",
+   "ref": "C minor",
+   "est": "F minor",
+   "kind": "fifth",
+   "conf": 0.47
+  },
+  {
+   "id": "3628628",
+   "ref": "B major",
+   "est": "B minor",
+   "kind": "parallel",
+   "conf": 0.39
+  },
+  {
+   "id": "3638836",
+   "ref": "F major",
+   "est": "F minor",
+   "kind": "parallel",
+   "conf": 0.71
+  },
+  {
+   "id": "3668409",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.69
+  },
+  {
+   "id": "3681890",
+   "ref": "C major",
+   "est": "E minor",
+   "kind": "other",
+   "conf": 0.46
+  },
+  {
+   "id": "3696226",
+   "ref": "Ab minor",
+   "est": "Db major",
+   "kind": "other",
+   "conf": 0.4
+  },
+  {
+   "id": "3701975",
+   "ref": "F major",
+   "est": "D minor",
+   "kind": "relative",
+   "conf": 0.6
+  },
+  {
+   "id": "3706570",
+   "ref": "Eb minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.47
+  },
+  {
+   "id": "3713557",
+   "ref": "Bb minor",
+   "est": "Eb minor",
+   "kind": "fifth",
+   "conf": 0.74
+  },
+  {
+   "id": "3740062",
+   "ref": "F minor",
+   "est": "Ab major",
+   "kind": "relative",
+   "conf": 0.51
+  },
+  {
+   "id": "3753635",
+   "ref": "F major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.3
+  },
+  {
+   "id": "3757006",
+   "ref": "Eb major",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.45
+  },
+  {
+   "id": "376240",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.55
+  },
+  {
+   "id": "3773561",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.59
+  },
+  {
+   "id": "3776015",
+   "ref": "Ab minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.45
+  },
+  {
+   "id": "3789116",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.59
+  },
+  {
+   "id": "3794008",
+   "ref": "Db minor",
+   "est": "Db major",
+   "kind": "parallel",
+   "conf": 0.51
+  },
+  {
+   "id": "3822226",
+   "ref": "Ab minor",
+   "est": "Eb minor",
+   "kind": "fifth",
+   "conf": 0.49
+  },
+  {
+   "id": "3829561",
+   "ref": "Bb minor",
+   "est": "Eb minor",
+   "kind": "fifth",
+   "conf": 0.44
+  },
+  {
+   "id": "3841927",
+   "ref": "C minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.38
+  },
+  {
+   "id": "3873733",
+   "ref": "Eb minor",
+   "est": "Ab minor",
+   "kind": "fifth",
+   "conf": 0.43
+  },
+  {
+   "id": "3892740",
+   "ref": "D major",
+   "est": "B minor",
+   "kind": "relative",
+   "conf": 0.47
+  },
+  {
+   "id": "3914630",
+   "ref": "Gb major",
+   "est": "Gb minor",
+   "kind": "parallel",
+   "conf": 0.74
+  },
+  {
+   "id": "3949799",
+   "ref": "A major",
+   "est": "F major",
+   "kind": "other",
+   "conf": 0.48
+  },
+  {
+   "id": "3958396",
+   "ref": "A major",
+   "est": "E minor",
+   "kind": "other",
+   "conf": 0.33
+  },
+  {
+   "id": "3958398",
+   "ref": "G minor",
+   "est": "Bb major",
+   "kind": "relative",
+   "conf": 0.33
+  },
+  {
+   "id": "3967462",
+   "ref": "E minor",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.35
+  },
+  {
+   "id": "3969868",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.51
+  },
+  {
+   "id": "3980001",
+   "ref": "D minor",
+   "est": "F minor",
+   "kind": "other",
+   "conf": 0.7
+  },
+  {
+   "id": "398124",
+   "ref": "D major",
+   "est": "B minor",
+   "kind": "relative",
+   "conf": 0.91
+  },
+  {
+   "id": "3986537",
+   "ref": "Gb minor",
+   "est": "A major",
+   "kind": "relative",
+   "conf": 0.43
+  },
+  {
+   "id": "3995054",
+   "ref": "C major",
+   "est": "C minor",
+   "kind": "parallel",
+   "conf": 0.84
+  },
+  {
+   "id": "4014749",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.45
+  },
+  {
+   "id": "4066359",
+   "ref": "Eb major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.43
+  },
+  {
+   "id": "4093657",
+   "ref": "Db minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.69
+  },
+  {
+   "id": "4098993",
+   "ref": "G minor",
+   "est": "Bb major",
+   "kind": "relative",
+   "conf": 0.57
+  },
+  {
+   "id": "4107957",
+   "ref": "Db minor",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.46
+  },
+  {
+   "id": "4125044",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.32
+  },
+  {
+   "id": "4167325",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.48
+  },
+  {
+   "id": "4188100",
+   "ref": "Bb minor",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.56
+  },
+  {
+   "id": "4191993",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.54
+  },
+  {
+   "id": "4231980",
+   "ref": "C minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "4275052",
+   "ref": "D major",
+   "est": "B minor",
+   "kind": "relative",
+   "conf": 0.6
+  },
+  {
+   "id": "4284574",
+   "ref": "G major",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.42
+  },
+  {
+   "id": "4297635",
+   "ref": "B minor",
+   "est": "E minor",
+   "kind": "fifth",
+   "conf": 0.64
+  },
+  {
+   "id": "4325645",
+   "ref": "C minor",
+   "est": "Bb major",
+   "kind": "other",
+   "conf": 0.53
+  },
+  {
+   "id": "4325646",
+   "ref": "Gb minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.42
+  },
+  {
+   "id": "4360488",
+   "ref": "F minor",
+   "est": "Gb minor",
+   "kind": "other",
+   "conf": 0.46
+  },
+  {
+   "id": "4364668",
+   "ref": "Ab minor",
+   "est": "Eb minor",
+   "kind": "fifth",
+   "conf": 0.67
+  },
+  {
+   "id": "4399289",
+   "ref": "C major",
+   "est": "A minor",
+   "kind": "relative",
+   "conf": 0.59
+  },
+  {
+   "id": "4450726",
+   "ref": "E major",
+   "est": "E minor",
+   "kind": "parallel",
+   "conf": 0.53
+  },
+  {
+   "id": "4498388",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.49
+  },
+  {
+   "id": "4505122",
+   "ref": "Eb major",
+   "est": "Gb major",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "4666231",
+   "ref": "F minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.47
+  },
+  {
+   "id": "4666417",
+   "ref": "A major",
+   "est": "Gb minor",
+   "kind": "relative",
+   "conf": 0.37
+  },
+  {
+   "id": "4693198",
+   "ref": "E major",
+   "est": "Ab major",
+   "kind": "other",
+   "conf": 0.44
+  },
+  {
+   "id": "4702235",
+   "ref": "D major",
+   "est": "B minor",
+   "kind": "relative",
+   "conf": 0.71
+  },
+  {
+   "id": "472626",
+   "ref": "G minor",
+   "est": "D minor",
+   "kind": "fifth",
+   "conf": 0.59
+  },
+  {
+   "id": "4779657",
+   "ref": "Bb major",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.39
+  },
+  {
+   "id": "4786362",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.52
+  },
+  {
+   "id": "4802314",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.33
+  },
+  {
+   "id": "4823611",
+   "ref": "A minor",
+   "est": "Gb minor",
+   "kind": "other",
+   "conf": 0.41
+  },
+  {
+   "id": "4824580",
+   "ref": "C minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.63
+  },
+  {
+   "id": "4840289",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.44
+  },
+  {
+   "id": "4846004",
+   "ref": "B minor",
+   "est": "Gb minor",
+   "kind": "fifth",
+   "conf": 0.46
+  },
+  {
+   "id": "4873286",
+   "ref": "Gb major",
+   "est": "Gb minor",
+   "kind": "parallel",
+   "conf": 0.74
+  },
+  {
+   "id": "4898445",
+   "ref": "Ab minor",
+   "est": "Eb minor",
+   "kind": "fifth",
+   "conf": 0.59
+  },
+  {
+   "id": "4898455",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.71
+  },
+  {
+   "id": "4941208",
+   "ref": "F minor",
+   "est": "Ab major",
+   "kind": "relative",
+   "conf": 0.55
+  },
+  {
+   "id": "4950614",
+   "ref": "E minor",
+   "est": "D minor",
+   "kind": "other",
+   "conf": 0.25
+  },
+  {
+   "id": "4960012",
+   "ref": "G minor",
+   "est": "Ab minor",
+   "kind": "other",
+   "conf": 0.48
+  },
+  {
+   "id": "4981541",
+   "ref": "Bb minor",
+   "est": "F major",
+   "kind": "other",
+   "conf": 0.39
+  },
+  {
+   "id": "4995597",
+   "ref": "C major",
+   "est": "C minor",
+   "kind": "parallel",
+   "conf": 0.66
+  },
+  {
+   "id": "5013063",
+   "ref": "E minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.59
+  },
+  {
+   "id": "5015793",
+   "ref": "C major",
+   "est": "A minor",
+   "kind": "relative",
+   "conf": 0.53
+  },
+  {
+   "id": "5036476",
+   "ref": "Gb minor",
+   "est": "D major",
+   "kind": "other",
+   "conf": 0.5
+  },
+  {
+   "id": "5073839",
+   "ref": "B major",
+   "est": "Ab minor",
+   "kind": "relative",
+   "conf": 0.45
+  },
+  {
+   "id": "5078640",
+   "ref": "F minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.52
+  },
+  {
+   "id": "5081990",
+   "ref": "Gb minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.56
+  },
+  {
+   "id": "5085261",
+   "ref": "A major",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "5103693",
+   "ref": "F major",
+   "est": "F minor",
+   "kind": "parallel",
+   "conf": 0.56
+  },
+  {
+   "id": "5171396",
+   "ref": "Ab major",
+   "est": "F minor",
+   "kind": "relative",
+   "conf": 0.38
+  },
+  {
+   "id": "5264038",
+   "ref": "E minor",
+   "est": "Gb minor",
+   "kind": "other",
+   "conf": 0.4
+  },
+  {
+   "id": "5308082",
+   "ref": "Db minor",
+   "est": "E major",
+   "kind": "relative",
+   "conf": 0.79
+  },
+  {
+   "id": "5431709",
+   "ref": "C minor",
+   "est": "Ab major",
+   "kind": "other",
+   "conf": 0.62
+  },
+  {
+   "id": "5450838",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.68
+  },
+  {
+   "id": "582991",
+   "ref": "G minor",
+   "est": "C minor",
+   "kind": "fifth",
+   "conf": 0.64
+  },
+  {
+   "id": "631240",
+   "ref": "G minor",
+   "est": "Bb minor",
+   "kind": "other",
+   "conf": 0.51
+  },
+  {
+   "id": "634032",
+   "ref": "E minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.52
+  },
+  {
+   "id": "682724",
+   "ref": "C major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.58
+  },
+  {
+   "id": "774871",
+   "ref": "B major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.28
+  },
+  {
+   "id": "774875",
+   "ref": "Gb minor",
+   "est": "B minor",
+   "kind": "fifth",
+   "conf": 0.69
+  },
+  {
+   "id": "814290",
+   "ref": "E major",
+   "est": "A major",
+   "kind": "fifth",
+   "conf": 0.41
+  },
+  {
+   "id": "814505",
+   "ref": "A major",
+   "est": "A minor",
+   "kind": "parallel",
+   "conf": 0.42
+  },
+  {
+   "id": "835903",
+   "ref": "D major",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.49
+  },
+  {
+   "id": "839886",
+   "ref": "D minor",
+   "est": "G minor",
+   "kind": "fifth",
+   "conf": 0.62
+  },
+  {
+   "id": "846900",
+   "ref": "E major",
+   "est": "A minor",
+   "kind": "other",
+   "conf": 0.41
+  },
+  {
+   "id": "853834",
+   "ref": "E major",
+   "est": "E minor",
+   "kind": "parallel",
+   "conf": 0.44
+  },
+  {
+   "id": "883724",
+   "ref": "F minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.6
+  },
+  {
+   "id": "903963",
+   "ref": "F major",
+   "est": "F minor",
+   "kind": "parallel",
+   "conf": 0.76
+  },
+  {
+   "id": "907837",
+   "ref": "G minor",
+   "est": "D minor",
+   "kind": "fifth",
+   "conf": 0.38
+  },
+  {
+   "id": "923397",
+   "ref": "Bb minor",
+   "est": "Eb major",
+   "kind": "other",
+   "conf": 0.64
+  },
+  {
+   "id": "945256",
+   "ref": "Eb minor",
+   "est": "Bb minor",
+   "kind": "fifth",
+   "conf": 0.51
+  },
+  {
+   "id": "975137",
+   "ref": "C minor",
+   "est": "Db minor",
+   "kind": "other",
+   "conf": 0.55
+  },
+  {
+   "id": "975138",
+   "ref": "D minor",
+   "est": "Eb minor",
+   "kind": "other",
+   "conf": 0.91
+  },
+  {
+   "id": "981591",
+   "ref": "Bb minor",
+   "est": "B minor",
+   "kind": "other",
+   "conf": 0.75
+  },
+  {
+   "id": "997308",
+   "ref": "C major",
+   "est": "G minor",
+   "kind": "other",
+   "conf": 0.61
+  }
+ ]
+}

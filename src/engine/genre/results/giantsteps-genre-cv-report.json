@@ -1,0 +1,319 @@
+{
+ "n": 565,
+ "classes": [
+  "breaks",
+  "chill_out",
+  "deep_house",
+  "drum_and_bass",
+  "dubstep",
+  "electro_house",
+  "electronica",
+  "house",
+  "indie_dance_nu_disco",
+  "minimal",
+  "progressive_house",
+  "tech_house",
+  "techno",
+  "trance"
+ ],
+ "classCounts": {
+  "tech_house": 80,
+  "electro_house": 51,
+  "breaks": 14,
+  "minimal": 11,
+  "progressive_house": 88,
+  "techno": 34,
+  "house": 47,
+  "electronica": 20,
+  "drum_and_bass": 38,
+  "hardcore_hard_techno": 3,
+  "trance": 58,
+  "deep_house": 77,
+  "chill_out": 11,
+  "dubstep": 22,
+  "indie_dance_nu_disco": 14,
+  "pop_rock": 7,
+  "glitch_hop": 6,
+  "psy_trance": 5,
+  "hard_dance": 4,
+  "hip_hop": 4,
+  "reggae_dub": 3,
+  "funk_rnb": 3
+ },
+ "excludedTracks": 38,
+ "cv": {
+  "top1": 0.41061946902654867,
+  "balanced": 0.35828571428571426,
+  "top3": 0.7415929203539823,
+  "family": 0.6194690265486725,
+  "majority": 0.15575221238938053,
+  "bpmOnly": 0.19646017699115045,
+  "l2": 0.003,
+  "T": 2.150000000000001
+ },
+ "perClass": [
+  {
+   "class": "breaks",
+   "n": 14,
+   "recall": 0.143,
+   "precision": 0.1
+  },
+  {
+   "class": "chill_out",
+   "n": 11,
+   "recall": 0.273,
+   "precision": 0.214
+  },
+  {
+   "class": "deep_house",
+   "n": 77,
+   "recall": 0.416,
+   "precision": 0.471
+  },
+  {
+   "class": "drum_and_bass",
+   "n": 38,
+   "recall": 0.763,
+   "precision": 0.725
+  },
+  {
+   "class": "dubstep",
+   "n": 22,
+   "recall": 0.591,
+   "precision": 0.5
+  },
+  {
+   "class": "electro_house",
+   "n": 51,
+   "recall": 0.431,
+   "precision": 0.355
+  },
+  {
+   "class": "electronica",
+   "n": 20,
+   "recall": 0,
+   "precision": 0
+  },
+  {
+   "class": "house",
+   "n": 47,
+   "recall": 0.362,
+   "precision": 0.347
+  },
+  {
+   "class": "indie_dance_nu_disco",
+   "n": 14,
+   "recall": 0.143,
+   "precision": 0.069
+  },
+  {
+   "class": "minimal",
+   "n": 11,
+   "recall": 0.273,
+   "precision": 0.25
+  },
+  {
+   "class": "progressive_house",
+   "n": 88,
+   "recall": 0.33,
+   "precision": 0.492
+  },
+  {
+   "class": "tech_house",
+   "n": 80,
+   "recall": 0.425,
+   "precision": 0.5
+  },
+  {
+   "class": "techno",
+   "n": 34,
+   "recall": 0.176,
+   "precision": 0.167
+  },
+  {
+   "class": "trance",
+   "n": 58,
+   "recall": 0.69,
+   "precision": 0.625
+  }
+ ],
+ "reliability": [
+  {
+   "range": "0-0.2",
+   "n": 38,
+   "meanConf": 0.181,
+   "accuracy": 0.184
+  },
+  {
+   "range": "0.2-0.3",
+   "n": 161,
+   "meanConf": 0.256,
+   "accuracy": 0.385
+  },
+  {
+   "range": "0.3-0.4",
+   "n": 165,
+   "meanConf": 0.345,
+   "accuracy": 0.352
+  },
+  {
+   "range": "0.4-0.5",
+   "n": 89,
+   "meanConf": 0.443,
+   "accuracy": 0.382
+  },
+  {
+   "range": "0.5-0.7",
+   "n": 85,
+   "meanConf": 0.582,
+   "accuracy": 0.624
+  },
+  {
+   "range": "0.7-1",
+   "n": 27,
+   "meanConf": 0.8,
+   "accuracy": 0.667
+  }
+ ],
+ "sureAt": 0.46,
+ "checkAt": 0.26,
+ "confusion": {
+  "electro_house": {
+   "progressive_house": 11,
+   "techno": 2,
+   "trance": 5,
+   "dubstep": 3,
+   "house": 6,
+   "electronica": 1,
+   "tech_house": 1
+  },
+  "breaks": {
+   "drum_and_bass": 3,
+   "deep_house": 2,
+   "house": 2,
+   "tech_house": 1,
+   "electro_house": 1,
+   "chill_out": 2,
+   "indie_dance_nu_disco": 1
+  },
+  "minimal": {
+   "tech_house": 4,
+   "techno": 2,
+   "chill_out": 1,
+   "electro_house": 1
+  },
+  "progressive_house": {
+   "indie_dance_nu_disco": 5,
+   "house": 7,
+   "chill_out": 1,
+   "trance": 17,
+   "techno": 2,
+   "tech_house": 2,
+   "electronica": 4,
+   "electro_house": 16,
+   "minimal": 1,
+   "deep_house": 2,
+   "dubstep": 1,
+   "drum_and_bass": 1
+  },
+  "techno": {
+   "electronica": 2,
+   "deep_house": 6,
+   "tech_house": 7,
+   "electro_house": 3,
+   "breaks": 3,
+   "drum_and_bass": 1,
+   "indie_dance_nu_disco": 2,
+   "progressive_house": 2,
+   "minimal": 2
+  },
+  "house": {
+   "indie_dance_nu_disco": 2,
+   "tech_house": 3,
+   "deep_house": 7,
+   "breaks": 6,
+   "electro_house": 5,
+   "electronica": 2,
+   "techno": 2,
+   "chill_out": 1,
+   "progressive_house": 1,
+   "dubstep": 1
+  },
+  "electronica": {
+   "progressive_house": 3,
+   "electro_house": 3,
+   "drum_and_bass": 2,
+   "dubstep": 2,
+   "techno": 3,
+   "chill_out": 2,
+   "deep_house": 1,
+   "indie_dance_nu_disco": 2,
+   "breaks": 1,
+   "house": 1
+  },
+  "tech_house": {
+   "house": 6,
+   "deep_house": 13,
+   "techno": 9,
+   "electro_house": 1,
+   "minimal": 5,
+   "breaks": 2,
+   "indie_dance_nu_disco": 5,
+   "trance": 1,
+   "chill_out": 1,
+   "drum_and_bass": 1,
+   "electronica": 1,
+   "progressive_house": 1
+  },
+  "trance": {
+   "house": 1,
+   "progressive_house": 8,
+   "electro_house": 4,
+   "techno": 3,
+   "indie_dance_nu_disco": 1,
+   "breaks": 1
+  },
+  "deep_house": {
+   "techno": 6,
+   "tech_house": 13,
+   "indie_dance_nu_disco": 8,
+   "chill_out": 3,
+   "house": 8,
+   "minimal": 1,
+   "breaks": 1,
+   "electronica": 3,
+   "progressive_house": 1,
+   "dubstep": 1
+  },
+  "chill_out": {
+   "electronica": 1,
+   "breaks": 2,
+   "techno": 1,
+   "deep_house": 3,
+   "progressive_house": 1
+  },
+  "dubstep": {
+   "electro_house": 3,
+   "drum_and_bass": 3,
+   "electronica": 2,
+   "breaks": 1
+  },
+  "indie_dance_nu_disco": {
+   "breaks": 1,
+   "house": 1,
+   "tech_house": 3,
+   "progressive_house": 2,
+   "dubstep": 1,
+   "deep_house": 2,
+   "electronica": 1,
+   "electro_house": 1
+  },
+  "drum_and_bass": {
+   "dubstep": 4,
+   "electronica": 1,
+   "electro_house": 2,
+   "trance": 1,
+   "indie_dance_nu_disco": 1
+  }
+ }
+}
