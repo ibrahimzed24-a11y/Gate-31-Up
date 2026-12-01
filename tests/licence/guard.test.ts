@@ -25,7 +25,7 @@ describe('licence guard', () => {
     });
     it('"Mixxx" is not named in code except the two allowlisted comments (owner rule: notices only in LICENSE/NOTICE)', () => {
         const hits = SRC.filter((f) => /mixxx/i.test(text(f)) && !f.endsWith('engine.ts.orig')).map((f) => `${f}:${(text(f).match(/mixxx/gi) ?? []).length}`).sort();
-        expect(hits).toEqual(['src/engine/beatgrid.ts:1', 'src/engine/engine.ts:1', 'src/engine/sections.ts:1']);
+        expect(hits).toEqual([]);
     });
     it('code that mentions another project by name is registered (copied / derived / idea) in provenance.json', () => {
         const reg = JSON.stringify(prov.entries).toLowerCase(); for (const n of ['mixxx', 'signalsmith', 'ellis']) expect(reg).toContain(n);
