@@ -2,7 +2,7 @@ appId: app.gate31.native
 productName: Gate 31
 copyright: Copyright (C) 2026 Gate 31. GPL-3.0-or-later.
 directories: { output: dist }
-files: ["src/**", "vendor/**", "package.json", "!src/ctxprobe.html", "!src/**/*-test.*"]
+files: ["src/**", "vendor/**", "package.json", "!src/ctxprobe.html", "!src/**/*-test.*", "!**/*.test.*", "!**/*.test.ts"]
 extraResources:
   - { from: ../LICENSE, to: LICENSE }
   - { from: ../NOTICE, to: NOTICE }
