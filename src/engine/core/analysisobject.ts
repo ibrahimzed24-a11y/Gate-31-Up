@@ -15,13 +15,17 @@ export interface AnalysisObject {
     mixRegions: Part<{ drumSpansSec: { from: number; to: number }[] }>;
     notes: string[];
 }
+export const KEY_MIN_CONF = 0.3;
 const none = <T>(reason: string): Part<T> => ({ value: null, confidence: null, reason });
 export function buildAnalysisObject(m: TrackMeta, sampleRate = 44100): AnalysisObject {
     const g = m.grid, sr = sampleRate, S = (t: number) => Math.round(t * sr), notes: string[] = [];
-    const tempo: AnalysisObject['tempo'] = g ? { value: { bpm: g.tempo.global_bpm, variable: g.tempo.variable, candidates: g.tempo.candidates_bpm, segments: g.tempo_segments.map((s) => ({ startSample: S(s.start_seconds), endSample: S(s.end_seconds), startBpm: s.start_bpm, endBpm: s.end_bpm })) }, confidence: g.overall_confidence } : m.bpm ? { value: { bpm: m.bpm, variable: false, candidates: [m.bpm], segments: [] }, confidence: m.bpmConf } : none('no tempo measured');
-    const beatgrid: AnalysisObject['beatgrid'] = g && g.beat_events.length ? { value: { beatsSamples: g.beat_events.map((b) => S(b.time_seconds)), downbeatSamples: g.beat_events.filter((b) => b.beat_in_bar === 1).map((b) => S(b.time_seconds)), beatsPerBar: g.meter.numerator, driftMs: null }, confidence: g.overall_confidence } : none(m.gridFailed ? 'beat analysis found no usable beats' : 'no beat grid yet');
-    if (g && g.meter.downbeat_confidence < 0.3) notes.push(`downbeat (bar 1) confidence is low (${g.meter.downbeat_confidence.toFixed(2)}): bar numbers may be off by a beat or more`);
-    const key: AnalysisObject['key'] = m.key ? { value: { key: m.key, camelot: m.camelot }, confidence: null } : none('no key measured');
+    const gReason = g && !g.beat_events.length ? (g.low_confidence_reasons.join('; ') || 'no beats found') : '';
+    const tempo: AnalysisObject['tempo'] = gReason ? none(gReason) : g ? { value: { bpm: g.tempo.global_bpm, variable: g.tempo.variable, candidates: g.tempo.candidates_bpm, segments: g.tempo_segments.map((s) => ({ startSample: S(s.start_seconds), endSample: S(s.end_seconds), startBpm: s.start_bpm, endBpm: s.end_bpm })) }, confidence: g.overall_confidence } : m.bpm ? { value: { bpm: m.bpm, variable: false, candidates: [m.bpm], segments: [] }, confidence: m.bpmConf } : none('no tempo measured');
+    const beatgrid: AnalysisObject['beatgrid'] = gReason ? none(gReason) : g && g.beat_events.length ? { value: { beatsSamples: g.beat_events.map((b) => S(b.time_seconds)), downbeatSamples: g.beat_events.filter((b) => b.beat_in_bar === 1).map((b) => S(b.time_seconds)), beatsPerBar: g.meter.numerator, driftMs: null }, confidence: g.overall_confidence } : none(m.gridFailed ? 'beat analysis found no usable beats' : 'no beat grid yet');
+    if (g && g.beat_events.length && g.meter.downbeat_confidence < 0.3) notes.push(`downbeat (bar 1) confidence is low (${g.meter.downbeat_confidence.toFixed(2)}): bar numbers may be off by a beat or more`);
+    // KEY_MIN_CONF is NOT yet calibrated against labelled keys (planned: GiantSteps key set); until then it only hides pitch evidence that is clearly absent
+    const kc = m.keyConf ?? null;
+    const key: AnalysisObject['key'] = !m.key ? none('no key measured') : kc !== null && kc < KEY_MIN_CONF ? none(`pitch content too weak or unclear to name a key (confidence ${kc.toFixed(2)}, shown guess: ${m.key})`) : { value: { key: m.key, camelot: m.camelot }, confidence: kc, reason: kc !== null && kc < 0.6 ? 'low confidence, treat as a guess' : undefined };
     const energy: AnalysisObject['energy'] = m.hi && m.hi.length ? { value: { lufs: m.lufs ?? null, perBar: [] }, confidence: null, reason: 'per-bar energy list not built yet' } : none('no loudness profile');
     const sm = sectionMarks(m);
     const structure: AnalysisObject['structure'] = sm ? { value: { introEndBar: sm.introEndBar, outroStartBar: sm.outroStartBar, labelled: false }, confidence: null, reason: 'only intro end and outro start; no build/drop/breakdown labels yet' } : none('no structure measured');
@@ -35,7 +39,7 @@ export function generateAnalysisReport(o: AnalysisObject): string {
     const line = (label: string, p: Part<unknown>, ok: string) => L.push(`${label}: ${p.value ? ok + (p.confidence != null ? ` (confidence ${p.confidence.toFixed(2)})` : '') : 'NOT AVAILABLE, ' + p.reason}`);
     line('Tempo', o.tempo, o.tempo.value ? `${o.tempo.value.bpm.toFixed(2)} BPM${o.tempo.value.variable ? ', varies' : ', steady'}` : '');
     line('Beat grid', o.beatgrid, o.beatgrid.value ? `${o.beatgrid.value.beatsSamples.length} beats, ${o.beatgrid.value.downbeatSamples.length} bars` : '');
-    line('Key', o.key, o.key.value ? `${o.key.value.key} (${o.key.value.camelot})` : '');
+    line('Key', o.key, o.key.value ? `${o.key.value.key} (${o.key.value.camelot})${o.key.reason ? ', ' + o.key.reason : ''}` : '');
     line('Energy', o.energy, 'loudness profile present');
     line('Structure', o.structure, o.structure.value ? `intro ends bar ${o.structure.value.introEndBar ?? '?'}, outro from bar ${o.structure.value.outroStartBar ?? '?'}` : '');
     line('Genre', o.genre, o.genre.value ? `${o.genre.value.primary} (from ${o.genre.value.source})` : '');

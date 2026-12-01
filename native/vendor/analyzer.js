@@ -963,13 +963,16 @@ function sectionMarks(m) {
 
 // src/engine/core/analysisobject.ts
 var ANALYSIS_OBJECT_VERSION = "analysis-object-v1";
+var KEY_MIN_CONF = 0.3;
 var none = (reason) => ({ value: null, confidence: null, reason });
 function buildAnalysisObject(m, sampleRate = 44100) {
   const g = m.grid, sr = sampleRate, S = (t) => Math.round(t * sr), notes = [];
-  const tempo = g ? { value: { bpm: g.tempo.global_bpm, variable: g.tempo.variable, candidates: g.tempo.candidates_bpm, segments: g.tempo_segments.map((s) => ({ startSample: S(s.start_seconds), endSample: S(s.end_seconds), startBpm: s.start_bpm, endBpm: s.end_bpm })) }, confidence: g.overall_confidence } : m.bpm ? { value: { bpm: m.bpm, variable: false, candidates: [m.bpm], segments: [] }, confidence: m.bpmConf } : none("no tempo measured");
-  const beatgrid = g && g.beat_events.length ? { value: { beatsSamples: g.beat_events.map((b) => S(b.time_seconds)), downbeatSamples: g.beat_events.filter((b) => b.beat_in_bar === 1).map((b) => S(b.time_seconds)), beatsPerBar: g.meter.numerator, driftMs: null }, confidence: g.overall_confidence } : none(m.gridFailed ? "beat analysis found no usable beats" : "no beat grid yet");
-  if (g && g.meter.downbeat_confidence < 0.3) notes.push(`downbeat (bar 1) confidence is low (${g.meter.downbeat_confidence.toFixed(2)}): bar numbers may be off by a beat or more`);
-  const key = m.key ? { value: { key: m.key, camelot: m.camelot }, confidence: null } : none("no key measured");
+  const gReason = g && !g.beat_events.length ? g.low_confidence_reasons.join("; ") || "no beats found" : "";
+  const tempo = gReason ? none(gReason) : g ? { value: { bpm: g.tempo.global_bpm, variable: g.tempo.variable, candidates: g.tempo.candidates_bpm, segments: g.tempo_segments.map((s) => ({ startSample: S(s.start_seconds), endSample: S(s.end_seconds), startBpm: s.start_bpm, endBpm: s.end_bpm })) }, confidence: g.overall_confidence } : m.bpm ? { value: { bpm: m.bpm, variable: false, candidates: [m.bpm], segments: [] }, confidence: m.bpmConf } : none("no tempo measured");
+  const beatgrid = gReason ? none(gReason) : g && g.beat_events.length ? { value: { beatsSamples: g.beat_events.map((b) => S(b.time_seconds)), downbeatSamples: g.beat_events.filter((b) => b.beat_in_bar === 1).map((b) => S(b.time_seconds)), beatsPerBar: g.meter.numerator, driftMs: null }, confidence: g.overall_confidence } : none(m.gridFailed ? "beat analysis found no usable beats" : "no beat grid yet");
+  if (g && g.beat_events.length && g.meter.downbeat_confidence < 0.3) notes.push(`downbeat (bar 1) confidence is low (${g.meter.downbeat_confidence.toFixed(2)}): bar numbers may be off by a beat or more`);
+  const kc = m.keyConf ?? null;
+  const key = !m.key ? none("no key measured") : kc !== null && kc < KEY_MIN_CONF ? none(`pitch content too weak or unclear to name a key (confidence ${kc.toFixed(2)}, shown guess: ${m.key})`) : { value: { key: m.key, camelot: m.camelot }, confidence: kc, reason: kc !== null && kc < 0.6 ? "low confidence, treat as a guess" : void 0 };
   const energy = m.hi && m.hi.length ? { value: { lufs: m.lufs ?? null, perBar: [] }, confidence: null, reason: "per-bar energy list not built yet" } : none("no loudness profile");
   const sm = sectionMarks(m);
   const structure = sm ? { value: { introEndBar: sm.introEndBar, outroStartBar: sm.outroStartBar, labelled: false }, confidence: null, reason: "only intro end and outro start; no build/drop/breakdown labels yet" } : none("no structure measured");
@@ -982,7 +985,7 @@ function generateAnalysisReport(o) {
   const line = (label, p, ok) => L.push(`${label}: ${p.value ? ok + (p.confidence != null ? ` (confidence ${p.confidence.toFixed(2)})` : "") : "NOT AVAILABLE, " + p.reason}`);
   line("Tempo", o.tempo, o.tempo.value ? `${o.tempo.value.bpm.toFixed(2)} BPM${o.tempo.value.variable ? ", varies" : ", steady"}` : "");
   line("Beat grid", o.beatgrid, o.beatgrid.value ? `${o.beatgrid.value.beatsSamples.length} beats, ${o.beatgrid.value.downbeatSamples.length} bars` : "");
-  line("Key", o.key, o.key.value ? `${o.key.value.key} (${o.key.value.camelot})` : "");
+  line("Key", o.key, o.key.value ? `${o.key.value.key} (${o.key.value.camelot})${o.key.reason ? ", " + o.key.reason : ""}` : "");
   line("Energy", o.energy, "loudness profile present");
   line("Structure", o.structure, o.structure.value ? `intro ends bar ${o.structure.value.introEndBar ?? "?"}, outro from bar ${o.structure.value.outroStartBar ?? "?"}` : "");
   line("Genre", o.genre, o.genre.value ? `${o.genre.value.primary} (from ${o.genre.value.source})` : "");
@@ -994,7 +997,7 @@ function generateAnalysisReport(o) {
 // src/engine/core/analyzefile.ts
 function analyzeFile(mono, sr, name = "track") {
   const g = analyseBeatgrid(mono, sr), k = detectKey(mono, sr);
-  const m = { id: name, name, duration: mono.length / sr, bpm: g.tempo.global_bpm, firstBeat: g.beat_events[0]?.time_seconds ?? 0, key: k.key ?? "", camelot: k.camelot ?? "", bpmConf: g.overall_confidence, hi: new Float32Array(0), grid: g };
+  const m = { id: name, name, duration: mono.length / sr, bpm: g.tempo.global_bpm, firstBeat: g.beat_events[0]?.time_seconds ?? 0, key: k.key ?? "", camelot: k.camelot ?? "", keyConf: k.confidence, bpmConf: g.overall_confidence, hi: new Float32Array(0), grid: g };
   return buildAnalysisObject(m, sr);
 }
 // Annotate the CommonJS export names for ESM import in node:
