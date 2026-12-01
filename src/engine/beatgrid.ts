@@ -107,9 +107,15 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     if (top.bpm >= 82 && top.bpm <= 92) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= FAST_OCTAVE_MIN * top.score); if (d) top = d; }
     const alts = new Set<number>(); [top.bpm, top.bpm / 2, top.bpm * 2, ...cands.slice(1, 4).map((c) => c.bpm)].forEach((b) => { if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10); });
     grid.tempo.candidates_bpm = [...alts];
-    const rf = refineBpm(env, top.bpm), rb = rf.bpm; let { beats, strength } = track(env, rb);
+    const rf = refineBpm(env, top.bpm); let rb = rf.bpm; let { beats, strength } = track(env, rb);
     // steady check: lay a constant grid at the comb-fitted tempo and see how many grid beats sit on a real onset peak. A steady track (most machine-made dance music) then gets one straight grid, which cannot drift; a track that does not fit keeps the tracker's beats.
     let beatsF0: number[] | null = null;
+    // slide fix: the comb tempo is only exact to about 0.01 BPM, which is a few frames over a long track. Fit a line through how far the strong onsets sit from the grid (by beat number) and fold it into the tempo and phase. Applied only when the line is clearly there (many hits, small slope) and cuts the spread.
+    { const q0 = 60 * FPS / rb, nn0 = env.length, t25 = [...env].sort((a, b) => b - a)[Math.floor(nn0 * 0.02)] || 1; const xs: number[] = [], ys: number[] = []; let i0 = 0;
+        for (let t = rf.phase; t < nn0 - 3; t += q0, i0++) { const c = Math.round(t); let bi = c, bv = -1; for (let k = Math.max(1, c - 2); k <= Math.min(nn0 - 2, c + 2); k++) if (env[k] > bv) { bv = env[k]; bi = k; } if (bv >= 0.3 * t25) { xs.push(i0); ys.push(bi - t); } }
+        if (xs.length >= 64) { const m = xs.length; let sx0 = 0, sy0 = 0, sxx0 = 0, sxy0 = 0; for (let i = 0; i < m; i++) { sx0 += xs[i]; sy0 += ys[i]; sxx0 += xs[i] * xs[i]; sxy0 += xs[i] * ys[i]; } const b1 = (m * sxy0 - sx0 * sy0) / (m * sxx0 - sx0 * sx0), a1 = (sy0 - b1 * sx0) / m;
+            const sp = (f: (i: number) => number) => { const r = xs.map((x2, i) => Math.abs(ys[i] - f(x2))).sort((u, v) => u - v); return r[Math.floor(r.length * 0.9)]; };
+            if (Math.abs(b1 * 60 * FPS / q0 / q0) < 0.05 * 60 * FPS / q0 / 10 && sp((x2) => a1 + b1 * x2) < 0.85 * sp(() => 0)) { rf.phase += a1; rb = 60 * FPS / (q0 + b1); } } }
     { const sres: (number | null)[] = [], q = 60 * FPS / rb, nn = env.length, top25 = [...env].sort((a, b) => b - a)[Math.floor(nn * 0.02)] || 1, grid: number[] = [], res: number[] = []; let hit = 0, tot = 0;
         for (let t = rf.phase; t < nn - 3; t += q) { const c = Math.round(t); let bi = c, bv3 = -1; for (let k = Math.max(1, c - 2); k <= Math.min(nn - 2, c + 2); k++) if (env[k] > bv3) { bv3 = env[k]; bi = k; } tot++; const isHit = bv3 >= 0.3 * top25; if (isHit) { hit++; res.push(Math.abs(bi - t)); } sres.push(isHit ? bi - t : null); grid.push(t); }
         res.sort((a, b) => a - b);
@@ -118,7 +124,9 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
         const envMean = env.reduce((a, b) => a + b, 0) / Math.max(1, nn); let offGrid = 0; const wm: number[] = []; for (let w0 = 0; w0 + 16 <= sres.length; w0 += 8) { const r = sres.slice(w0, w0 + 16).filter((v): v is number => v !== null).sort((a, b) => a - b); if (r.length >= 8) wm.push(r[Math.floor(r.length / 2)]); else { // few hits: fine if the music is quiet there (a break), a miss if there is drum energy that the grid does not hit
                 const a0 = Math.floor(grid[w0]), a1 = Math.min(nn - 1, Math.floor(grid[Math.min(grid.length - 1, w0 + 15)])); let e = 0; for (let k = a0; k <= a1; k++) e += env[k]; if (a1 > a0 && e / (a1 - a0 + 1) >= 0.5 * envMean) offGrid++; } }
         // the window medians must stay put: a wandering tempo makes them slide away from the grid
-        const windowSteady = wm.length >= 4 && offGrid <= 0.1 * (wm.length + offGrid) && Math.max(...wm) - Math.min(...wm) <= 1.5;
+        
+        const pr = (v: number[], f: number) => { const o = [...v].sort((a, b) => a - b); return o[Math.min(o.length - 1, Math.floor(o.length * f))]; };
+        const windowSteady = wm.length >= 4 && offGrid <= 0.25 * (wm.length + offGrid) && pr(wm, 0.85) - pr(wm, 0.15) <= 1.5;
         if (tot >= 16 && ((hit / tot >= 0.6 && r97 <= 2) || windowSteady)) { // trim the grid to the span between its first and last onset hits
             const first = grid.findIndex((t) => { const c = Math.round(t); return Math.max(env[c - 1] ?? 0, env[c] ?? 0, env[c + 1] ?? 0) >= 0.3 * top25; });
             let last = grid.length - 1; while (last > first && !(Math.max(env[Math.round(grid[last]) - 1] ?? 0, env[Math.round(grid[last])] ?? 0, env[Math.round(grid[last]) + 1] ?? 0) >= 0.3 * top25)) last--;
