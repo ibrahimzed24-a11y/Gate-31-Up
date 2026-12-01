@@ -1,0 +1,48 @@
+{
+ "panelTitles": [
+  "GENRE",
+  "BEAT GRID: WEAK",
+  "EDIT CUES",
+  "EDIT BEAT GRID"
+ ],
+ "genre": "GENREGenre: not available, no genre estimate",
+ "hotcue1": [
+  [
+   "hc1",
+   "user",
+   111794,
+   22050
+  ],
+  [
+   "manual_1",
+   "user",
+   123282,
+   22050
+  ]
+ ],
+ "afterAdd": [
+  "hc1",
+  "manual_2",
+  "manual_1"
+ ],
+ "gridNudge": {
+  "before": 927,
+  "after": 1148,
+  "delta": 221,
+  "expected": 221,
+  "locked": true,
+  "deckMapMovedSamples": 962
+ },
+ "gridText": [
+  "BEAT GRID: WEAK40 beats, 10 bars, 4 beats per barconfidence 100%drift not measuredtempo varies: the grid follows the trackdownbeat (bar 1) confidence is low (0.",
+  "EDIT BEAT GRIDGrid locked by you: re-analysis keeps it.-10 ms-1 ms+1 ms+10 msBAR 1 AT PLAYHEAD3/44/46/4UNLOCK"
+ ],
+ "afterDelete": [
+  "manual_2",
+  "manual_1"
+ ],
+ "refusal": "no refusal shown",
+ "latency": "AUDIO LATENCYAudio devicedefault outputSample rate48000 HzBuffer size128 frames, 2.7 msDevice-reported latency0.0 msEstimated processing latency0.0 msMeasured end-to-end latencynot measuredYour calibration offset0.0 msEstimated output latency used for compensation0.0 msProcessing loadnot measuredUnderruns0Overrunsnot counted in this buildCalibration statusestimated only (not calibrated)Status: est",
+ "planner": "n/a",
+ "plan": "Load and analyse both decks first"
+}

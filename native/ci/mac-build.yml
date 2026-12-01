@@ -1,0 +1,14 @@
+# Copy to .github/workflows/mac-build.yml in the repo. Builds unsigned macOS x64 + arm64 dmg/zip on a macOS runner.
+name: mac-build
+on: { workflow_dispatch: {} }
+jobs:
+  build:
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd native && npm install && npx esbuild src/ui/ui.js --bundle --format=iife --outfile=src/ui/bundle.js && npm test
+      - run: cd native && npx electron-builder --mac --config ci/electron-builder.yml
+      - uses: actions/upload-artifact@v4
+        with: { name: gate31-mac, path: native/dist/*.dmg }

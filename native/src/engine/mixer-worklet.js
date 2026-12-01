@@ -1,6 +1,6 @@
 // Two-deck mixer worklet with closed-loop beat sync and automation lanes, all on the audio clock.
 // process(): no allocation, no locks, no I/O, no messages posted. Control arrives via port.onmessage (outside process()).
-const NPTS = 64, WRAP = (x) => x - Math.floor(x + 0.5); // wrap to [-0.5, 0.5)
+const NPTS = 320, WRAP = (x) => x - Math.floor(x + 0.5); // wrap to [-0.5, 0.5)
 const LP_LO = 200, LP_HI = 2500;
 class Biquad { // transposed direct form II, Butterworth Q=1/sqrt2; LR4 = two cascaded
   constructor(type, fc, fs) {
@@ -23,7 +23,7 @@ class Lane { // piecewise-linear automation vs output frame; monotonic read inde
 }
 class DeckState {
   constructor() {
-    this.src = null; this.srcRate = 44100; this.pos = 0; this.speed = 1; this.bpm = 120; this.firstBeat = 0; this.playing = false;
+    this.src = null; this.srcRate = 44100; this.pos = 0; this.speed = 1; this.bpm = 120; this.firstBeat = 0; this.playing = false; this.loopOn = false; this.loopStart = 0; this.loopEnd = 0;
     this.gain = new Lane(1); this.low = new Lane(1); this.mid = new Lane(1); this.high = new Lane(1);
     this.f = [new Biquad('lp', LP_LO, sampleRate), new Biquad('lp', LP_LO, sampleRate), new Biquad('hp', LP_LO, sampleRate), new Biquad('hp', LP_LO, sampleRate), new Biquad('lp', LP_HI, sampleRate), new Biquad('lp', LP_HI, sampleRate), new Biquad('hp', LP_HI, sampleRate), new Biquad('hp', LP_HI, sampleRate)];
   }
@@ -34,7 +34,7 @@ class MixerProcessor extends AudioWorkletProcessor {
     this.d = [new DeckState(), new DeckState()];
     this.split = false; this.syncOn = false; this.kP = 0.5; this.kI = 0; this.integ = 0; this.maxCorr = 0.03; this.master = 0;
     this.aLo = 1 - Math.exp(-2 * Math.PI * LP_LO / sampleRate); this.aHi = 1 - Math.exp(-2 * Math.PI * LP_HI / sampleRate);
-    this.slaveSpeed = 1; this.lastErrBeats = 0; this.blocks = 0;
+    this.slaveSpeed = 1; this.lastErrBeats = 0; this.blocks = 0; this.expect = -1; this.gaps = 0; this.missedFrames = 0; this.startFrame = -1; this.startDeck = 1; this.startPos = 0; this.startSpeed = 1;
     this.port.onmessage = (e) => this.onMsg(e.data);
   }
   beatsOf(d) { return (d.pos - d.firstBeat) / (d.srcRate * 60 / d.bpm); }
@@ -47,13 +47,21 @@ class MixerProcessor extends AudioWorkletProcessor {
       case 'lane': d[m.lane].set(m.frames, m.values); break;
       case 'sync': this.syncOn = m.on; this.master = m.master; if (m.kP) this.kP = m.kP; if (m.kI !== undefined) this.kI = m.kI; this.integ = 0; if (m.maxCorr) this.maxCorr = m.maxCorr; break;
       case 'split': this.split = m.on; break;
+      case 'grid': d.bpm = m.bpm; d.firstBeat = m.firstBeat; break;
+      case 'seek': d.pos = m.pos; break;
+      case 'loop': if (m.on) { d.loopStart = m.start; d.loopEnd = m.end; d.loopOn = true; } else d.loopOn = false; break;
+      case 'startAt': this.startFrame = m.frame; this.startDeck = m.deck; this.startPos = m.pos; this.startSpeed = m.speed; break;
+      case 'cancel': this.startFrame = -1; this.syncOn = false; for (const x of this.d) { x.gain.n = 0; x.low.n = 0; x.mid.n = 0; x.high.n = 0; } break;
       case 'ping': this.port.postMessage({ type: 'pong' }); break;
-      case 'state': this.port.postMessage({ type: 'state', errBeats: this.lastErrBeats, slaveSpeed: this.slaveSpeed, blocks: this.blocks }); break;
+      case 'state': this.port.postMessage({ type: 'state', errBeats: this.lastErrBeats, slaveSpeed: this.slaveSpeed, blocks: this.blocks, gaps: this.gaps, missedFrames: this.missedFrames, frame: currentFrame, sr: sampleRate, pos: [this.d[0].pos, this.d[1].pos], speed: [this.d[0].speed, this.d[1].speed], playing: [this.d[0].playing, this.d[1].playing], loop: [this.d[0].loopOn, this.d[1].loopOn], pendingStart: this.startFrame }); break;
     }
   }
   process(_in, outputs) {
     const out = outputs[0], L = out[0], R = out[1] || out[0], n = L.length;
     const A = this.d[0], B = this.d[1];
+    // underrun detection: the audio clock must advance by exactly one quantum per call; a larger step means the system dropped blocks
+    if (this.expect >= 0 && currentFrame !== this.expect) { this.gaps++; this.missedFrames += currentFrame - this.expect; }
+    this.expect = currentFrame + n;
     // closed-loop sync, once per render quantum, on audio-thread state only
     if (this.syncOn) {
       const m = this.d[this.master], s = this.d[1 - this.master];
@@ -68,11 +76,16 @@ class MixerProcessor extends AudioWorkletProcessor {
     const stepA = A.src ? A.srcRate / sampleRate * A.speed : 0, stepB = B.src ? B.srcRate / sampleRate * B.speed : 0;
     for (let i = 0; i < n; i++) {
       const frame = currentFrame + i;
+      if (this.startFrame >= 0 && frame >= this.startFrame) { const sd = this.d[this.startDeck]; sd.pos = this.startPos; sd.speed = this.startSpeed; sd.playing = true; this.startFrame = -1; }
       let a = 0, b = 0;
       for (let k = 0; k < 2; k++) {
         const d = this.d[k]; let v = 0;
         if (d.playing && d.src && d.pos >= 0 && d.pos < d.src.length - 1) {
           const i0 = d.pos | 0, f = d.pos - i0; v = d.src[i0] * (1 - f) + d.src[i0 + 1] * f; d.pos += d.srcRate / sampleRate * d.speed;
+          if (d.loopOn && d.pos >= d.loopEnd) d.pos = d.loopStart + (d.pos - d.loopEnd);
+        }
+        if (d.low.n === 0 && d.mid.n === 0 && d.high.n === 0) { // flat EQ: exact pass-through (the LR4 split is magnitude-flat but not phase-flat)
+          const y0 = v * d.gain.at(frame); if (k === 0) a = y0; else b = y0; continue;
         }
         const F = d.f, lo = F[1].run(F[0].run(v)), rest = F[3].run(F[2].run(v)), mi = F[5].run(F[4].run(rest)), hi = F[7].run(F[6].run(rest)); // Linkwitz-Riley 4th order
         const y = (lo * d.low.at(frame) + mi * d.mid.at(frame) + hi * d.high.at(frame)) * d.gain.at(frame);

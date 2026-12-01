@@ -1,0 +1,9 @@
+appId: app.gate31.native
+productName: Gate 31
+files: ["src/**", "vendor/**", "package.json", "!src/ctxprobe.html", "!src/**/*-test.*"]
+mac:
+  category: public.app-category.music
+  identity: null          # unsigned, as requested
+  target:
+    - { target: dmg, arch: [x64, arm64] }
+    - { target: zip, arch: [x64, arm64] }

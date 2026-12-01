@@ -1,8 +1,13 @@
 <!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:">
 <title>Gate 31</title><link rel="stylesheet" href="app.css"></head>
 <body><header><b>Gate 31</b><span id="net">offline: no network calls</span></header>
-<main><button id="open">Open audio file</button>
-<canvas id="wave" width="1000" height="140"></canvas>
-<pre id="out">No file loaded.</pre></main>
-<script src="app.js"></script></body></html>
+<main>
+<section id="decks"></section>
+<div class="row"><button data-act="tr">Transition (64 bars)</button><label><input type="checkbox" id="quant" checked> Quantize cues to beat</label><span id="sync"></span><span id="sync2" class="dim"></span></div>
+<pre id="tstatus">No transition planned.</pre>
+<div id="planner"></div><div id="libmsg" class="dim"></div>
+<div id="lat"></div><div id="log" class="dim"></div>
+</main>
+<script src="ui/panels.js"></script>
+<script src="engine/mixer.js"></script><script src="ui/bundle.js"></script></body></html>

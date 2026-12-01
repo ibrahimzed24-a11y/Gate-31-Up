@@ -490,24 +490,28 @@ function tempoCandidates(env) {
 }
 function refineBpm(env, bpm) {
   const n = env.length, p0 = 60 * FPS / bpm;
-  let best = bpm, bv = -1;
+  let best = bpm, bph = 0, bv = -1;
   for (let r = -0.015; r <= 0.0150001; r += 2e-4) {
     const q = p0 * (1 + r);
-    let top = 0;
+    let top = 0, tph = 0;
     for (let ph = 0; ph < q; ph += 0.5) {
       let s = 0;
       for (let t = ph; t < n - 1; t += q) {
         const i = Math.floor(t), f = t - i;
         s += env[i] * (1 - f) + env[i + 1] * f;
       }
-      if (s > top) top = s;
+      if (s > top) {
+        top = s;
+        tph = ph;
+      }
     }
     if (top > bv) {
       bv = top;
       best = 60 * FPS / q;
+      bph = tph;
     }
   }
-  return best;
+  return { bpm: best, phase: bph };
 }
 function track(env, bpm) {
   const period = 60 * FPS / bpm, n = env.length, tight = 100, C = new Float64Array(n), from = new Int32Array(n).fill(-1);
@@ -573,13 +577,49 @@ function analyseBeatgrid(input, sampleRate) {
     if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10);
   });
   grid.tempo.candidates_bpm = [...alts];
-  const rb = refineBpm(env, top.bpm);
-  const { beats, strength } = track(env, rb);
+  const rf = refineBpm(env, top.bpm), rb = rf.bpm;
+  let { beats, strength } = track(env, rb);
+  let beatsF0 = null;
+  {
+    const q = 60 * FPS / rb, nn = env.length, top25 = [...env].sort((a, b) => b - a)[Math.floor(nn * 0.02)] || 1, grid2 = [], res2 = [];
+    let hit = 0, tot = 0;
+    for (let t = rf.phase; t < nn - 3; t += q) {
+      const c = Math.round(t);
+      let bi = c, bv3 = -1;
+      for (let k = Math.max(1, c - 2); k <= Math.min(nn - 2, c + 2); k++) if (env[k] > bv3) {
+        bv3 = env[k];
+        bi = k;
+      }
+      tot++;
+      const isHit = bv3 >= 0.3 * top25;
+      if (isHit) {
+        hit++;
+        res2.push(Math.abs(bi - t));
+      }
+      grid2.push(t);
+    }
+    res2.sort((a, b) => a - b);
+    const r97 = res2.length ? res2[Math.floor(res2.length * 0.97)] : 99;
+    if (tot >= 16 && hit / tot >= 0.6 && r97 <= 2) {
+      const first = grid2.findIndex((t) => {
+        const c = Math.round(t);
+        return Math.max(env[c - 1] ?? 0, env[c] ?? 0, env[c + 1] ?? 0) >= 0.3 * top25;
+      });
+      let last = grid2.length - 1;
+      while (last > first && !(Math.max(env[Math.round(grid2[last]) - 1] ?? 0, env[Math.round(grid2[last])] ?? 0, env[Math.round(grid2[last]) + 1] ?? 0) >= 0.3 * top25)) last--;
+      const g = grid2.slice(Math.max(0, first), last + 1);
+      if (g.length >= 8) {
+        beatsF0 = g;
+        beats = g.map((t) => Math.round(t));
+        strength = beats.map((i) => Math.max(env[i - 1] ?? 0, env[i] ?? 0, env[i + 1] ?? 0));
+      }
+    }
+  }
   if (beats.length < 8) {
     grid.low_confidence_reasons.push("too few beats found");
     return grid;
   }
-  const beatsF = beats.map((i) => {
+  const beatsF = beatsF0 ?? beats.map((i) => {
     const a = env[i - 1], b = env[i], c = env[i + 1];
     if (i < 1 || i >= env.length - 1 || !(b >= a && b >= c)) return i;
     const d = a - 2 * b + c;

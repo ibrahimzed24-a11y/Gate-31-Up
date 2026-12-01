@@ -1,0 +1,2 @@
+{"deckPanels":2,"buttons":47,"ready":"object","lat":"output 44100 Hz, buffer 128 frames (2.9 ms), device reports 10.0 ms, engine processing not estimated (0), compensated 10.0 ms (device+processing), calibration: estimated; underruns not counted yet","analyzerBytes":43966}
+blocked 0

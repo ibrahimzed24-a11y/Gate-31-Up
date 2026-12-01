@@ -5,7 +5,7 @@
     async init(moduleUrl) {
       await this.ctx.audioWorklet.addModule(moduleUrl);
       this.node = new AudioWorkletNode(this.ctx, 'g31-mixer', { numberOfOutputs: 1, outputChannelCount: [2] });
-      this.node.port.onmessage = (e) => { const t = e.data.type; if (t === 'pong' && this._pong) { this._pong(); this._pong = null; } else if (t === 'state' && this._st) { this._st(e.data); this._st = null; } };
+      this.node.port.onmessage = (e) => { const t = e.data.type; if (t === "pong" && this._pong) { this._pong(); this._pong = null; } else if (t === 'state' && this._st) { this._st(e.data); this._st = null; } };
       this.node.connect(this.ctx.destination);
     }
     post(m) { this.node.port.postMessage(m); }
@@ -14,6 +14,23 @@
     setSync(on, master, opts = {}) { this.post({ type: 'sync', on, master, ...opts }); }
     setSplit(on) { this.post({ type: 'split', on }); }
     setLane(deck, lane, frames, values) { this.post({ type: 'lane', deck, lane, frames, values }); }
+    setGrid(deck, bpm, firstBeat) { this.post({ type: 'grid', deck, bpm, firstBeat }); }
+    seek(deck, pos) { this.post({ type: 'seek', deck, pos }); }
+    setLoop(deck, on, start, end) { this.post({ type: 'loop', deck, on, start, end }); }
+    startAt(deck, frame, pos, speed) { this.post({ type: 'startAt', deck, frame, pos, speed }); }
+    cancel() { this.post({ type: 'cancel' }); }
+    state() { return new Promise((r) => { this._st = r; this.post({ type: 'state' }); }); }
+    // Apply a MixPlan (from planMix64) as lanes. curves are dB per beat (gain linear). One beat = framesPerBeat output frames.
+    applyMixCurves(curves, startFrame, framesPerBeat) {
+      const toLin = (db) => Math.pow(10, db / 20);
+      const mk = (pts, conv) => { const fr = [], va = []; let last = null; pts.forEach((p, i) => { const v = conv(p.v); if (last === null || Math.abs(v - last) > 1e-6 || i === pts.length - 1) { fr.push(Math.round(startFrame + p.beat * framesPerBeat)); va.push(v); last = v; } }); return [fr, va]; };
+      let count = 0;
+      for (const [deck, eq, g] of [[0, curves.eqA, curves.gainA], [1, curves.eqB, curves.gainB]]) {
+        for (const band of ['low', 'mid', 'high']) { const [f, v] = mk(eq[band], toLin); this.setLane(deck, band, f, v); count += f.length; }
+        const [f, v] = mk(g, (x) => x); this.setLane(deck, 'gain', f, v);
+      }
+      return count;
+    }
     sync() { return new Promise((r) => { this._pong = r; this.post({ type: 'ping' }); }); }
     // Transition hook for the mix engine. plan = { startFrame, bars, outDeck, inDeck, bpm, lanes?: {...} } -> automation lanes.
     // Default plan "bassSwap": incoming enters with lows cut, outgoing lows cut at the midpoint, outgoing fades out at the end via EQ (gain stays at 1 until EQ is closed).
