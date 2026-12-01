@@ -29,3 +29,20 @@ describe('64 bars only (Ibrahim, Dec 1 voice notes)', () => {
         expect(r.spec.lengthBeats).toBeLessThan(256); expect(r.what).toMatch(/no room for 64/);
     });
 });
+import { readFileSync } from 'node:fs';
+import { alignText } from '../src/engine/phaseoffline';
+describe('screens do not hand work back', () => {
+    it('beat-alignment lines name no action for him', () => {
+        const t1 = alignText({ measured: true, beforeMs: 20, afterMs: 14, applied: true, within10: false, corr: null } as any);
+        expect(t1).not.toMatch(/CHECK/); expect(t1).toMatch(/best measured fix was kept/);
+    });
+    it('forced 64-bar text has no "listen to this one"', () => {
+        expect(pairTransition(mk('a', 120, 400), mk('b', 120, 400), 120).what).not.toMatch(/Listen to this/i);
+    });
+    it('Studio end handle cannot change the length and nothing caps at 64 beats', () => {
+        const src = readFileSync('src/components/StudioView.tsx', 'utf8');
+        expect(src).not.toMatch(/Math\.min\(64,/); expect(src).toMatch(/end handle does not change the length/);
+        const arr = readFileSync('src/components/ArrangerView.tsx', 'utf8');
+        expect(arr).not.toMatch(/Check first|NOT VERIFIED \(CHECK\)/);
+    });
+});

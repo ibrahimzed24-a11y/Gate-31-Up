@@ -514,7 +514,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         const big = bigStretches(ordered.map((m, i) => ({ name: plainName(m.name), bpm: tr[ord[i]].bpm, bpmSure: tr[ord[i]].bpmSure })), bpm).map((x) => `${x.name} is ${Math.round(x.bpm)} BPM and would be stretched ${x.pct.toFixed(0)}% to match ${bpm}. Past ${MAX_STRETCH_PCT}% it can sound unnatural: leave it out or put it in another set`);
         const unsure = metas.map((m) => ({ n: plainName(m.name), t: trust(m) })).filter((x) => !x.t.bpmSure || !x.t.keySure || !x.t.beatsSure).map((x) => `${x.n}: ${[!x.t.bpmSure && 'tempo not sure', !x.t.keySure && x.t.keyWhy, !x.t.beatsSure && 'beats not sure outside the checked parts'].filter(Boolean).join(', ')}`);
         const viol = auditSet(ordered, nj, bpm, (m) => plainName(m.name)).filter((x) => x.rule !== 'R6-stretch-limit').map((x) => `Rule check, ${x.where}: ${x.text}`);
-        setAutoRep({ lines: [...viol, ...big.map((x) => 'Big tempo jump: ' + x + '.'), ...(unsure.length ? ['Check first, not sure about: ' + unsure.join(' | ') + '. Those values were not used to pick anything.'] : ['Check first: tempo and key are sure on every track.']), `Opens with ${plainName(ordered[0].name)} at ${bpm} BPM. Set BPM is now ${bpm}.`, ...lines], bpm });
+        setAutoRep({ lines: [...viol, ...big.map((x) => 'Big tempo jump: ' + x + '.'), ...(unsure.length ? ['Not sure about: ' + unsure.join(' | ') + '. Those values were not used to pick anything. Nothing for you to do.'] : ['Tempo and key are sure on every track.']), `Opens with ${plainName(ordered[0].name)} at ${bpm} BPM. Set BPM is now ${bpm}.`, ...lines], bpm });
         setStatus(`Auto set: ${ids.length} tracks ordered, ${nj.length} transitions picked. You can undo it.`);
         // beat alignment of every picked join, measured on the decoded audio; reported as it comes in (NOT VERIFIED when it cannot be measured)
         void (async () => {
@@ -523,7 +523,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     const ia = items.find((i) => i.meta.id === ids[k]), ib = items.find((i) => i.meta.id === ids[k + 1]); if (!ia || !ib) continue;
                     const [ba, bb] = [await bufFor(ia), await bufFor(ib)], text = `${k + 1}. ${alignText(phaseReport(ba, bb, timeline(nj[k], ia.meta, ib.meta)))}`;
                     setAutoRep((r) => (r ? { ...r, lines: [...r.lines, text] } : r));
-                } catch { setAutoRep((r) => (r ? { ...r, lines: [...r.lines, `${k + 1}. BEAT ALIGNMENT NOT VERIFIED (CHECK): the audio could not be read.`] } : r)); }
+                } catch { setAutoRep((r) => (r ? { ...r, lines: [...r.lines, `${k + 1}. Beat alignment not measured: the audio could not be read. The beat-grid alignment was kept.`] } : r)); }
                 await new Promise((res) => setTimeout(res, 20));
             }
         })();

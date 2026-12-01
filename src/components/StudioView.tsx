@@ -418,7 +418,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             const s = Math.max(0, Math.min(totalBeatsA - o.lengthBeats, Math.round(o.startBeatA + dBeats)));
             ns = { ...o, startBeatA: s };
         } else if (dr.d.kind === 'end') {
-            const L = Math.max(4, Math.min(256, Math.round(o.lengthBeats + dBeats)));
+            const L = o.lengthBeats; // 64 bars only (Ibrahim, Dec 1): the end handle does not change the length
             ns = { ...o, lengthBeats: Math.min(L, Math.max(4, totalBeatsA - o.startBeatA)), curves: resampleCurves(o.curves, Math.min(L, Math.max(4, totalBeatsA - o.startBeatA))) };
         } else if (dr.d.kind === 'move') {
             // whole transition block: both ends travel together, snapped to the beat (Shift = whole bars)

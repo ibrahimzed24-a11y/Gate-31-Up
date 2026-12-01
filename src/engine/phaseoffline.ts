@@ -165,5 +165,5 @@ export function phaseReport(A: AudioBuffer, B: AudioBuffer, tl: PhaseTl): PhaseR
 export function alignText(r: PhaseReport): string {
     if (!r.measured) return 'Beat check: the drum hits in this stretch are too unclear to measure the two tracks against each other. Gate 31 kept the beat-grid alignment (the kicks the grids found), and changed nothing else. This join is not proven.';
     const f = (v: number | null) => (v === null ? '?' : (v >= 0 ? '+' : '') + v.toFixed(1));
-    return `Beat alignment measured: kick offset ${f(r.beforeMs)} ms before the fix, ${f(r.afterMs)} ms after${r.within10 ? ' (within 10 ms)' : ' (still over 10 ms: CHECK)'}.`;
+    return `Beat alignment measured: kick offset ${f(r.beforeMs)} ms before the fix, ${f(r.afterMs)} ms after${r.within10 ? ' (within 10 ms)' : ' (still over 10 ms, the best measured fix was kept)'}.`;
 }

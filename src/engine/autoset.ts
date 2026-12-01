@@ -161,7 +161,7 @@ export function forced64(a: TrackMeta, b: TrackMeta, base: TransitionSpec, why: 
     const sa = blendSpans(a), sb = blendSpans(b), totA = a.bpm ? Math.floor((a.duration - a.firstBeat) / (60 / a.bpm)) : 0, totB = b.bpm ? Math.floor((b.duration - b.firstBeat) / (60 / b.bpm)) : 0;
     const startBeatA = Math.max(0, totA - BEATS_32), room = totA - startBeatA, onD = sa && sb ? false : null as boolean | null;
     const spec = apply32({ ...base, startBeatA, bInBeat: 0, name: '64-bar blend' });
-    if (room >= BEATS_32 && totB >= BEATS_32) return { spec, what: `64-bar blend, NOT on drums: no 64-bar spot with drums on the beat in both tracks (${why}). Listen to this one.`, onDrums: onD };
+    if (room >= BEATS_32 && totB >= BEATS_32) return { spec, what: `64-bar blend, NOT on drums: no 64-bar spot with drums on the beat in both tracks (${why}). Placed as late in the outgoing track as it allows.`, onDrums: onD };
     const L = Math.max(4, Math.min(BEATS_32, room, totB || BEATS_32));
     return { spec: { ...spec, lengthBeats: L, curves: { ...spec.curves, indep: undefined } }, what: `only ${Math.floor(L / 4)} bars: the outgoing track has no room for 64 (${why}). Pick a longer track.`, onDrums: onD };
 }
