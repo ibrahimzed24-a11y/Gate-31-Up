@@ -911,3 +911,4 @@ body { background: var(--bg); }
 .g-tlhn .g-trusts { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 3px; max-height: 18px; }
 .g-tlhn .g-trusts .g-trust { white-space: nowrap; flex: none; }
 .g-tlhn .g-trusts .g-trust.lufs { display: none; }
+.g-tlhn .g-trusts { display: none; } /* chips stay in the library list; the 78px lane header keeps name + tempo only */
