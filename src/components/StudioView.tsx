@@ -1,6 +1,7 @@
 'use client';
 import { Tip } from './Tip';
 import { phaseReport, alignText, type PhaseReport } from '../engine/phaseoffline';
+import { shiftHalfBeat, halfBeatLabel } from '../engine/halfbeat';
 import { PICK_KINDS, lengthsFor, lengthLabel, lengthFits, applyPick, pickLabel, shownKind } from '../engine/picker';
 import { candidatesFor, candidateFields, shapeFor } from '../engine/position';
 import { checklist } from '../engine/readout';
@@ -546,6 +547,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                             {kind && <svg className="g-pickprev" viewBox="0 0 200 32" width="100%" height="32" role="img" aria-label="Volume of A and B across the transition"><path d={path(vA?.points)} fill="none" stroke="currentColor" opacity="0.5" strokeWidth="1.5" /><path d={path(vB?.points)} fill="none" stroke="var(--accent, #1fa8c9)" strokeWidth="1.5" /></svg>}
                             <div className="g-row"><button type="button" className="g-btn" disabled={!!busy} onClick={() => { if (playing) stopPreview(); else void play(0); }}>{busy ? 'PREPARING…' : playing ? 'STOP' : 'PLAY THIS TRANSITION'}</button><button type="button" className="g-btn" disabled={!!busy} onClick={() => void exportWav()}>EXPORT WAV</button></div>
                             {align && align !== 'pending' && <p className={'g-simplefacts g-align' + (align.measured && align.within10 ? ' ok' : ' check')} role="status">{alignText(align)}</p>}
+                            {align && align !== 'pending' && !align.measured && <div className="g-row" aria-label="Unverified join: shift B by half a beat"><small className="g-simplefacts">The app could not verify this join. Shift B by half a beat and look again:</small>{([1, -1] as const).map((dir) => <button key={dir} type="button" className="g-btn tiny" title="Move which beat of B lands on the blend start by half a beat, then re-check the alignment" onClick={() => setSpec((cur) => (cur ? shiftHalfBeat(cur, dir) : cur))}>{halfBeatLabel(dir)}</button>)}</div>}
                             {align === 'pending' && <p className="g-simplefacts">Checking beat alignment…</p>}
                             {!kind && <p className="g-simplefacts">Now: {spec.name || 'Auto blend'}{/\d+[- ]?(bar|beat)/i.test(spec.name || '') ? '' : ', ' + lengthLabel(spec.lengthBeats)} (from AUTO SET or the position you chose; its curves are not one of the shapes above). Pick a shape to replace it. Preview and export play exactly what you pick.</p>}
                         </>; })()}
