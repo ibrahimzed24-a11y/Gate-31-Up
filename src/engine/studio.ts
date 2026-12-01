@@ -461,8 +461,9 @@ export function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl:
     a.filt.type = 'lowpass'; b.filt.type = 'highpass';
     if (spec.curves.indep) { // R25: every deck on its own lanes, no coupling, no bass-swap helper, no phrase gate
         const d = spec.curves.indep, id = (v: number) => v, last = (pts: CurvePoint[]) => pts[pts.length - 1]?.v ?? 0, first = (pts: CurvePoint[]) => pts[0]?.v ?? 0;
-        scheduleLane(a.gain.gain, tl, spec, d.gainA, id, { pre: first(d.gainA), post: last(d.gainA), postRampBeats: 0, t0 });
-        scheduleLane(b.gain.gain, tl, spec, d.gainB, id, { pre: first(d.gainB), post: last(d.gainB), postRampBeats: 0, t0 });
+        const flat1: CurvePoint[] = [{ beat: 0, v: 1 }, { beat: Math.max(1, spec.lengthBeats), v: 1 }]; // no-dip rule: a deck's fader never moves in a transition, whatever curve the spec holds
+        scheduleLane(a.gain.gain, tl, spec, flat1, id, { pre: 1, post: 1, postRampBeats: 0, t0 });
+        scheduleLane(b.gain.gain, tl, spec, flat1, id, { pre: 1, post: 1, postRampBeats: 0, t0 });
         for (const [k, key] of [['low', 'eqL'], ['mid', 'eqM'], ['high', 'eqH']] as const) {
             scheduleLane(a[key].gain, tl, spec, d.eqA[k], id, { pre: first(d.eqA[k]), post: last(d.eqA[k]), t0 });
             scheduleLane(b[key].gain, tl, spec, d.eqB[k], id, { pre: first(d.eqB[k]), post: last(d.eqB[k]), t0 });

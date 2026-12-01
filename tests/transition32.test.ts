@@ -60,12 +60,12 @@ import { automate } from '../src/engine/studio';
 describe('R25 wiring: automate() schedules the independent lanes on the right audio parameters (fake params, SYNTHETIC)', () => {
     const param = () => { const ev: { t: number; v: number; ramp: boolean }[] = []; return { ev, setValueAtTime(v: number, t: number) { ev.push({ t, v, ramp: false }); }, linearRampToValueAtTime(v: number, t: number) { ev.push({ t, v, ramp: true }); } } as any; };
     const track = () => ({ out: {}, gain: { gain: param() }, eqL: { gain: param() }, eqM: { gain: param() }, eqH: { gain: param() }, filt: { frequency: param(), type: '' }, stop() {} }) as any;
-    it('B gain rises 0 to 1 over 128 beats, A stays 1, B low closed until beat 255, A mids and highs reach -40 dB at beat 256', () => {
+    it('B and A gain stay 1 (no dip), B low closed until beat 255, A mids and highs reach -40 dB at beat 256', () => {
         const a = track(), b = track(), m = meta('a', 120, [{ from: 0, to: 300 }]), spec = (() => { (globalThis as { __g31shape25?: boolean }).__g31shape25 = true; try { return apply32(defaultSpec(m, m)); } finally { delete (globalThis as { __g31shape25?: boolean }).__g31shape25; } })();
         const bl = 0.5, tl: any = { wallStart: 1, beatLenMaster: bl };
         automate(a, b, spec, tl, 0, m);
         const val = (p: any, beat: number) => { const t = 1 + beat * bl; const e = p.ev.filter((x: any) => Math.abs(x.t - t) < 1e-6 && x.ramp); return e.length ? e[e.length - 1].v : NaN; };
-        expect(val(b.gain.gain, 0)).toBeCloseTo(0, 3); expect(val(b.gain.gain, 128)).toBeCloseTo(1, 3); expect(val(a.gain.gain, 100)).toBeCloseTo(1, 3);
+        expect(val(b.gain.gain, 0)).toBeCloseTo(1, 3); expect(val(b.gain.gain, 128)).toBeCloseTo(1, 3); expect(val(b.gain.gain, 64)).toBeCloseTo(1, 3); expect(val(a.gain.gain, 100)).toBeCloseTo(1, 3);
         expect(val(b.eqL.gain, 100)).toBeCloseTo(-40, 3); expect(val(b.eqL.gain, 256)).toBeCloseTo(0, 3); expect(val(a.eqL.gain, 254)).toBeCloseTo(0, 3); expect(val(a.eqL.gain, 256)).toBeCloseTo(-40, 3);
         expect(val(a.eqM.gain, 256)).toBeCloseTo(-40, 3); expect(val(a.eqH.gain, 256)).toBeCloseTo(-40, 3); expect(val(b.eqM.gain, 70)).toBeCloseTo(0, 3); expect(val(b.eqH.gain, 5)).toBeCloseTo(0, 3);
     });

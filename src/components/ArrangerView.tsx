@@ -699,7 +699,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                 style={{ left: x0, width: w, top: RULER_H + k * LANE_H + 2, height: LANE_H * 2 - 4 }}
                                 onClick={() => { setOpenJoin(k); if (w < 150) zoomToJoin(k); }}>
                                 <ZoneCurve spec={j} ca={laneColor(k)} cb={laneColor(k + 1)} />
-                                {w > 40 && <span className="g-zlen">{takesFor(j).length > 1 ? `T${curTake(j) + 1} · ` : ''}{w > 70 ? `${j.lengthBeats} BEATS` : j.lengthBeats}</span>}
+                                {w > 40 && <span className="g-zlen">{takesFor(j).length > 1 ? `T${curTake(j) + 1} · ` : ''}{w > 70 ? `${j.lengthBeats / 4} BARS` : j.lengthBeats / 4}</span>}
                                 {w > 110 && <span className="g-ztype">{j.kindTitle || 'Crossfade'}</span>}
                                 {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
                             </button>;
@@ -753,9 +753,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                             const totA = m ? Math.floor((m.duration - m.firstBeat) / (60 / (m.bpm || 120))) : 64, maxL = Math.max(4, Math.min(64, totA - Math.round(j.startBeatA)));
                             const setLen = (L0: number) => { if (j.locked) return; const L = Math.max(4, Math.min(maxL, L0)); if (L === j.lengthBeats) return; editJoin(k, { ...j, lengthBeats: L, curves: resampleCurves(j.curves, L), bassSwapBeat: j.bassSwapBeat === undefined ? undefined : Math.max(1, Math.min(L, Math.round(j.bassSwapBeat * L / j.lengthBeats))) }); };
                             return <div className="g-zpill" style={{ left: x0 + 26, top: RULER_H + k * LANE_H + 8 }} role="group" aria-label="Length of this transition">
-                                <button type="button" aria-label="Shorter by 4 beats" disabled={j.locked || j.lengthBeats <= 4} onClick={() => setLen(j.lengthBeats - 4)}>-</button>
-                                <span>{j.lengthBeats / 4} bars</span>
-                                <button type="button" aria-label="Longer by 4 beats" disabled={j.locked || j.lengthBeats >= maxL} onClick={() => setLen(j.lengthBeats + 4)}>+</button>
+                                <span>{j.lengthBeats / 4} bars (fixed 64)</span>
                             </div>;
                         })()}
                         {seekMark !== null && <div className="g-playhead g-pend" aria-hidden="true" style={{ left: seekMark * pps }} />}
@@ -782,10 +780,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 if (!advOpen) return null;
                 return <div className="g-tstrip" role="group" aria-label={`Controls for transition ${k + 1}`}>
                     <span className="g-tsgroup"><span className="g-klabel">LENGTH</span>
-                        <button type="button" className="g-btn tiny" disabled={j.locked || j.lengthBeats <= 4} aria-label="Shorter by 4 beats" onClick={() => setLen(j.lengthBeats - 4)}>-</button>
-                        <b className="g-tsval">{j.lengthBeats} beats</b>
-                        <button type="button" className="g-btn tiny" disabled={j.locked || j.lengthBeats >= maxL} aria-label="Longer by 4 beats" onClick={() => setLen(j.lengthBeats + 4)}>+</button>
-                        {[8, 16, 32, 64].filter((n) => n <= maxL).map((n) => <button key={n} type="button" className={'g-btn tiny g-pos' + (j.lengthBeats === n ? ' on' : '')} aria-pressed={j.lengthBeats === n} disabled={j.locked} onClick={() => setLen(n)}>{n / 4} bar{n === 4 ? '' : 's'}</button>)}
+                        <b className="g-tsval">64 bars (fixed)</b>
                     </span>
                     <span className="g-tsgroup"><span className="g-klabel">STYLE</span>
                         <select className="g-tsselect" aria-label="Ready-made style" disabled={j.locked} value={curChain?.id ?? ''} onChange={(e) => { const c = CHAINS.find((x) => x.id === e.target.value); if (c) editJoin(k, { ...applyChain(j, c), kindTitle: c.name }); }}>
