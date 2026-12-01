@@ -32,7 +32,7 @@ const beatIdx = (g: G, s: number) => g.beats.indexOf(s);
  * Plan the 64-bar overlap from two analysis objects. A leaves, B arrives. A's window must end by A's last beat; B's window starts on B's downbeat.
  * Beat error is MEASURED from the two grids: for every one of the 256 beats, A's beat time against B's beat time mapped through the tempo ratio.
  */
-export function planSync(A: AnalysisObject, B: AnalysisObject): MixSyncPlan | MixRefusal {
+export function planSync(A: AnalysisObject, B: AnalysisObject, opt: { ia?: number; ib?: number; count?: { a: number; b: number } } = {}): MixSyncPlan | MixRefusal {
     const a = grab(A, 'track A'), b = grab(B, 'track B'); if ('ok' in a) return a; if ('ok' in b) return b;
     const { rate, fold } = foldRatio(a.bpm, b.bpm);
     const beatsNeeded = MIX_BEATS + 1;
@@ -40,10 +40,12 @@ export function planSync(A: AnalysisObject, B: AnalysisObject): MixSyncPlan | Mi
     const aCand: number[] = []; for (let i = 0; i < a.downs.length; i += 4) { const k = beatIdx(a, a.downs[i]); if (k >= 0 && k + beatsNeeded <= a.beats.length) aCand.push(k); }
     if (!aCand.length) return { ok: false, reason: 'track A has no downbeat with 64 bars of measured grid after it' };
     const onDrums = (g: G, k: number) => g.spans ? inSpans(g.spans, g.beats[k] / g.sr, g.beats[k + MIX_BEATS] / g.sr) : null;
-    const pickA = [...aCand].reverse().find((k) => onDrums(a, k) === true) ?? (a.spans ? null : aCand[aCand.length - 1]);
+    const aList = [...aCand].reverse().filter((k) => onDrums(a, k) === true); if (opt.count) opt.count.a = aList.length;
+    const pickA = aList[opt.ia ?? 0] ?? (a.spans ? null : aCand[aCand.length - 1 - (opt.ia ?? 0)] ?? null);
     if (pickA == null) return { ok: false, reason: 'no 64-bar window in track A sits inside its drum-backed spans (golden rule)' };
     const bCand: number[] = []; for (let i = 0; i < b.downs.length; i += 4) { const k = beatIdx(b, b.downs[i]); if (k >= 0 && k + beatsNeeded <= b.beats.length) bCand.push(k); }
-    const pickB = bCand.find((k) => onDrums(b, k) === true) ?? (b.spans ? null : bCand[0]);
+    const bList = bCand.filter((k) => onDrums(b, k) === true); if (opt.count) opt.count.b = bList.length;
+    const pickB = bList[opt.ib ?? 0] ?? (b.spans ? null : bCand[opt.ib ?? 0] ?? null);
     if (pickB == null) return { ok: false, reason: 'no 64-bar window in track B sits inside its drum-backed spans (golden rule)' };
     // measured error: B's beats are played `rate` times faster, so B beat j lands at tB0 + (tB_j - tB0)/rate in A's clock
     const tA0 = a.beats[pickA] / a.sr, tB0 = b.beats[pickB] / b.sr; let mx = 0, sum = 0;

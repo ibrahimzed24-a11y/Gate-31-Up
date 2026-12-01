@@ -29,12 +29,12 @@ class Bands {
 const lin = (db: number) => Math.pow(10, db / 20);
 /** Offline render of the 64-bar window, mono: A from startSampleA at rate 1, B from startSampleB at rateB, through the plan's EQ and gain lanes. Used for tests, not realtime. */
 export function renderWindow(p: MixPlan, A: Float32Array, B: Float32Array): Float32Array {
-    const sr = p.sync.sampleRate, spb = (60 / p.sync.bpmA) * sr, n = Math.round(MIX_BEATS * spb), out = new Float32Array(n), ba = new Bands(sr), bb = new Bands(sr);
+    let s = evaluateMix(p.curves, 0), lA = [0, 0, 0], lB = [0, 0, 0]; const sr = p.sync.sampleRate, spb = (60 / p.sync.bpmA) * sr, n = Math.round(MIX_BEATS * spb), out = new Float32Array(n), ba = new Bands(sr), bb = new Bands(sr);
     for (let i = 0; i < n; i++) {
         if (i % 64 === 0 || i === 0) { /* automation is smooth over beats; evaluating per sample below keeps it exact */ }
-        const beat = i / spb, s = evaluateMix(p.curves, beat);
-        const a = ba.run(A[p.sync.startSampleA + i] ?? 0, lin(s.eqA.low), lin(s.eqA.mid), lin(s.eqA.high)) * s.gainA;
-        const b = bb.run(readLin(B, p.sync.startSampleB + i * p.sync.rateB), lin(s.eqB.low), lin(s.eqB.mid), lin(s.eqB.high)) * s.gainB;
+        if (i % 16 === 0) { s = evaluateMix(p.curves, i / spb); lA = [lin(s.eqA.low), lin(s.eqA.mid), lin(s.eqA.high)]; lB = [lin(s.eqB.low), lin(s.eqB.mid), lin(s.eqB.high)]; } // automation moves over beats; refreshing every 16 samples (0.4 ms) is exact enough
+        const a = ba.run(A[p.sync.startSampleA + i] ?? 0, lA[0], lA[1], lA[2]) * s.gainA;
+        const b = bb.run(readLin(B, p.sync.startSampleB + i * p.sync.rateB), lB[0], lB[1], lB[2]) * s.gainB;
         out[i] = a + b;
     }
     return out;
