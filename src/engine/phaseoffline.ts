@@ -103,9 +103,9 @@ export function measurePhaseWindows(A: AudioBuffer, B: AudioBuffer, tl: { rateA:
     return { rateMul: 1 + f.slope, dBin: f.c0 * tl.rateB, pairs: near.length, offsetMs: f.c0 * 1000, slopePpm: f.slope * 1e6 };
 }
 export function measurePhaseXC(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
-    const x = measurePhaseXC4(A, B, tl); return x.pairs ? x : measurePhaseWindows(A, B, tl);
+    const x = measurePhaseXC4(A, B, tl, false); if (x.pairs) return x; const w = measurePhaseWindows(A, B, tl); return w.pairs ? w : measurePhaseXC4(A, B, tl, true); // grid tiebreak only as the last resort
 }
-function measurePhaseXC4(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
+function measurePhaseXC4(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }, tieByGrid = false): PhaseCorr {
     // a short blend (7-8 s, when no 32-bar drum-backed spot exists) still gets measured: 3 pieces instead of 4, so each piece keeps enough kicks to match
     const span = tl.wallEnd - tl.wallB0; if (!(span > 6)) return NO_CORR;
     const nP = span < 8 ? 3 : 4;
@@ -117,8 +117,15 @@ function measurePhaseXC4(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; ra
         return { kept, n, score: kept.reduce((t, q) => t + (Number.isNaN(q.lagMs) ? 0 : q.peak), 0), lag: top ? top.lagMs : NaN };
     }).filter((x) => x.n >= 2);
     if (!perBand.length) return NO_CORR;
-    if (perBand.length === 2 && Math.abs(perBand[0].lag - perBand[1].lag) > 30) return NO_CORR; // all-sound and bass-only disagree: do not guess which one is the beat
-    const best = perBand.sort((p, q) => q.score - p.score)[0].kept;
+    // all-sound and bass-only disagree (> 30 ms): decide by the beat grids, not by a guess. Both grids already put B's beats on A's beats, so the true kick offset is SMALL;
+    // a band that sits a long way off (an off-beat bass line locks about half a beat away) is the wrong one. Take the band nearer zero only when it is clearly nearer
+    // (the other is at least 60 ms further out); otherwise still refuse. The never-worse re-measure in phaseReport applies on top, and the panel says which side was used.
+    let pick = perBand;
+    if (perBand.length === 2 && Math.abs(perBand[0].lag - perBand[1].lag) > 30) {
+        const [n0, n1] = [...perBand].sort((p, q) => Math.abs(p.lag) - Math.abs(q.lag));
+        if (tieByGrid && Math.abs(n1.lag) - Math.abs(n0.lag) >= 60 && Math.abs(n0.lag) <= XC_MAX_SHIFT * 1000) pick = [n0]; else return NO_CORR;
+    }
+    const best = pick.sort((p, q) => q.score - p.score)[0].kept;
     const pts = best.map((q, i) => ({ x: (i + 0.5) * span / nP, o: q.lagMs / 1000, w: q.peak })).filter((q) => !Number.isNaN(q.o));
     if (pts.length < 2) return NO_CORR;
     const W = pts.reduce((s, q) => s + q.w, 0), mx = pts.reduce((s, q) => s + q.w * q.x, 0) / W, mo = pts.reduce((s, q) => s + q.w * q.o, 0) / W;
@@ -156,7 +163,7 @@ export function phaseReport(A: AudioBuffer, B: AudioBuffer, tl: PhaseTl): PhaseR
 
 /** one plain line for a transition's beat alignment: the numbers when measured, else an honest NOT VERIFIED (never a silent guess) */
 export function alignText(r: PhaseReport): string {
-    if (!r.measured) return 'BEAT ALIGNMENT NOT VERIFIED (CHECK): the kick offset between the two tracks could not be measured here, so nothing was corrected. Listen to this join.';
+    if (!r.measured) return 'Beat check: the drum hits in this stretch are too unclear to measure the two tracks against each other. Gate 31 kept the beat-grid alignment (the kicks the grids found), and changed nothing else. This join is not proven.';
     const f = (v: number | null) => (v === null ? '?' : (v >= 0 ? '+' : '') + v.toFixed(1));
     return `Beat alignment measured: kick offset ${f(r.beforeMs)} ms before the fix, ${f(r.afterMs)} ms after${r.within10 ? ' (within 10 ms)' : ' (still over 10 ms: CHECK)'}.`;
 }
