@@ -30,21 +30,12 @@ describe('curve evaluation', () => {
 });
 
 describe('curve mappings', () => {
-    it('equal-power crossfade keeps constant total power', () => {
-        for (const x of [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1]) {
-            const { gA, gB } = xfadeGains(x);
-            expect(gA * gA + gB * gB).toBeCloseTo(1, 10); // no dip, no bump: power preserved exactly
-        }
-        expect(xfadeGains(0)).toEqual({ gA: 1, gB: 0 });
-        expect(xfadeGains(1).gA).toBeCloseTo(0, 10);
+    it('volume gains are constant 1 (no fade of either deck; Ibrahim 8:10pm)', () => {
+        for (const x of [0, 0.1, 0.5, 0.9, 1]) expect(xfadeGains(x)).toEqual({ gA: 1, gB: 1 });
     });
-    it('eq swap: cubic law, endpoints -24/0 dB, symmetric, never deeper than -24', () => {
-        for (const e of [0, 0.3, 0.5, 1]) {
-            const { dBA, dBB } = eqDb(e);
-            expect(dBA).toBeCloseTo(-24 * e ** 3, 10); expect(dBB).toBeCloseTo(-24 * (1 - e) ** 3, 10); expect(dBA).toBeGreaterThanOrEqual(-24);
-        }
-        expect(eqDb(0)).toEqual({ dBA: -0, dBB: -24 });
-        expect(eqDb(1)).toEqual({ dBA: -24, dBB: -0 });
+    it('eq swap: endpoints -40/0 dB, symmetric, cubic to -24 then closed, never deeper than -40', () => {
+        for (const e of [0, 0.3, 0.5, 0.85]) { const { dBA, dBB } = eqDb(e); expect(dBA).toBeCloseTo(-24 * e ** 3, 10); expect(dBB).toBeCloseTo(-24 * (1 - e) ** 3 - (e < 0.15 ? 16 * ((0.15 - e) / 0.15) ** 2 : 0), 6); }
+        expect(eqDb(1).dBA).toBeCloseTo(-40, 9); expect(eqDb(1).dBB).toBeCloseTo(0, 9); expect(eqDb(0).dBB).toBeCloseTo(-40, 9);
     });
     it('filter sweeps are transparent at 0 action and reach their targets at 1', () => {
         expect(filterHzA(0)).toBeCloseTo(20000);

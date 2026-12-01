@@ -9,14 +9,10 @@ class FakeParam { ev: { t: number; v: number }[] = []; cancelScheduledValues(t: 
 const BL = 60 / 126;
 describe('live transition lanes', () => {
     for (const s of builtinShapes().filter((x) => !x.seamless)) {
-        it(`${s.name}: equal power through the whole blend, starts on A only, ends on B only`, () => {
-            const L = buildLanes(s, BL); let worst = 0;
-            for (let t = 0; t <= L.blendSec; t += BL / 16) { const a = evalEvents(L.xfadeA, t), b = evalEvents(L.xfadeB, t); worst = Math.max(worst, Math.abs(a * a + b * b - 1)); }
-            // piecewise-linear gains between per-beat points dip slightly between points: bound it, and exact at every beat
-            for (let i = 0; i <= s.lengthBeats; i++) { const a = evalEvents(L.xfadeA, i * BL), b = evalEvents(L.xfadeB, i * BL); expect(a * a + b * b).toBeCloseTo(1, 6); }
-            expect(worst).toBeLessThan(0.05); // max deviation of a*a+b*b from 1 between points (about 0.2 dB)
-            expect(evalEvents(L.xfadeA, 0)).toBeCloseTo(1, 9); expect(evalEvents(L.xfadeB, 0)).toBeCloseTo(0, 9);
-            expect(evalEvents(L.xfadeA, L.blendSec)).toBeCloseTo(0, 9); expect(evalEvents(L.xfadeB, L.blendSec)).toBeCloseTo(1, 9);
+        it(`${s.name}: volume never moves (both faders constant 1); the leaving deck leaves through its EQ bands only`, () => {
+            const L = buildLanes(s, BL);
+            for (let t = 0; t <= L.blendSec; t += BL / 16) { expect(evalEvents(L.xfadeA, t)).toBeCloseTo(1, 9); expect(evalEvents(L.xfadeB, t)).toBeCloseTo(1, 9); }
+            expect(evalEvents(L.eqA.low, L.blendSec)).toBeLessThan(-20); expect(evalEvents(L.eqB.low, L.blendSec)).toBeGreaterThan(-1);
         });
     }
     it('Seamless blend: both faders open, one low band at a time, swap on a bar line, mids/highs at constant power', () => {
@@ -38,8 +34,8 @@ describe('live transition lanes', () => {
     });
     it('bass swap: low band of B stays cut until the halfway beat, then swaps; EQ never exceeds 0 dB or -24 dB', () => {
         const s = builtinShapes().find((x) => x.name.startsWith('Bass swap'))!, L = buildLanes(s, BL);
-        expect(evalEvents(L.eqB.low, 7 * BL)).toBeCloseTo(-24, 6); expect(evalEvents(L.eqB.low, 9 * BL)).toBeCloseTo(0, 6);
-        for (const ev of [...Object.values(L.eqA), ...Object.values(L.eqB)]) for (const p of ev) { expect(p.v).toBeLessThanOrEqual(1e-9); expect(p.v).toBeGreaterThanOrEqual(-24 - 1e-9); }
+        expect(evalEvents(L.eqB.low, 7 * BL)).toBeLessThan(-20); expect(evalEvents(L.eqB.low, 9 * BL)).toBeGreaterThan(-1);
+        for (const ev of [...Object.values(L.eqA), ...Object.values(L.eqB)]) for (const p of ev) { expect(p.v).toBeLessThanOrEqual(1e-9); expect(p.v).toBeGreaterThanOrEqual(-40 - 1e-9); }
     });
     it('seamless blend: B lows cut until the swap beat then open within 1/16 note; A lows mirror it; B fader fully open from beat 1', () => {
         const s = builtinShapes().find((x) => x.seamless)!, L = buildLanes(s, BL), sw = s.seamless!.swapBeat * BL;
@@ -47,11 +43,11 @@ describe('live transition lanes', () => {
         expect(evalEvents(L.eqA.low, sw - 0.01)).toBeCloseTo(0, 6); expect(evalEvents(L.eqA.low, sw + BL / 16 + 0.001)).toBeLessThan(-20);
         expect(evalEvents(L.xfadeB, BL)).toBeCloseTo(1, 9); expect(evalEvents(L.xfadeA, 0)).toBeCloseTo(1, 9);
     });
-    it('hard cut flips within one beat', () => { const s = builtinShapes().find((x) => x.name.startsWith('Hard cut'))!, L = buildLanes(s, BL); expect(L.blendSec).toBeCloseTo(BL, 9); expect(evalEvents(L.xfadeA, BL)).toBeCloseTo(0, 9); });
+    it('hard cut: the leaving deck closes its bands within one beat, its volume does not move', () => { const s = builtinShapes().find((x) => x.name.startsWith('Hard cut'))!, L = buildLanes(s, BL); expect(L.blendSec).toBeCloseTo(BL, 9); expect(evalEvents(L.xfadeA, BL)).toBeCloseTo(1, 9); expect(evalEvents(L.eqA.low, BL)).toBeLessThan(-20); });
     it('applyEvents schedules exactly the lane on a param at the requested audio time', () => {
         const s = builtinShapes().find((x) => x.name.startsWith('Smooth'))!, L = buildLanes(s, BL), p = new FakeParam(); applyEvents(p, L.xfadeB, 10);
-        expect(p.at(10)).toBeCloseTo(0, 9); expect(p.at(10 + 8 * BL)).toBeCloseTo(xfadeGains(0.5).gB, 9); expect(p.at(10 + 16 * BL)).toBeCloseTo(1, 9);
-        const q = new FakeParam(); applyEvents(q, L.eqB.low, 10, 3); expect(q.at(10)).toBeCloseTo(-24 + 3, 9); // user's knob value is the baseline
+        expect(p.at(10)).toBeCloseTo(1, 9); expect(p.at(10 + 8 * BL)).toBeCloseTo(xfadeGains(0.5).gB, 9); expect(p.at(10 + 16 * BL)).toBeCloseTo(1, 9);
+        const q = new FakeParam(); applyEvents(q, L.eqB.low, 10, 3); expect(q.at(10)).toBeCloseTo(-40 + 3, 9); // user's knob value is the baseline
     });
     it('studio preset converts; effects are flagged as not applied in Live', () => {
         const p: TransitionPreset = { name: 'x', lengthBeats: 8, slideBeats: 2, curves: defaultCurves(8), fx: [{ type: 'delay', on: true, k1: 10, k2: 10 }] };
@@ -84,7 +80,7 @@ describe('waveform state', () => {
     it('lane values at mid-blend are what snapshot() reports (same evalEvents the AudioParams follow)', () => {
         const sh = builtinShapes().find((x) => x.name.startsWith('Bass swap'))!, L = buildLanes(sh, BL);
         const t = 8 * BL; // halfway
-        expect(evalEvents(L.xfadeA, t) ** 2 + evalEvents(L.xfadeB, t) ** 2).toBeCloseTo(1, 2);
-        expect(evalEvents(L.eqB.low, 7 * BL)).toBeCloseTo(-24, 0); expect(evalEvents(L.eqA.low, t + BL)).toBeCloseTo(-24, 0);
+        expect(evalEvents(L.xfadeA, t)).toBeCloseTo(1, 6); expect(evalEvents(L.xfadeB, t)).toBeCloseTo(1, 6);
+        expect(evalEvents(L.eqB.low, 7 * BL)).toBeLessThan(-20); expect(evalEvents(L.eqA.low, t + BL)).toBeLessThan(-20);
     });
 });

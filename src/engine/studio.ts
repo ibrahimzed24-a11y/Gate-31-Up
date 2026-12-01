@@ -210,10 +210,12 @@ const EQ_MAX_CUT_DB = 24;
 const FILTER_LP_TOP = 20000, FILTER_LP_BOTTOM = 400; // A sweeps 20k -> 400 Hz
 const FILTER_HP_BOTTOM = 20, FILTER_HP_TOP = 630;    // B opens 630 -> 20 Hz as action rises
 
-export const xfadeGains = (x: number) => ({ gA: Math.cos(Math.min(1, Math.max(0, x)) * Math.PI / 2), gB: Math.sin(Math.min(1, Math.max(0, x)) * Math.PI / 2) });
+/** Ibrahim 8:10pm: the outgoing track's overall volume NEVER dips in a transition, and the incoming one does not fade up from below its own level. Elements leave through the EQ bands only.
+ *  So the volume gains are constant 1 for both decks (the old equal-power cos/sin curves took A down to silence before B was fully in: the audible dip). x is kept for callers. */
+export const xfadeGains = (_x: number) => ({ gA: 1, gB: 1 });
 /** EQ swap law. Cubic, not linear: the cut on the leaving deck stays shallow until the swap is well under way, so the EQ cut and the equal-power fade no longer stack
  *  (linear gave a measured -12 dB power hole at the midpoint of a default blend; cubic gives -3.0 dB worst case, flat-spectrum model, see tests/blend-level.test.ts) */
-const swapCut = (s: number) => -EQ_MAX_CUT_DB * Math.pow(Math.min(1, Math.max(0, s)), 3);
+const swapCut = (s: number) => { const c = Math.min(1, Math.max(0, s)), u = Math.min(1, Math.max(0, (c - 0.85) / 0.15)); return -EQ_MAX_CUT_DB * Math.pow(c, 3) - 16 * u * u; }; // cubic to -24 dB, then to -40 dB (closed) over the last 15%, so the leaving deck ends silent with no volume move
 export const eqDb = (swap: number) => ({ dBA: swapCut(swap), dBB: swapCut(1 - swap) });
 export const filterHzA = (f: number) => FILTER_LP_TOP * Math.pow(FILTER_LP_BOTTOM / FILTER_LP_TOP, Math.min(1, Math.max(0, f)));
 export const filterHzB = (f: number) => FILTER_HP_BOTTOM * Math.pow(FILTER_HP_TOP / FILTER_HP_BOTTOM, Math.min(1, Math.max(0, f)));
