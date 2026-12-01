@@ -72,14 +72,14 @@ function tempoCandidates(env: Float32Array): { bpm: number; score: number }[] {
     return out.sort((p, q) => q.score - p.score);
 }
 // fine tempo: the autocorrelation peak is only good to a fraction of a frame (11.6 ms), which skews the whole beat grid. Search +-1.5% around it for the beat period whose comb of beats lands on the most onset energy.
-function refineBpm(env: Float32Array, bpm: number): number {
-    const n = env.length, p0 = 60 * FPS / bpm; let best = bpm, bv = -1;
+function refineBpm(env: Float32Array, bpm: number): { bpm: number; phase: number } {
+    const n = env.length, p0 = 60 * FPS / bpm; let best = bpm, bph = 0, bv = -1;
     for (let r = -0.015; r <= 0.0150001; r += 0.0002) {
-        const q = p0 * (1 + r); let top = 0;
-        for (let ph = 0; ph < q; ph += 0.5) { let s = 0; for (let t = ph; t < n - 1; t += q) { const i = Math.floor(t), f = t - i; s += env[i] * (1 - f) + env[i + 1] * f; } if (s > top) top = s; }
-        if (top > bv) { bv = top; best = 60 * FPS / q; }
+        const q = p0 * (1 + r); let top = 0, tph = 0;
+        for (let ph = 0; ph < q; ph += 0.5) { let s = 0; for (let t = ph; t < n - 1; t += q) { const i = Math.floor(t), f = t - i; s += env[i] * (1 - f) + env[i + 1] * f; } if (s > top) { top = s; tph = ph; } }
+        if (top > bv) { bv = top; best = 60 * FPS / q; bph = tph; }
     }
-    return best;
+    return { bpm: best, phase: bph };
 }
 function track(env: Float32Array, bpm: number): { beats: number[]; strength: number[] } {
     const period = 60 * FPS / bpm, n = env.length, tight = 100, C = new Float64Array(n), from = new Int32Array(n).fill(-1);
@@ -107,9 +107,19 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     if (top.bpm >= 82 && top.bpm <= 92) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= FAST_OCTAVE_MIN * top.score); if (d) top = d; }
     const alts = new Set<number>(); [top.bpm, top.bpm / 2, top.bpm * 2, ...cands.slice(1, 4).map((c) => c.bpm)].forEach((b) => { if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10); });
     grid.tempo.candidates_bpm = [...alts];
-    const rb = refineBpm(env, top.bpm); const { beats, strength } = track(env, rb); if (beats.length < 8) { grid.low_confidence_reasons.push('too few beats found'); return grid; }
+    const rf = refineBpm(env, top.bpm), rb = rf.bpm; let { beats, strength } = track(env, rb);
+    // steady check: lay a constant grid at the comb-fitted tempo and see how many grid beats sit on a real onset peak. A steady track (most machine-made dance music) then gets one straight grid, which cannot drift; a track that does not fit keeps the tracker's beats.
+    let beatsF0: number[] | null = null;
+    { const q = 60 * FPS / rb, nn = env.length, top25 = [...env].sort((a, b) => b - a)[Math.floor(nn * 0.02)] || 1, grid: number[] = [], res: number[] = []; let hit = 0, tot = 0;
+        for (let t = rf.phase; t < nn - 3; t += q) { const c = Math.round(t); let bi = c, bv3 = -1; for (let k = Math.max(1, c - 2); k <= Math.min(nn - 2, c + 2); k++) if (env[k] > bv3) { bv3 = env[k]; bi = k; } tot++; const isHit = bv3 >= 0.3 * top25; if (isHit) { hit++; res.push(Math.abs(bi - t)); } grid.push(t); }
+        res.sort((a, b) => a - b); const r97 = res.length ? res[Math.floor(res.length * 0.97)] : 99;
+        if (tot >= 16 && hit / tot >= 0.6 && r97 <= 2) { // trim the grid to the span between its first and last onset hits
+            const first = grid.findIndex((t) => { const c = Math.round(t); return Math.max(env[c - 1] ?? 0, env[c] ?? 0, env[c + 1] ?? 0) >= 0.3 * top25; });
+            let last = grid.length - 1; while (last > first && !(Math.max(env[Math.round(grid[last]) - 1] ?? 0, env[Math.round(grid[last])] ?? 0, env[Math.round(grid[last]) + 1] ?? 0) >= 0.3 * top25)) last--;
+            const g = grid.slice(Math.max(0, first), last + 1); if (g.length >= 8) { beatsF0 = g; beats = g.map((t) => Math.round(t)); strength = beats.map((i) => Math.max(env[i - 1] ?? 0, env[i] ?? 0, env[i + 1] ?? 0)); }
+        } } if (beats.length < 8) { grid.low_confidence_reasons.push('too few beats found'); return grid; }
     // sub-frame beat positions: parabolic peak of the onset curve around each beat (integer frames are 11.6 ms, which skews a fitted tempo by tenths of a BPM)
-    const beatsF = beats.map((i) => { const a = env[i - 1], b = env[i], c = env[i + 1]; if (i < 1 || i >= env.length - 1 || !(b >= a && b >= c)) return i; const d = a - 2 * b + c; return d < 0 ? i + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / d)) : i; });
+    const beatsF = beatsF0 ?? beats.map((i) => { const a = env[i - 1], b = env[i], c = env[i + 1]; if (i < 1 || i >= env.length - 1 || !(b >= a && b >= c)) return i; const d = a - 2 * b + c; return d < 0 ? i + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / d)) : i; });
     const ints = beats.slice(1).map((b, i) => b - beats[i]).sort((a, b) => a - b), med = ints[Math.floor(ints.length / 2)];
     // global tempo: least-squares slope of beat time against beat number (more exact than the median frame interval)
     let sx = 0, sy = 0, sxx = 0, sxy = 0; const nb = beats.length; beatsF.forEach((b, i) => { sx += i; sy += b; sxx += i * i; sxy += i * b; }); const slope = (nb * sxy - sx * sy) / (nb * sxx - sx * sx);
