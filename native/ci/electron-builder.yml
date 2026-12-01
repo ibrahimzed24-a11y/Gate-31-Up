@@ -1,9 +1,16 @@
 appId: app.gate31.native
 productName: Gate 31
+copyright: Copyright (C) 2026 Gate 31. GPL-3.0-or-later.
+directories: { output: dist }
 files: ["src/**", "vendor/**", "package.json", "!src/ctxprobe.html", "!src/**/*-test.*"]
+extraResources:
+  - { from: ../LICENSE, to: LICENSE }
+  - { from: ../NOTICE, to: NOTICE }
+  - { from: ../public/vendor/SignalsmithStretch.LICENSE.txt, to: licenses/SignalsmithStretch.LICENSE.txt }
+  - { from: ../node_modules/@fontsource-variable/montserrat/LICENSE, to: licenses/Montserrat.OFL.txt }
 mac:
   category: public.app-category.music
-  identity: null          # unsigned, as requested
+  identity: null          # unsigned
   target:
-    - { target: dmg, arch: [x64, arm64] }
-    - { target: zip, arch: [x64, arm64] }
+    - { target: dmg, arch: [x64] }
+    - { target: zip, arch: [x64] }

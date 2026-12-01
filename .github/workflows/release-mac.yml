@@ -4,25 +4,33 @@ on:
     branches: [native-picker-3]
   workflow_dispatch:
     inputs:
-      tag: { description: 'release tag, e.g. rc-21', required: false }
+      tag: { description: 'release tag', required: false }
 env:
-  TAG: ${{ inputs.tag || format('g31-mac-x64-{0}', github.sha) }}
+  TAG: ${{ inputs.tag || format('g31-native-mac-x64-{0}', github.sha) }}
 jobs:
   build:
-    runs-on: macos-latest   # arm64 runner, cross-builds the Intel (x64) app
+    runs-on: macos-latest   # arm64 runner; cross-builds the Intel (x64) app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
-      - run: npm ci
-      - run: npm test
-      - run: npm run export:electron
-      - run: npx electron-builder --mac --x64 --publish never
+        with: { node-version: 22 }
+      - name: install root deps (licence texts)
+        run: npm ci --ignore-scripts
+      - name: build native app UI and test
+        run: cd native && npm install && npm run build:ui && npm test
+      - name: package (unsigned, macOS x64)
+        run: cd native && npx --yes electron-builder --mac --x64 --config ci/electron-builder.yml --publish never
       - name: checksums
-        run: cd dist-desktop && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
-      - name: publish to Gate-31-Releases
+        run: cd native/dist && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
+      - name: publish pre-release to Gate-31-Releases
         env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
         run: |
-          gh release create "$TAG" dist-desktop/*.dmg dist-desktop/*.zip dist-desktop/SHA256SUMS.txt \
-            --repo "${{ github.repository_owner }}/Gate-31-Releases" --prerelease --title "Gate 31 $TAG (macOS Intel, unsigned, pre-release)" \
-            --notes "Unsigned macOS x64 build. First run: 1) open the dmg and drag Gate 31 to Applications. 2) Right-click Gate 31, Open, Open. 3) If macOS says damaged: xattr -dr com.apple.quarantine /Applications/Gate\ 31.app"
+          cat > notes.md <<'NOTES'
+          Gate 31 NATIVE app (the two-deck desktop shell, not the web app). macOS Intel (x64), unsigned pre-release.
+          First run: 1) Open the dmg and drag Gate 31 to Applications. 2) Right-click Gate 31, choose Open, then Open. 3) If macOS says it is damaged, run in Terminal: xattr -dr com.apple.quarantine "/Applications/Gate 31.app"
+          Licence: GPL-3.0-or-later. LICENSE and NOTICE are inside the app (Contents/Resources). Offline: no network calls.
+          NOTES
+          echo "commit ${{ github.sha }}" >> notes.md
+          gh release create "$TAG" native/dist/*.dmg native/dist/*.zip native/dist/SHA256SUMS.txt \
+            --repo "${{ github.repository_owner }}/Gate-31-Releases" --prerelease \
+            --title "Gate 31 native $TAG (macOS Intel, unsigned, pre-release)" --notes-file notes.md
