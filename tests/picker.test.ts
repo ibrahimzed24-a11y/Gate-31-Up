@@ -5,32 +5,28 @@ import type { TrackMeta } from '../src/engine/engine';
 
 const meta = (id: string, bpm: number, duration: number): TrackMeta => ({ id, name: id, duration, bpm, firstBeat: 0.5, key: 'C', camelot: '8B', bpmConf: 0.9, hi: new Float32Array(10) });
 describe('transition picker (SYNTHETIC tracks)', () => {
-    it('offers 8/16/32 beats for every shape and 16/32 bars only for Blend and Bass swap', () => {
-        for (const k of PICK_KINDS) expect(lengthsFor(k).slice(0, 3)).toEqual([8, 16, 32]);
-        expect(lengthsFor('blend')).toEqual([8, 16, 32, 64, 128]); expect(lengthsFor('bassSwap')).toEqual([8, 16, 32, 64, 128]);
-        for (const k of ['filterBlend', 'echoOut', 'loopBuild'] as const) expect(lengthsFor(k)).toEqual([8, 16, 32]);
-        expect(lengthLabel(64)).toBe('16 bars'); expect(lengthLabel(128)).toBe('32 bars'); expect(lengthLabel(16)).toBe('16 beats');
+    it('only one length exists: 64 bars = 256 beats, for every shape (Ibrahim 8:11 PM)', () => {
+        for (const k of PICK_KINDS) expect(lengthsFor(k)).toEqual([256]);
+        expect(lengthLabel(256)).toBe('64 bars');
     });
-    it('every shape and length builds lanes that end on the last beat, volumes cross, and the length is applied', () => {
+    it('every shape builds lanes ending on beat 256, and NO volume lane ever moves (flat 1)', () => {
         const a = meta('a', 124, 400), b = meta('b', 124, 400), base = defaultSpec(a, b);
-        for (const k of PICK_KINDS) for (const L of lengthsFor(k)) {
-            const s = applyPick(base, k, L);
-            expect(s.lengthBeats).toBe(L); expect(s.lanes!.length).toBeGreaterThan(0); expect(s.pickKind).toBe(k);
-            const last = Math.max(...s.lanes!.flatMap((l) => l.points.map((p) => p.beat))); expect(last).toBeLessThanOrEqual(L + 1e-9);
-            const volA = s.lanes!.find((l) => l.control === 'volume' && l.deck === 'A'), volB = s.lanes!.find((l) => l.control === 'volume' && l.deck === 'B');
-            if (k !== 'echoOut' && k !== 'loopBuild') { expect(volA!.points[0].value).toBeGreaterThan(0.99); expect(volB!.points[0].value).toBeLessThan(0.01); expect(volB!.points.at(-1)!.value).toBeGreaterThan(0.99); }
+        for (const k of PICK_KINDS) {
+            const s = applyPick(base, k, 256);
+            expect(s.lengthBeats).toBe(256); expect(s.pickKind).toBe(k);
+            const last = Math.max(...s.lanes!.flatMap((l) => l.points.map((p) => p.beat))); expect(last).toBeLessThanOrEqual(256 + 1e-9);
+            for (const l of s.lanes!.filter((x) => x.control === 'volume')) for (const p of l.points) expect(p.value).toBe(1);
+            for (const c of (k === 'loopBuild' ? ['midEQ'] : ['midEQ', 'highEQ']) as ('midEQ' | 'highEQ')[]) { const ln = s.lanes!.find((l) => l.deck === 'A' && l.control === c); expect(ln).toBeTruthy(); expect(ln!.points.at(-1)!.value).toBe(-40); }
         }
     });
-    it('the timeline of a 64 and 128 beat blend lasts that many beats at the master tempo (engine limit check)', () => {
+    it('the timeline of the 64-bar blend lasts 256 beats at the master tempo', () => {
         const a = meta('a', 124, 500), b = meta('b', 124, 500), base = defaultSpec(a, b);
-        for (const L of [64, 128]) {
-            const s = applyPick(base, 'blend', L), tl = timeline(s, a, b), beatSec = 60 / s.masterBpm;
-            expect(tl.wallEnd - tl.wallB0).toBeGreaterThan(L * beatSec * 0.95); expect(tl.wallEnd - tl.wallB0).toBeLessThan(L * beatSec * 1.05 + 1);
-        }
+        const s = applyPick(base, 'blend', 256), tl = timeline(s, a, b), beatSec = 60 / s.masterBpm;
+        expect(tl.wallEnd - tl.wallB0).toBeGreaterThan(256 * beatSec * 0.95); expect(tl.wallEnd - tl.wallB0).toBeLessThan(256 * beatSec * 1.05 + 1);
     });
     it('refuses a length the tracks cannot hold and rejects a bar length on Echo out', () => {
         expect(lengthFits(128, 100, 0, 200, 400).ok).toBe(false); expect(lengthFits(128, 0, 300, 400, 400).ok).toBe(false); expect(lengthFits(64, 0, 0, 400, 400).ok).toBe(true);
-        const a = meta('a', 124, 400); expect(() => applyPick(defaultSpec(a, a), 'echoOut', 64)).toThrow();
+        const a = meta('a', 124, 400); expect(() => applyPick(defaultSpec(a, a), 'echoOut', 64)).toThrow(); expect(() => applyPick(defaultSpec(a, a), 'blend', 32)).toThrow();
     });
 });
 

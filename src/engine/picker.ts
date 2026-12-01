@@ -8,10 +8,10 @@ import type { TrackMeta } from './engine';
 export const PICK_KINDS: StartShapeKind[] = ['blend', 'filterBlend', 'echoOut', 'loopBuild'];
 /** an old spec built as Bass swap shows as the combined Blend */
 export const shownKind = (k: StartShapeKind | null | undefined): StartShapeKind | null => (k === 'bassSwap' ? 'blend' : k ?? null);
-/** lengths in beats: 8, 16, 32 for every shape; Blend and Bass swap also 16 and 32 BARS (64 and 128 beats) */
-export const BEAT_LENGTHS = [8, 16, 32] as const;
-export const BAR_LENGTHS_BEATS = [64, 128] as const;
-export const lengthsFor = (kind: StartShapeKind): number[] => (kind === 'blend' || kind === 'bassSwap' ? [...BEAT_LENGTHS, ...BAR_LENGTHS_BEATS] : [...BEAT_LENGTHS]);
+/** Ibrahim 8:11 PM (via the parent): ONE length only, 64 bars = 256 beats, for every shape. No other options. */
+export const FIXED_BEATS = 256;
+export const BAR_LENGTHS_BEATS = [FIXED_BEATS] as const;
+export const lengthsFor = (_kind?: StartShapeKind): number[] => [FIXED_BEATS];
 export const lengthLabel = (beats: number): string => (beats >= 64 ? `${beats / 4} bars` : `${beats} beats`);
 export const pickLabel = (kind: StartShapeKind): string => START_SHAPE_LABELS[kind];
 
@@ -28,7 +28,7 @@ export function lengthFits(beats: number, startBeatA: number, bInBeat: number, a
 export function applyPick(spec: TransitionSpec, kind: StartShapeKind, beats: number, metas?: { a: TrackMeta; b: TrackMeta }): TransitionSpec {
     if (!lengthsFor(kind).includes(beats)) throw new Error(`${kind} cannot be ${beats} beats`);
     const next: TransitionSpec = { ...spec, lengthBeats: beats, slideBeats: 0, version: 2, lanes: startShape(kind, beats), pickKind: kind, name: `${pickLabel(kind)} ${lengthLabel(beats)}` };
-    if (metas && (kind === 'blend' || kind === 'bassSwap') && (BAR_LENGTHS_BEATS as readonly number[]).includes(beats)) {
+    if (metas && true) {
         const p = drumWindowBeats(metas.a, metas.b, beats);
         if (p) return { ...next, ...p };
     }

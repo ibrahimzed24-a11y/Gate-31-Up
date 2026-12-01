@@ -240,7 +240,7 @@ export function evalLane(lane: Pick<AutomationLane, 'points' | 'control'>, beat:
 
 // ---------- 5 transition start shapes as pure data ----------
 export type StartShapeKind = 'blend' | 'bassSwap' | 'filterBlend' | 'echoOut' | 'loopBuild';
-export const START_SHAPE_LENGTHS = [8, 16, 32] as const;
+export const START_SHAPE_LENGTHS = [256] as const;
 export type StartShapeLength = (typeof START_SHAPE_LENGTHS)[number];
 
 export const START_SHAPE_LABELS: Record<StartShapeKind, string> = {
@@ -263,8 +263,8 @@ function eqPowerVolumeLanes(len: number): [LanePoint[], LanePoint[]] {
     const b: LanePoint[] = [];
     for (let i = 0; i <= len; i++) {
         const u = i / len;
-        a.push({ beat: i, value: round3(Math.cos(u * Math.PI / 2)), curve: 'linear' });
-        b.push({ beat: i, value: round3(Math.sin(u * Math.PI / 2)), curve: 'linear' });
+        a.push({ beat: i, value: 1, curve: 'linear' });
+        b.push({ beat: i, value: 1, curve: 'linear' });
     }
     return [a, b];
 }
@@ -277,13 +277,13 @@ function bassSwapEqLanes(len: number, swapBeat: number, volA: LanePoint[], volB:
     const b: LanePoint[] = [];
     for (let i = 0; i < S; i++) {
         a.push({ beat: i, value: comp(volA[i]?.value ?? 1), curve: 'linear' });
-        b.push({ beat: i, value: -24, curve: 'linear' });
+        b.push({ beat: i, value: -40, curve: 'linear' });
     }
     // Step at S (10 ms clickless ramp executed by lowEQ module)
-    a.push({ beat: S, value: -24, curve: 'step' });
+    a.push({ beat: S, value: -40, curve: 'step' });
     b.push({ beat: S, value: comp(volB[S]?.value ?? 0.707), curve: 'step' });
     for (let i = S + 1; i <= len; i++) {
-        a.push({ beat: i, value: -24, curve: 'linear' });
+        a.push({ beat: i, value: -40, curve: 'linear' });
         b.push({ beat: i, value: comp(volB[i]?.value ?? 1), curve: 'linear' });
     }
     return [a, b];
@@ -293,7 +293,15 @@ function bassSwapEqLanes(len: number, swapBeat: number, volA: LanePoint[], volB:
  * Generate the 5 transition start shapes as pure AutomationLane[] data.
  * Lengths: 8, 16, or 32 beats (other positive lengths snap to integer beats). All positions snap to whole beats.
  */
+/** No-dip rule (Ibrahim 8:10 PM): volume lanes of every shape stay flat 1; the leaving deck's mids and highs close through EQ in the second half. */
 export function startShape(kind: StartShapeKind, lengthBeats: number = 16, swapBeat?: number): AutomationLane[] {
+    const lanes = startShapeRaw(kind, lengthBeats, swapBeat);
+    const L = Math.max(4, Math.round(lengthBeats)), half = Math.round(L / 2);
+    const close = (c: 'midEQ' | 'highEQ', id: string): AutomationLane => ({ id: newLaneId(id), deck: 'A', control: c, on: true, points: [{ beat: 0, value: 0, curve: 'linear' }, { beat: half, value: 0, curve: 'linear' }, { beat: L, value: -40, curve: 'ease' }] });
+    for (const c of ['midEQ', 'highEQ'] as const) if (!lanes.some((l) => l.deck === 'A' && l.control === c)) lanes.push(close(c, c === 'midEQ' ? 'midA' : 'hiA'));
+    return lanes;
+}
+function startShapeRaw(kind: StartShapeKind, lengthBeats: number = 16, swapBeat?: number): AutomationLane[] {
     const L = Math.max(4, Math.round(lengthBeats));
     const S = Math.max(1, Math.min(L - 1, Math.round(swapBeat ?? L / 2)));
 
@@ -347,8 +355,8 @@ export function startShape(kind: StartShapeKind, lengthBeats: number = 16, swapB
         const vB: LanePoint[] = [];
         for (let i = 0; i <= L; i++) {
             const u = i / L;
-            vA.push({ beat: i, value: round3(Math.cos(u * Math.PI / 2)), curve: 'linear' });
-            vB.push({ beat: i, value: round3(Math.sin(u * Math.PI / 2)), curve: 'linear' });
+            vA.push({ beat: i, value: 1, curve: 'linear' });
+            vB.push({ beat: i, value: 1, curve: 'linear' });
         }
         const [lA, lB] = bassSwapEqLanes(L, S, vA, vB);
         return [

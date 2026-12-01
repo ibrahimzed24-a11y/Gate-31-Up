@@ -123,7 +123,7 @@ describe('5 transition start shapes as pure data', () => {
         }
     });
 
-    it('Blend: equal-power volumes and B lowEQ held at -24 dB until swap beat', () => {
+    it('Blend: volumes flat 1 and B lowEQ held closed until swap beat', () => {
         const lanes = startShape('blend', 16, 8);
         const vA = lanes.find((l) => l.deck === 'A' && l.control === 'volume')!;
         const vB = lanes.find((l) => l.deck === 'B' && l.control === 'volume')!;
@@ -131,13 +131,12 @@ describe('5 transition start shapes as pure data', () => {
         const eqLA = lanes.find((l) => l.deck === 'A' && l.control === 'lowEQ')!;
         expect(vA && vB && eqLB && eqLA).toBeTruthy();
         for (let b = 0; b <= 16; b++) {
-            const pwr = Math.pow(evalLane(vA, b), 2) + Math.pow(evalLane(vB, b), 2);
-            expect(pwr).toBeCloseTo(1, 2);
+            expect(evalLane(vA, b)).toBe(1); expect(evalLane(vB, b)).toBe(1);
         }
-        expect(evalLane(eqLB, 0)).toBe(-24);
-        expect(evalLane(eqLB, 7)).toBe(-24);
+        expect(evalLane(eqLB, 0)).toBe(-40);
+        expect(evalLane(eqLB, 7)).toBe(-40);
         expect(evalLane(eqLB, 8)).toBeGreaterThanOrEqual(0);
-        expect(evalLane(eqLA, 8)).toBe(-24);
+        expect(evalLane(eqLA, 8)).toBe(-40);
     });
 
     it('Filter blend: A sweeps low-pass (<0) and B opens from high-pass (>0)', () => {
@@ -150,7 +149,7 @@ describe('5 transition start shapes as pure data', () => {
         expect(evalLane(fB, 16)).toBe(0);
     });
 
-    it('Echo out: fxSend on A rises, A volume falls, B enters on downbeat', () => {
+    it('Echo out: fxSend on A rises, volumes stay flat, B enters on downbeat', () => {
         const lanes = startShape('echoOut', 16);
         const sendA = lanes.find((l) => l.deck === 'A' && l.control === 'fxSend')!;
         const vA = lanes.find((l) => l.deck === 'A' && l.control === 'volume')!;
@@ -158,7 +157,7 @@ describe('5 transition start shapes as pure data', () => {
         expect(evalLane(sendA, 0)).toBe(0);
         expect(evalLane(sendA, 8)).toBeGreaterThan(0.5);
         expect(evalLane(vA, 0)).toBe(1);
-        expect(evalLane(vA, 16)).toBe(0);
+        expect(evalLane(vA, 16)).toBe(1);
         expect(evalLane(vB, 16)).toBe(1);
     });
 

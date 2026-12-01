@@ -100,24 +100,24 @@ describe('golden-rule placement in the picker (SYNTHETIC metas, strict)', () => 
     it('applyPick with metas places a bar-length Blend inside drum-backed spans of both tracks', async () => {
         const { applyPick } = await import('../src/engine/picker');
         const a = meta('a', 120, [{ from: 100, to: 300 }]), b = meta('b', 120, [{ from: 20, to: 200 }]);
-        const s = applyPick(defaultSpec(a, b), 'blend', 128, { a, b });
+        const s = applyPick(defaultSpec(a, b), 'blend', 256, { a, b });
         const sA = 0.1 + s.startBeatA * 0.5, sB = 0.1 + s.bInBeat * 0.5; // 120 bpm: 0.5 s per beat
-        expect(sA).toBeGreaterThanOrEqual(100 - 0.01); expect(sA + 64).toBeLessThanOrEqual(300 + 0.01);
-        expect(sB).toBeGreaterThanOrEqual(20 - 0.01); expect(sB + 64).toBeLessThanOrEqual(200 + 0.01);
-        expect(s.lengthBeats).toBe(128);
+        expect(sA).toBeGreaterThanOrEqual(100 - 0.01); expect(sA + 128).toBeLessThanOrEqual(300 + 0.01);
+        expect(sB).toBeGreaterThanOrEqual(20 - 0.01); expect(sB + 128).toBeLessThanOrEqual(200 + 0.01);
+        expect(s.lengthBeats).toBe(256);
     });
     it('applyPick without metas keeps the picked position (position honesty unchanged)', async () => {
         const { applyPick } = await import('../src/engine/picker');
         const a = meta('a', 120, [{ from: 100, to: 300 }]), b = meta('b', 120, [{ from: 20, to: 200 }]);
         const s0 = defaultSpec(a, b);
-        const s = applyPick(s0, 'blend', 128);
+        const s = applyPick(s0, 'blend', 256);
         expect(s.startBeatA).toBe(s0.startBeatA); expect(s.bInBeat).toBe(s0.bInBeat);
     });
     it('applyPick with metas but no drum-backed spot long enough keeps the picked position', async () => {
         const { applyPick } = await import('../src/engine/picker');
         const a = meta('a', 120, [{ from: 100, to: 120 }]), b = meta('b', 120, [{ from: 20, to: 200 }]); // A's span is 20 s, 128 beats need 64 s
         const s0 = defaultSpec(a, b);
-        const s = applyPick(s0, 'blend', 128, { a, b });
+        const s = applyPick(s0, 'blend', 256, { a, b });
         expect(s.startBeatA).toBe(s0.startBeatA); expect(s.bInBeat).toBe(s0.bInBeat);
     });
 });
