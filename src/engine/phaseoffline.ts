@@ -57,7 +57,7 @@ function envelope(buf: AudioBuffer, from: number, to: number, full: boolean) {
 }
 export interface XcPiece { lagMs: number; peak: number }
 export function xcPieces(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }, full: boolean, count = 4): XcPiece[] {
-    const span = tl.wallEnd - tl.wallB0, n = Math.floor(span / XC_DT); if (!(span > 8) || n < 400) return [];
+    const span = tl.wallEnd - tl.wallB0, n = Math.floor(span / XC_DT); if (!(span > 6) || n < 400) return [];
     const ea = envelope(A, tl.tAstart + (tl.wallB0 - tl.wallStart) * tl.rateA - 0.5, tl.tAstart + (tl.wallEnd - tl.wallStart) * tl.rateA + 0.5, full), eb = envelope(B, tl.tBin - 0.5, tl.tBin + span * tl.rateB + 0.5, full);
     const at = (en: { t0: number; dt: number; e: number[] }, s: number) => { const k = (s - en.t0) / en.dt, k0 = Math.floor(k); if (k0 < 0 || k0 + 1 >= en.e.length) return 0; return en.e[k0] * (1 - (k - k0)) + en.e[k0 + 1] * (k - k0); };
     const wa = new Float64Array(n), wb = new Float64Array(n);
@@ -106,10 +106,12 @@ export function measurePhaseXC(A: AudioBuffer, B: AudioBuffer, tl: { rateA: numb
     const x = measurePhaseXC4(A, B, tl); return x.pairs ? x : measurePhaseWindows(A, B, tl);
 }
 function measurePhaseXC4(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; rateB: number; tAstart: number; wallStart: number; wallEnd: number; wallB0: number; tBin: number }): PhaseCorr {
-    const span = tl.wallEnd - tl.wallB0; if (!(span > 8)) return NO_CORR;
+    // a short blend (7-8 s, when no 32-bar drum-backed spot exists) still gets measured: 3 pieces instead of 4, so each piece keeps enough kicks to match
+    const span = tl.wallEnd - tl.wallB0; if (!(span > 6)) return NO_CORR;
+    const nP = span < 8 ? 3 : 4;
     // per band: keep the pieces that agree with the strongest piece (within 40 ms); a stray piece is dropped, not a reason to give up
     const perBand = [true, false].map((full) => {
-        const ps = xcPieces(A, B, tl, full).map((q) => ({ ...q, ok: q.peak >= XC_MIN_PEAK && Math.abs(q.lagMs) < XC_LAG * 1000 - 12 })), top = ps.filter((q) => q.ok).sort((p, q) => q.peak - p.peak)[0];
+        const ps = xcPieces(A, B, tl, full, nP).map((q) => ({ ...q, ok: q.peak >= XC_MIN_PEAK && Math.abs(q.lagMs) < XC_LAG * 1000 - 12 })), top = ps.filter((q) => q.ok).sort((p, q) => q.peak - p.peak)[0];
         const kept = top ? ps.map((q) => (q.ok && Math.abs(q.lagMs - top.lagMs) <= 40 ? q : { lagMs: NaN, peak: q.peak })) : [];
         const n = kept.filter((q) => !Number.isNaN(q.lagMs)).length;
         return { kept, n, score: kept.reduce((t, q) => t + (Number.isNaN(q.lagMs) ? 0 : q.peak), 0), lag: top ? top.lagMs : NaN };
@@ -117,7 +119,7 @@ function measurePhaseXC4(A: AudioBuffer, B: AudioBuffer, tl: { rateA: number; ra
     if (!perBand.length) return NO_CORR;
     if (perBand.length === 2 && Math.abs(perBand[0].lag - perBand[1].lag) > 30) return NO_CORR; // all-sound and bass-only disagree: do not guess which one is the beat
     const best = perBand.sort((p, q) => q.score - p.score)[0].kept;
-    const pts = best.map((q, i) => ({ x: (i + 0.5) * span / 4, o: q.lagMs / 1000, w: q.peak })).filter((q) => !Number.isNaN(q.o));
+    const pts = best.map((q, i) => ({ x: (i + 0.5) * span / nP, o: q.lagMs / 1000, w: q.peak })).filter((q) => !Number.isNaN(q.o));
     if (pts.length < 2) return NO_CORR;
     const W = pts.reduce((s, q) => s + q.w, 0), mx = pts.reduce((s, q) => s + q.w * q.x, 0) / W, mo = pts.reduce((s, q) => s + q.w * q.o, 0) / W;
     let sxx = 0, sxo = 0; for (const q of pts) { sxx += q.w * (q.x - mx) ** 2; sxo += q.w * (q.x - mx) * (q.o - mo); }
@@ -139,6 +141,16 @@ export function phaseReport(A: AudioBuffer, B: AudioBuffer, tl: PhaseTl): PhaseR
     const after = measurePhase(A, B, { ...tl, tBin: tl.tBin + c.dBin, rateB: tl.rateB * c.rateMul }); // re-measure exactly what timeline() would play: shift AND rate
     const afterMs = after.pairs ? after.offsetMs : 0;
     if (Math.abs(afterMs) > Math.abs(c.offsetMs)) return { measured: true, beforeMs: c.offsetMs, afterMs: c.offsetMs, applied: false, within10: Math.abs(c.offsetMs) <= 10, corr: NO_CORR };
+    if (Math.abs(afterMs) <= 10 || !after.pairs) return { measured: true, beforeMs: c.offsetMs, afterMs, applied: true, within10: Math.abs(afterMs) <= 10, corr: c };
+    // Second pass: the corrected timeline still shows a residual, so the first fit did not hold to the end of the blend.
+    // Measure the residual on the corrected timeline and add it on top, but only when the total stays inside the same caps,
+    // and keep it only when the re-measured offset really got smaller (never worse). Real pairs landed at 13-40 ms without this.
+    const merged: PhaseCorr = { rateMul: c.rateMul * after.rateMul, dBin: c.dBin + after.dBin, pairs: c.pairs, offsetMs: c.offsetMs, slopePpm: c.slopePpm + after.slopePpm };
+    const insideCaps = Math.abs(merged.rateMul - 1) <= MAX_RATE && Math.abs(merged.dBin) <= XC_MAX_SHIFT * tl.rateB;
+    if (!insideCaps) return { measured: true, beforeMs: c.offsetMs, afterMs, applied: true, within10: Math.abs(afterMs) <= 10, corr: c };
+    const after2 = measurePhase(A, B, { ...tl, tBin: tl.tBin + merged.dBin, rateB: tl.rateB * merged.rateMul });
+    const after2Ms = after2.pairs ? after2.offsetMs : afterMs;
+    if (Math.abs(after2Ms) < Math.abs(afterMs)) return { measured: true, beforeMs: c.offsetMs, afterMs: after2Ms, applied: true, within10: Math.abs(after2Ms) <= 10, corr: merged };
     return { measured: true, beforeMs: c.offsetMs, afterMs, applied: true, within10: Math.abs(afterMs) <= 10, corr: c };
 }
 

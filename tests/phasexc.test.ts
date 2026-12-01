@@ -71,6 +71,22 @@ describe('measurePhaseWindows long blends (SYNTHETIC)', () => {
     });
 });
 
+describe('short blends (7-8 s) are measured, not skipped', () => {
+    const tl8 = { rateA: 1, rateB: 1, tAstart: 0, wallStart: 0, wallEnd: 7.6, wallB0: 0, tBin: 0 };
+    it('a 60 ms late B over a 7.6 s blend is measured', () => {
+        const c = measurePhaseXC(kicks(124, 0.3, 70), kicks(124, 0.36, 70), tl8);
+        expect(c.pairs).toBeGreaterThanOrEqual(2);
+        expect(Math.abs(c.offsetMs - 60)).toBeLessThan(15);
+    });
+    it('null: noise against kicks over 7.6 s stays not measured', () => {
+        const c = measurePhaseXC(kicks(124, 0.3, 70), kicks(124, 0.3, 70, 5), tl8);
+        expect(c.pairs).toBe(0); expect(c.dBin).toBe(0);
+    });
+    it('under 6 s is still refused', () => {
+        expect(measurePhaseXC(kicks(124, 0.3, 70), kicks(124, 0.36, 70), { ...tl8, wallEnd: 5 }).pairs).toBe(0);
+    });
+});
+
 describe('drift between the two grids (SYNTHETIC kick trains, R26 windowed line fit)', () => {
     it('a constant 0.2% rate error is measured as a slope, not refused as disagreement', () => {
         const c = measurePhaseXC(kicks(124, 0.3, 70), kicks(124 * 1.002, 0.3, 70), tl);
