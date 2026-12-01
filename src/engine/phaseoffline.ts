@@ -1,10 +1,12 @@
 /** Studio phase correction, measured offline on the two decoded tracks (same onset rule as the Live tracker in phasetrack.ts).
  *  Finds where the real beat onsets of A and B land on the mix timeline during the blend, fits offset = c0 + slope * t, and returns a small rate change
- *  for B (limit +-0.3%) and a start shift (limit +-40 ms) that bring them together. Preview and WAV export use the same numbers. Returns zeros when
+ *  for B (limit +-0.35%) and a start shift (limit +-40 ms) that bring them together. Preview and WAV export use the same numbers. Returns zeros when
  *  there are too few matching onsets or they do not agree (then the plain grid timeline plays, as before). */
 import type { TrackMeta } from './engine';
 
-export const MAX_RATE = 0.003, MAX_SHIFT = 0.04;
+/** Widened on Ibrahim's call (Dec 1): 0.30% -> 0.35%, and the measured-shift cap 130 ms -> 200 ms (XC_MAX_SHIFT), so his REAL pair
+ *  (-184 ms, +3020 ppm) is corrected instead of refused. Still a cap, not a clamp: a measurement beyond it is refused, never squeezed to fit. */
+export const MAX_RATE = 0.0035, MAX_SHIFT = 0.04;
 export interface PhaseCorr { rateMul: number; dBin: number; pairs: number; offsetMs: number; slopePpm: number }
 export const NO_CORR: PhaseCorr = { rateMul: 1, dBin: 0, pairs: 0, offsetMs: 0, slopePpm: 0 };
 
@@ -46,7 +48,7 @@ export type { TrackMeta };
  *  from -230 to +230 ms, in 4 pieces of the blend. A piece counts when its best match is clearly above noise (peak >= XC_MIN_PEAK) and not at the edge of the
  *  range. The qualifying pieces give B's shift (ms) and its drift (ms per second). Positive = B late. Two bands are tried (all sound / bass only), the one with
  *  the stronger match is used. Fewer than 2 qualifying pieces, or pieces that disagree: NOT verified, no correction. */
-export const XC_MAX_SHIFT = 0.13, XC_MIN_PEAK = 0.15, XC_LAG = 0.23, XC_DT = 0.004;
+export const XC_MAX_SHIFT = 0.20, XC_MIN_PEAK = 0.15, XC_LAG = 0.23, XC_DT = 0.004;
 function envelope(buf: AudioBuffer, from: number, to: number, full: boolean) {
     const sr = buf.sampleRate, x = buf.getChannelData(0), hop = Math.round(sr * XC_DT), a = 1 - Math.exp(-2 * Math.PI * 120 / sr);
     const i0 = Math.max(1, Math.floor(from * sr)), i1 = Math.min(x.length, Math.ceil(to * sr)); let lp = 0, acc = 0, c = 0, prev = 0; const e: number[] = [];

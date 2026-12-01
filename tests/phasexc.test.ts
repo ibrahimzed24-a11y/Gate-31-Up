@@ -46,7 +46,6 @@ describe('phaseReport kick offset before/after (SYNTHETIC click tracks)', () => 
     });
 });
 
-import { measurePhaseWindows } from '../src/engine/phaseoffline';
 function mixed(first: number, secs: number, seed: number, kickWins: number[]): AudioBuffer {
     const x = new Float32Array(SR * secs), T = 60 / 124; let r = seed;
     for (let i = 0; i < x.length; i++) { r = (r * 1103515245 + 12345) & 0x7fffffff; x[i] = (r / 0x7fffffff - 0.5) * 0.5; } // unrelated noise bed
@@ -92,9 +91,28 @@ describe('drift between the two grids (SYNTHETIC kick trains, R26 windowed line 
         expect(c.pairs).toBeGreaterThanOrEqual(3);
         expect(Math.abs(c.slopePpm + 2000)).toBeLessThan(600);
     });
-    it('windowed fit refuses a beyond-cap slope (0.35%): never clamps', () => {
-        const c = measurePhaseWindows(kicks(124, 0.3, 70), kicks(124 * 1.0035, 0.3, 70), tl);
+    it('windowed fit measures a within-cap slope at the widened 0.35% cap (0.33%)', () => {
+        const c = measurePhaseWindows(kicks(124, 0.3, 70), kicks(124 * 1.0033, 0.3, 70), tl);
+        expect(c.pairs).toBeGreaterThanOrEqual(3);
+        expect(Math.abs(c.slopePpm + 3300)).toBeLessThan(700);
+    });
+    it('windowed fit refuses a beyond-cap slope (0.40%): never clamps', () => {
+        const c = measurePhaseWindows(kicks(124, 0.3, 70), kicks(124 * 1.004, 0.3, 70), tl);
         expect(c.pairs).toBe(0);
         expect(c.rateMul).toBe(1); expect(c.dBin).toBe(0);
+    });
+});
+
+describe('measured-shift cap widened to 200 ms (his call, Dec 1)', () => {
+    const tl64 = { rateA: 1, rateB: 1, tAstart: 0, wallStart: 0, wallEnd: 64, wallB0: 0, tBin: 0 };
+    it('a 180 ms late B is measured (beyond the old 130 ms cap, inside the new one)', () => {
+        const c = measurePhaseWindows(kicks(124, 0.3, 70), kicks(124, 0.48, 70), tl64);
+        expect(c.pairs).toBeGreaterThanOrEqual(3);
+        expect(Math.abs(c.offsetMs - 180)).toBeLessThan(15);
+    });
+    it('a 215 ms late B is refused, not squeezed to 200 ms', () => {
+        const c = measurePhaseWindows(kicks(124, 0.3, 70), kicks(124, 0.515, 70), tl64);
+        expect(c.pairs).toBe(0);
+        expect(c.dBin).toBe(0); expect(c.rateMul).toBe(1);
     });
 });
