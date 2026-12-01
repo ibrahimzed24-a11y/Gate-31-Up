@@ -15,7 +15,7 @@ function createWindow() {
     if (!ok) blockedCount++;
     cb({ cancel: !ok });
   });
-  win.loadFile(path.join(__dirname, 'index.html'));
+  win.loadFile(path.join(__dirname, process.env.G31_ENGINETEST ? 'engine-test.html' : 'index.html'));
   return win;
 }
 
@@ -37,7 +37,12 @@ ipcMain.handle('analyzer-path', () => {
 
 app.whenReady().then(async () => {
   const win = createWindow();
-  if (process.env.G31_AUTOTEST) {
+  if (process.env.G31_ENGINETEST) {
+    const t = setInterval(async () => {
+      if (win.webContents.getTitle() === 'done') { clearInterval(t);
+        fs.writeFileSync(process.env.G31_ENGINETEST, await win.webContents.executeJavaScript('document.getElementById("out").textContent')); app.quit(); }
+    }, 300);
+  } else if (process.env.G31_AUTOTEST) {
     // Test hook: open a file, wait for result, screenshot, exit.
     win.webContents.once('did-finish-load', async () => {
       await win.webContents.executeJavaScript(`window.__autoOpen(${JSON.stringify(process.env.G31_AUTOTEST)})`);
