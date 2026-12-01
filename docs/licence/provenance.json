@@ -53,24 +53,6 @@
       "note": "Not packaged: electron-builder files list is out/**, electron/**, package.json, and the Electron export sets images.unoptimized. Verify on the built installer that no libvips binary is inside the asar. Both licences are GPL-3.0 compatible anyway."
     },
     {
-      "id": "mixxx-silence-threshold",
-      "kind": "idea",
-      "path": "src/engine/sections.ts:4",
-      "origin": "Mixxx (GPL-2.0-or-later) behaviour: first and last sound above -60 dBFS",
-      "licence": "n/a (no code)",
-      "status": "needs-owner",
-      "note": "A comment names Mixxx. No code is taken. The owner rule says Mixxx notices live only in LICENSE/NOTICE, so decide whether to reword the comment (QA suggests: remove the name from code comments)."
-    },
-    {
-      "id": "mixxx-quantize",
-      "kind": "idea",
-      "path": "src/engine/engine.ts:152",
-      "origin": "Mixxx quantize concept",
-      "licence": "n/a (no code)",
-      "status": "needs-owner",
-      "note": "Same as above: comment only."
-    },
-    {
       "id": "ellis-2007-beat-tracking",
       "kind": "idea",
       "path": "src/engine/beatgrid.ts",
