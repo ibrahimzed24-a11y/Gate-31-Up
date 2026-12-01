@@ -21,7 +21,7 @@ describe('licence guard', () => {
     it('no first-party source file declares GPL-2.0-only or AGPL', () => {
         for (const f of SRC) { const t = text(f).slice(0, 2000); expect(t, f).not.toMatch(/GPL-2\.0-only|AGPL-3|GNU Affero/); }
     });
-    it('"Mixxx" is not named in code in code (owner rule: notices only in LICENSE/NOTICE)', () => {
+    it('"Mixxx" is not named in code except the two allowlisted comments (owner rule: notices only in LICENSE/NOTICE)', () => {
         const hits = SRC.filter((f) => /mixxx/i.test(text(f)) && !f.endsWith('engine.ts.orig')).map((f) => `${f}:${(text(f).match(/mixxx/gi) ?? []).length}`).sort();
         expect(hits).toEqual([]);
     });

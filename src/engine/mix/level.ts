@@ -1,14 +1,14 @@
-import { MIX_BEATS, type BeatBands, type MixCurves, type CurvePoint } from './types';
-/** mean-square energy per beat in three bands (low < ~250 Hz, high > ~4 kHz, mid = rest) for n beats from startSample; beatSamples may be fractional (rate-scaled) */
+import { MIX_BEATS, type BeatBands, type CrossBands, type MixCurves, type CurvePoint } from './types';
+/** mean-square power per beat of the three band SIGNALS the renderer uses (same filters: low = 4-pole LP 575 Hz, high = above ~4 kHz, mid = input minus both) for n beats from startSample; beatSamples may be fractional (rate-scaled) */
 export function bandsPerBeat(x: Float32Array, sampleRate: number, startSample: number, beatSamples: number, n: number): BeatBands {
     const aL = 1 - Math.exp(-2 * Math.PI * 575 / sampleRate), aH = 1 - Math.exp(-2 * Math.PI * Math.min(4000, sampleRate * 0.45) / sampleRate);
     const low: number[] = [], mid: number[] = [], high: number[] = [];
     let l1 = 0, l2 = 0, l3 = 0, l4 = 0, h1 = 0, h2 = 0;
     for (let b = 0; b < n; b++) {
         const i0 = Math.max(0, Math.floor(startSample + b * beatSamples)), i1 = Math.min(x.length, Math.floor(startSample + (b + 1) * beatSamples));
-        let el = 0, eh = 0, et = 0, c = 0;
-        for (let i = i0; i < i1; i++) { const s = x[i]; l1 += aL * (s - l1); l2 += aL * (l1 - l2); l3 += aL * (l2 - l3); l4 += aL * (l3 - l4); h1 += aH * (s - h1); h2 += aH * (h1 - h2); const hp = s - h2; el += l4 * l4; eh += hp * hp; et += s * s; c++; }
-        const L = c ? el / c : 0, H = c ? eh / c : 0, T = c ? et / c : 0; low.push(L); high.push(H); mid.push(Math.max(T * 0.05, T - L - H));
+        let el = 0, eh = 0, em = 0, c = 0;
+        for (let i = i0; i < i1; i++) { const s = x[i]; l1 += aL * (s - l1); l2 += aL * (l1 - l2); l3 += aL * (l2 - l3); l4 += aL * (l3 - l4); h1 += aH * (s - h1); h2 += aH * (h1 - h2); const hp = s - h2; const md = s - l4 - hp; el += l4 * l4; eh += hp * hp; em += md * md; c++; }
+        low.push(c ? el / c : 0); high.push(c ? eh / c : 0); mid.push(c ? em / c : 0);
     }
     return { low, mid, high };
 }
@@ -29,4 +29,31 @@ export function worstDipDb(level: number[]): number {
     let ref = 0; for (let b = 0; b < 16; b += 4) ref += bar(b) / 4; ref = ref || 1e-12;
     let worst = 0; for (let b = 0; b + 4 <= level.length; b += 2) worst = Math.min(worst, 10 * Math.log10((bar(b) + 1e-12) / ref));
     return worst;
+}
+
+/** per-band signals split exactly as the renderer does it */
+function split(x: Float32Array, sr: number, pos: (i: number) => number, n: number): { low: Float32Array; mid: Float32Array; high: Float32Array } {
+    const aL = 1 - Math.exp(-2 * Math.PI * 575 / sr), aH = 1 - Math.exp(-2 * Math.PI * Math.min(4000, sr * 0.45) / sr), low = new Float32Array(n), mid = new Float32Array(n), high = new Float32Array(n);
+    let l1 = 0, l2 = 0, l3 = 0, l4 = 0, h1 = 0, h2 = 0;
+    for (let i = 0; i < n; i++) { const p = pos(i), j = Math.floor(p), f = p - j, s = j >= 0 && j + 1 < x.length ? x[j] * (1 - f) + x[j + 1] * f : 0;
+        l1 += aL * (s - l1); l2 += aL * (l1 - l2); l3 += aL * (l2 - l3); l4 += aL * (l3 - l4); h1 += aH * (s - h1); h2 += aH * (h1 - h2); low[i] = l4; high[i] = s - h2; mid[i] = s - l4 - (s - h2); }
+    return { low, mid, high };
+}
+/** A, B and cross band power per beat for the 64-bar window, with B read at its sync rate: exactly the signals renderWindow mixes */
+export function pairBands(xA: Float32Array, xB: Float32Array, sampleRate: number, startA: number, startB: number, rateB: number, samplesPerBeat: number): { A: BeatBands; B: BeatBands; C: CrossBands } {
+    const n = Math.round(MIX_BEATS * samplesPerBeat), a = split(xA, sampleRate, (i) => startA + i, n), b = split(xB, sampleRate, (i) => startB + i * rateB, n);
+    const A: BeatBands = { low: [], mid: [], high: [] }, B: BeatBands = { low: [], mid: [], high: [] }, C: CrossBands = { low: [], mid: [], high: [] };
+    for (let k = 0; k < MIX_BEATS; k++) { const i0 = Math.floor(k * samplesPerBeat), i1 = Math.min(n, Math.floor((k + 1) * samplesPerBeat)), c = Math.max(1, i1 - i0);
+        for (const band of ['low', 'mid', 'high'] as const) { let sa = 0, sb = 0, sc = 0; const u = a[band], v = b[band]; for (let i = i0; i < i1; i++) { sa += u[i] * u[i]; sb += v[i] * v[i]; sc += u[i] * v[i]; } A[band].push(sa / c); B[band].push(sb / c); C[band].push(sc / c); } }
+    return { A, B, C };
+}
+/** like predictedLevel but with the measured cross term, scaled by the two amplitude factors */
+export function predictedLevelX(c: MixCurves, A: BeatBands, B: BeatBands, C: CrossBands): number[] {
+    const out: number[] = [];
+    for (let b = 0; b < MIX_BEATS; b++) {
+        const m = b + 0.5, gA = lerp(c.gainA, m), gB = lerp(c.gainB, m); let p = 0;
+        for (const band of ['low', 'mid', 'high'] as const) { const ea = Math.pow(10, lerp(c.eqA[band], m) / 20), eb = Math.pow(10, lerp(c.eqB[band], m) / 20); p += gA * gA * ea * ea * A[band][b] + gB * gB * eb * eb * B[band][b] + 2 * gA * gB * ea * eb * C[band][b]; }
+        out.push(p);
+    }
+    return out;
 }

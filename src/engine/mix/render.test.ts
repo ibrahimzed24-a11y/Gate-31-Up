@@ -70,3 +70,42 @@ describe('offline render of the 64-bar plan (SYNTHETIC)', () => {
         const e = evaluateMix(spec.curves, 256); expect(e.eqA.low).toBe(-60); expect(e.gainA).toBe(1); expect(e.gainB).toBe(1);
     });
 });
+describe('v3: model calibration and missing bands (SYNTHETIC)', () => {
+    const mk = (parts: { kick?: boolean; pad?: boolean; hat?: boolean }, bpm = 124, seed = 7) => track(bpm, 0.7, parts, seed);
+    const A = track(128, 0.5, { kick: true, pad: true, hat: true });
+    it('model vs render gap on three pairs (printed), and the gap is small after the band-power fix', async () => {
+        const { bandsPerBeat: bpb, planMix64: pm, renderedWorstDipDb: rd } = await import('./index');
+        const spb = (60 / 128) * SR, gaps: number[] = [];
+        for (const [name, B] of [['full', mk({ kick: true, pad: true, hat: true })], ['no pad', mk({ kick: true, hat: true })], ['kick only', mk({ kick: true })]] as const) {
+            const s0 = pm(A.o, B.o) as MixPlan; const bands = { A: bpb(A.x, SR, s0.sync.startSampleA, spb, MIX_BEATS), B: bpb(B.x, SR, s0.sync.startSampleB, spb * s0.sync.rateB, MIX_BEATS) };
+            const p = pm(A.o, B.o, bands) as MixPlan, r = rd(renderWindow(p, A.x, B.x), spb); gaps.push(Math.abs(r - (p.predictedWorstDipDb as number)));
+            console.log(`[CALIB, SYNTHETIC] B=${name}: model ${p.predictedWorstDipDb?.toFixed(2)} dB, render ${r.toFixed(2)} dB, order ${p.order.join('>')}`);
+        }
+        expect(Math.max(...gaps)).toBeLessThan(2.5);
+    });
+    it('B lacking the pad band: planner by render either finds an order within 3 dB or refuses naming the band', async () => {
+        const { planMix64FromAudio: pa } = await import('./index'), B = mk({ kick: true, hat: true });
+        const r = pa(A.o, B.o, A.x, B.x);
+        console.log('[LACK, SYNTHETIC] B has no pad: ' + (r.ok ? `ok order ${r.order.join('>')}, rendered dip ${r.predictedWorstDipDb?.toFixed(2)} dB; ${r.warnings.join(' | ')}` : 'REFUSED: ' + r.reason));
+        if (r.ok) expect(r.predictedWorstDipDb).toBeGreaterThanOrEqual(-3); else expect(r.reason).toMatch(/dips/);
+    });
+    it('B with nothing but a hat against a full A is refused', async () => {
+        const { planMix64FromAudio: pa } = await import('./index'), B = mk({ hat: true }), r = pa(A.o, B.o, A.x, B.x);
+        console.log('[LACK, SYNTHETIC] B hat only: ' + (r.ok ? `ok dip ${r.predictedWorstDipDb?.toFixed(2)}` : 'REFUSED: ' + r.reason));
+        expect(r.ok).toBe(false);
+    });
+});
+describe('v3: cross-term model vs render (SYNTHETIC)', () => {
+    const A = track(128, 0.5, { kick: true, pad: true, hat: true });
+    it('model with the measured cross term matches the render within 1 dB on three pairs', async () => {
+        const m = await import('./index'), spb = (60 / 128) * SR; let worstGap = 0;
+        for (const [name, parts] of [['full', { kick: true, pad: true, hat: true }], ['no pad', { kick: true, hat: true }], ['kick only', { kick: true }]] as const) {
+            const B = track(124, 0.7, parts, 7), s0 = m.planMix64(A.o, B.o) as MixPlan, pb = m.pairBands(A.x, B.x, SR, s0.sync.startSampleA, s0.sync.startSampleB, s0.sync.rateB, spb);
+            const cv = m.compensate(m.peelCurves(['high', 'mid', 'low']), pb.A, pb.B, undefined, pb.C), p = { ...s0, curves: cv } as MixPlan;
+            const model = m.worstDipDb(m.predictedLevelX(cv, pb.A, pb.B, pb.C)), ren = m.renderedWorstDipDb(renderWindow(p, A.x, B.x), spb); worstGap = Math.max(worstGap, Math.abs(model - ren));
+            console.log(`[CALIB-X, SYNTHETIC] B=${name}: model(with cross) ${model.toFixed(2)} dB, render ${ren.toFixed(2)} dB`);
+        }
+        console.log(`[CALIB-X] worst |model - render| = ${worstGap.toFixed(2)} dB`);
+        expect(worstGap).toBeLessThan(1.0);
+    });
+});

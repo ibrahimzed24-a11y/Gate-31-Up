@@ -11,6 +11,8 @@ export interface MixCurves {
     eqA: BandLanes; eqB: BandLanes;
 }
 export interface BeatBands { low: number[]; mid: number[]; high: number[] }
+/** per-beat mean product of A's and B's band signals (signed): the cross term that makes two aligned kicks add in amplitude, not power */
+export interface CrossBands { low: number[]; mid: number[]; high: number[] }
 export interface MixSyncPlan {
     /** B plays at rate rateB relative to its own speed so its tempo equals A's */
     rateB: number; bpmA: number; bpmB: number; foldedB: 'none' | 'half' | 'double';

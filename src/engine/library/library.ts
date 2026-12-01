@@ -1,6 +1,7 @@
 // Track library model: records, crates, queries, cue and loop persistence. Pure data, no I/O: the app saves toJSON()
 // through whatever store it has (file, IndexedDB). Offline by construction; nothing here touches the network.
 import type { AnalysisObject } from '../core/analysisobject';
+import { BeatMap } from '../loops/beatmap';
 import { validateLoop } from '../loops/loop';
 import { camelotCompatible, camelotSortKey } from './camelot';
 import { mergeCues, validateCue } from './cues';
@@ -58,6 +59,62 @@ export class Library {
         t.loops = [...t.loops.filter((x) => x.id !== l.id), { ...l }].sort((a, b) => a.startSample - b.startSample); this.touch(t);
     }
     removeLoop(id: string, loopId: string) { const t = this.must(id), n = t.loops.length; t.loops = t.loops.filter((l) => l.id !== loopId); if (t.loops.length === n) throw new LibraryError(`no loop ${loopId}`); this.touch(t); }
+
+
+    // ---- manual edits the UI calls ----
+    /** beat map from the stored grid, or null when the track has none */
+    beatMap(id: string): BeatMap | null {
+        const t = this.must(id), g = t.analysis?.beatgrid.value; if (!g || g.beatsSamples.length < 2) return null;
+        return new BeatMap(g.beatsSamples, t.audio.sampleRate);
+    }
+    /** musical position of a sample on the stored grid; null without a grid. beat counts from bar 1 (0-based), bar from 1. */
+    musicalPosition(id: string, sample: number): { beatPosition: number; barPosition: number } | null {
+        const t = this.must(id), g = t.analysis?.beatgrid.value, m = this.beatMap(id); if (!g || !m) return null;
+        const first = g.downbeatSamples.length ? m.beatAtSample(g.downbeatSamples[0]) : 0, beat = Math.round((m.beatAtSample(sample) - first) * 1e4) / 1e4;
+        return { beatPosition: beat, barPosition: Math.floor(beat / g.beatsPerBar + 1e-9) + 1 };
+    }
+    private restamp(t: TrackRecord) { for (const c of t.cues) { const p = this.musicalPosition(t.id, c.samplePosition); if (p) { c.beatPosition = p.beatPosition; c.barPosition = p.barPosition; } } }
+    /** move a cue to an exact sample (optionally snapped to the nearest beat). The cue becomes manual and keeps its id and type. */
+    moveCue(id: string, cueId: string, sample: number, opts: { snap?: boolean } = {}): CueRecord {
+        const t = this.must(id), i = t.cues.findIndex((c) => c.cueId === cueId); if (i < 0) throw new LibraryError(`no cue ${cueId}`);
+        const m = this.beatMap(id); let pos = Math.round(sample); if (opts.snap && m) pos = m.nearestBeatSample(pos);
+        const p = this.musicalPosition(id, pos), next: CueRecord = { ...t.cues[i], samplePosition: pos, beatPosition: p?.beatPosition ?? null, barPosition: p?.barPosition ?? null, confidence: null, meta: { ...t.cues[i].meta, origin: 'manual' } };
+        const e = validateCue(next, t); if (e.length) throw new LibraryError('invalid cue: ' + e.join('; '));
+        t.cues = [...t.cues.slice(0, i), ...t.cues.slice(i + 1), next].sort((a, b) => a.samplePosition - b.samplePosition || a.cueId.localeCompare(b.cueId)); this.touch(t); return next;
+    }
+    relabelCue(id: string, cueId: string, patch: { label?: string; type?: string }): CueRecord {
+        const t = this.must(id), c = t.cues.find((x) => x.cueId === cueId); if (!c) throw new LibraryError(`no cue ${cueId}`);
+        if (patch.type !== undefined) c.type = patch.type; if (patch.label !== undefined) c.meta = { ...c.meta, label: patch.label }; c.meta = { ...c.meta, origin: 'manual' }; this.touch(t); return c;
+    }
+    /** new cue at an exact sample, e.g. at the playhead. Beat/bar are filled from the grid when there is one. */
+    addCueAt(id: string, cueId: string, type: string, sample: number, opts: { snap?: boolean; label?: string } = {}): CueRecord {
+        const t = this.must(id); if (t.cues.some((c) => c.cueId === cueId)) throw new LibraryError(`cue ${cueId} already exists`);
+        const m = this.beatMap(id); let pos = Math.round(sample); if (opts.snap && m) pos = m.nearestBeatSample(pos);
+        const p = this.musicalPosition(id, pos), c: CueRecord = { cueId, type, samplePosition: pos, sampleRate: t.audio.sampleRate, beatPosition: p?.beatPosition ?? null, barPosition: p?.barPosition ?? null, phrasePosition: null, channelRef: 0, confidence: null, meta: { origin: 'manual', ...(opts.label ? { label: opts.label } : {}) } };
+        this.upsertCue(id, c); return this.get(id)!.cues.find((x) => x.cueId === cueId)!;
+    }
+    /** Replace the beat grid by hand and lock it. beats = integer samples, strictly increasing. firstDownbeatIndex = which beat is bar 1. Needs an analysed track. Cue beat/bar positions are recomputed; cue samples never move. */
+    setGrid(id: string, beatsSamples: number[], opts: { beatsPerBar?: number; firstDownbeatIndex?: number } = {}) {
+        const t = this.must(id); if (!t.analysis) throw new LibraryError('analyse the track before editing its grid');
+        const bpb = opts.beatsPerBar ?? t.analysis.beatgrid.value?.beatsPerBar ?? 4, fd = opts.firstDownbeatIndex ?? 0;
+        if (!Number.isInteger(bpb) || bpb < 1 || bpb > 16) throw new LibraryError('beatsPerBar must be 1..16');
+        if (!Number.isInteger(fd) || fd < 0 || fd >= bpb) throw new LibraryError('firstDownbeatIndex must be 0..beatsPerBar-1');
+        let m: BeatMap; try { m = new BeatMap(beatsSamples, t.audio.sampleRate); } catch (e) { throw new LibraryError('invalid grid: ' + (e as Error).message); }
+        if (beatsSamples[beatsSamples.length - 1] >= t.audio.durationSamples + t.audio.sampleRate) throw new LibraryError('grid runs well past the end of the track');
+        const iv = beatsSamples.slice(1).map((b, i) => b - beatsSamples[i]).sort((a, b) => a - b), med = iv[iv.length >> 1], variable = (iv[iv.length - 1] - iv[0]) / med > 0.02;
+        const down = beatsSamples.filter((_, i) => i >= fd && (i - fd) % bpb === 0);
+        const a = t.analysis; a.beatgrid = { value: { beatsSamples: [...beatsSamples], downbeatSamples: down, beatsPerBar: bpb, driftMs: null }, confidence: 1, reason: 'set by hand' };
+        a.tempo = { value: { bpm: 60 * m.sampleRate / med, variable, candidates: [60 * m.sampleRate / med], segments: [] }, confidence: 1, reason: 'from the hand-set grid (median beat interval)' };
+        t.gridLockedByUser = true; this.restamp(t); this.touch(t);
+    }
+    /** shift the whole grid by a whole number of samples (positive = later) and lock it */
+    nudgeGrid(id: string, deltaSamples: number) {
+        const g = this.must(id).analysis?.beatgrid.value; if (!g) throw new LibraryError('no grid to nudge'); if (!Number.isInteger(deltaSamples)) throw new LibraryError('deltaSamples must be an integer');
+        const fd = Math.max(0, g.beatsSamples.indexOf(g.downbeatSamples[0] ?? g.beatsSamples[0]));
+        this.setGrid(id, g.beatsSamples.map((b) => b + deltaSamples), { beatsPerBar: g.beatsPerBar, firstDownbeatIndex: fd % g.beatsPerBar });
+    }
+    /** let the next analysis replace the grid again (the current grid stays until then) */
+    unlockGrid(id: string) { this.lockGrid(id, false); }
 
     addToCrate(id: string, crate: string) { const t = this.must(id); if (!crate.trim()) throw new LibraryError('crate name is empty'); this.crateSet.add(crate); if (!t.crates.includes(crate)) t.crates.push(crate); this.touch(t); }
     removeFromCrate(id: string, crate: string) { const t = this.must(id); t.crates = t.crates.filter((c) => c !== crate); this.touch(t); }

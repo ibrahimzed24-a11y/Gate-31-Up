@@ -39,3 +39,9 @@ export function renderWindow(p: MixPlan, A: Float32Array, B: Float32Array): Floa
     }
     return out;
 }
+
+/** worst per-bar level against the first 4 bars, dB, measured on rendered audio (this is the real number; the model in level.ts is only a predictor) */
+export function renderedWorstDipDb(out: Float32Array, samplesPerBeat: number): number {
+    const bar = (k: number) => { let s = 0; const i0 = Math.round(k * 4 * samplesPerBeat), i1 = Math.min(out.length, Math.round((k + 1) * 4 * samplesPerBeat)); for (let i = i0; i < i1; i++) s += out[i] * out[i]; return s / Math.max(1, i1 - i0); };
+    const ref = (bar(0) + bar(1) + bar(2) + bar(3)) / 4 + 1e-12; let w = 0; for (let k = 4; k < 64; k++) w = Math.min(w, 10 * Math.log10((bar(k) + 1e-12) / ref)); return w;
+}
