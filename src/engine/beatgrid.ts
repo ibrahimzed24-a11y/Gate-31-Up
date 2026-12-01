@@ -71,6 +71,16 @@ function tempoCandidates(env: Float32Array): { bpm: number; score: number }[] {
     }
     return out.sort((p, q) => q.score - p.score);
 }
+// fine tempo: the autocorrelation peak is only good to a fraction of a frame (11.6 ms), which skews the whole beat grid. Search +-1.5% around it for the beat period whose comb of beats lands on the most onset energy.
+function refineBpm(env: Float32Array, bpm: number): number {
+    const n = env.length, p0 = 60 * FPS / bpm; let best = bpm, bv = -1;
+    for (let r = -0.015; r <= 0.0150001; r += 0.0002) {
+        const q = p0 * (1 + r); let top = 0;
+        for (let ph = 0; ph < q; ph += 0.5) { let s = 0; for (let t = ph; t < n - 1; t += q) { const i = Math.floor(t), f = t - i; s += env[i] * (1 - f) + env[i + 1] * f; } if (s > top) top = s; }
+        if (top > bv) { bv = top; best = 60 * FPS / q; }
+    }
+    return best;
+}
 function track(env: Float32Array, bpm: number): { beats: number[]; strength: number[] } {
     const period = 60 * FPS / bpm, n = env.length, tight = 100, C = new Float64Array(n), from = new Int32Array(n).fill(-1);
     for (let i = 0; i < n; i++) {
@@ -97,11 +107,14 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     if (top.bpm >= 82 && top.bpm <= 92) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= FAST_OCTAVE_MIN * top.score); if (d) top = d; }
     const alts = new Set<number>(); [top.bpm, top.bpm / 2, top.bpm * 2, ...cands.slice(1, 4).map((c) => c.bpm)].forEach((b) => { if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10); });
     grid.tempo.candidates_bpm = [...alts];
-    const { beats, strength } = track(env, top.bpm); if (beats.length < 8) { grid.low_confidence_reasons.push('too few beats found'); return grid; }
+    const rb = refineBpm(env, top.bpm); const { beats, strength } = track(env, rb); if (beats.length < 8) { grid.low_confidence_reasons.push('too few beats found'); return grid; }
+    // sub-frame beat positions: parabolic peak of the onset curve around each beat (integer frames are 11.6 ms, which skews a fitted tempo by tenths of a BPM)
+    const beatsF = beats.map((i) => { const a = env[i - 1], b = env[i], c = env[i + 1]; if (i < 1 || i >= env.length - 1 || !(b >= a && b >= c)) return i; const d = a - 2 * b + c; return d < 0 ? i + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / d)) : i; });
     const ints = beats.slice(1).map((b, i) => b - beats[i]).sort((a, b) => a - b), med = ints[Math.floor(ints.length / 2)];
     // global tempo: least-squares slope of beat time against beat number (more exact than the median frame interval)
-    let sx = 0, sy = 0, sxx = 0, sxy = 0; const nb = beats.length; beats.forEach((b, i) => { sx += i; sy += b; sxx += i * i; sxy += i * b; }); const slope = (nb * sxy - sx * sy) / (nb * sxx - sx * sx);
-    const gbpm = 60 * FPS / (Number.isFinite(slope) && slope > 0 ? slope : med); grid.tempo.global_bpm = Math.round(gbpm * 100) / 100;
+    let sx = 0, sy = 0, sxx = 0, sxy = 0; const nb = beats.length; beatsF.forEach((b, i) => { sx += i; sy += b; sxx += i * i; sxy += i * b; }); const slope = (nb * sxy - sx * sy) / (nb * sxx - sx * sx);
+    // the comb-fitted tempo is steadier than a slope through tracker beats that can wander by a few frames
+    const slopeBpm = 60 * FPS / (Number.isFinite(slope) && slope > 0 ? slope : med), gbpm = Math.abs(slopeBpm / rb - 1) < 0.01 ? rb : slopeBpm; grid.tempo.global_bpm = Math.round(gbpm * 100) / 100;
     // downbeat: score each bar phase (0-3) with three cues, each z-scored over the beats. (1) backbeat: claps and snares sit on beats 2 and 4, so the beat before them is the 1.
     // (2) low-band level: bass and kick are strongest on the 1 and change at the bar line. (3) full-band accents (crashes, chord hits) on the 1.
     // Plain onset strength alone cannot tell the phases apart on a four-on-the-floor kick (every beat the same), which is why it is not used by itself.
@@ -111,13 +124,13 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     const phaseScore = (ph: number) => { let back = 0, low = 0, acc = 0, nb = 0; for (let i = 0; i < beats.length; i++) { const r = ((i - ph) % 4 + 4) % 4; const sg = r === 0 ? 1 : -1 / 3; low += sg * cl[i]; acc += sg * cf[i]; back += (r === 1 || r === 3 ? 1 : r === 0 ? -1 : 0) * 0.5 * cm[i] * (r === 2 ? 0 : 1); nb++; } return (1.0 * back + 0.8 * low + 0.6 * acc) / (nb || 1); };
     const sc = [0, 1, 2, 3].map(phaseScore), order = [0, 1, 2, 3].sort((a, b) => sc[b] - sc[a]); const phase = order[0];
     grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sc[order[0]] - sc[order[1]]) / 0.25)) * 100) / 100;
-    const smax = Math.max(...strength) || 1, tms = beats.map((b) => (b * HOP + N / 2) / SR - ONSET_LAG); // frame centre in seconds
+    const smax = Math.max(...strength) || 1, tms = beatsF.map((b) => (b * HOP + N / 2) / SR - ONSET_LAG); // frame centre in seconds
     grid.beat_events = tms.map((t, i) => { const bi = i - phase; return { time_seconds: Math.round(t * 1000) / 1000, source_sample: Math.round(t * sampleRate), beat_index: i, bar_index: Math.floor(bi / 4), beat_in_bar: ((bi % 4) + 4) % 4 + 1, confidence: Math.round(Math.min(1, strength[i] / smax) * 100) / 100, source: 'algorithm' as const }; });
     // tempo segments from windows of 16 beats
     const seg: BeatGrid['tempo_segments'] = []; for (let s = 0; s + 8 < tms.length; s += 16) { const e = Math.min(tms.length - 1, s + 16), b = 60 * (e - s) / (tms[e] - tms[s]); seg.push({ start_seconds: tms[s], end_seconds: tms[e], start_bpm: Math.round(b * 10) / 10, end_bpm: Math.round(b * 10) / 10 }); }
     grid.tempo_segments = seg; const bp = seg.map((q) => q.start_bpm); // steadiness: fit a straight line (beat number -> time), drop stray beats (tracker artefacts at the edges), refit, and report how far the rest sit from the line
     const fitLine = (pts: number[][]) => { let a = 0, b = 0, c = 0, d = 0; for (const [i, t] of pts) { a += i; b += t; c += i * i; d += i * t; } const m = pts.length, sl = (m * d - a * b) / (m * c - a * a); return { sl, ic: (b - sl * a) / m }; };
-    let pts = beats.map((b, i) => [i, b]); let ln = fitLine(pts);
+    let pts = beatsF.map((b, i) => [i, b]); let ln = fitLine(pts);
     const per = slope; pts = pts.filter(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) < 0.25 * per); ln = fitLine(pts);
     pts = pts.filter(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) < 0.25 * per); ln = fitLine(pts);
     const res = pts.map(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) * HOP / SR * 1000).sort((p, q) => p - q);

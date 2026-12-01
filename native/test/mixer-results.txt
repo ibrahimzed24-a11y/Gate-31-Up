@@ -1,0 +1,19 @@
+S1 open loop, slave 126 BPM exact, start phase +0.3 beat, no sync: offset ms at 1s/5s/10s/20s/29s = -190.48 / 95.23 / -142.86 / -142.86 / -95.24; converged(<1 ms) at never; max |offset| after 15 s = 428.577 ms
+S2 closed loop, same start: offset ms at 1s/5s/10s/20s/29s = -123.71 / -11.15 / -0.08 / -0.00 / -0.00; converged(<1 ms) at 13.0 s; max |offset| after 15 s = 0.001 ms
+S3 open loop, slave declared 126.000 but really 126.050 (analyzer error): offset ms at 1s/5s/10s/20s/29s = 285.15 / 93.15 / -146.83 / -150.79 / 369.23; converged(<1 ms) at never; max |offset| after 15 s = 462.773 ms
+S4 closed loop, same analyzer error: offset ms at 1s/5s/10s/20s/29s = -124.13 / 491.07 / 495.79 / -7.94 / -11.50; converged(<1 ms) at never; max |offset| after 15 s = 1010.316 ms
+S5 closed loop, master at speed 1.04: offset ms at 1s/5s/10s/20s/29s = -118.95 / -10.71 / -0.04 / -0.00 / 0.00; converged(<1 ms) at 12.0 s; max |offset| after 15 s = 0.001 ms
+U1 80 Hz: flat -6.0 dB vs unity, with low cut -32.1 dB
+U1 5000 Hz: flat -6.4 dB vs unity, with high cut -25.5 dB
+U1 1000 Hz: flat -6.0 dB vs unity, with mid cut -32.1 dB
+U1 80 Hz with mid cut (other band, should stay near 0): -0.2 dB
+U1 80 Hz with high cut (other band, should stay near 0): -0.0 dB
+U1 5000 Hz with low cut (other band, should stay near 0): -0.0 dB
+U1 5000 Hz with mid cut (other band, should stay near 0): -0.5 dB
+T1 64-bar (128 s) bass swap, band amplitudes (1 s windows, 0.4 = full):
+  before start t=5s: A bass 0.200 A high 0.192 | B bass 0.001 B high 0.041
+  near start t=11s: A bass 0.200 A high 0.192 | B bass 0.002 B high 0.043
+  just before midpoint t=71s: A bass 0.200 A high 0.192 | B bass 0.005 B high 0.123
+  just after midpoint t=76s: A bass 0.001 A high 0.191 | B bass 0.200 B high 0.129
+  before end t=135s: A bass 0.000 A high 0.015 | B bass 0.200 B high 0.192
+  after end t=141s: A bass 0.000 A high 0.000 | B bass 0.200 B high 0.195

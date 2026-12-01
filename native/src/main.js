@@ -15,7 +15,7 @@ function createWindow() {
     if (!ok) blockedCount++;
     cb({ cancel: !ok });
   });
-  win.loadFile(path.join(__dirname, process.env.G31_ENGINETEST ? 'engine-test.html' : 'index.html'));
+  win.loadFile(path.join(__dirname, process.env.G31_MIXERTEST ? 'mixer-test.html' : process.env.G31_ENGINETEST ? 'engine-test.html' : 'index.html'));
   return win;
 }
 
@@ -37,10 +37,10 @@ ipcMain.handle('analyzer-path', () => {
 
 app.whenReady().then(async () => {
   const win = createWindow();
-  if (process.env.G31_ENGINETEST) {
+  if (process.env.G31_ENGINETEST || process.env.G31_MIXERTEST) {
     const t = setInterval(async () => {
       if (win.webContents.getTitle() === 'done') { clearInterval(t);
-        fs.writeFileSync(process.env.G31_ENGINETEST, await win.webContents.executeJavaScript('document.getElementById("out").textContent')); app.quit(); }
+        fs.writeFileSync(process.env.G31_ENGINETEST || process.env.G31_MIXERTEST, await win.webContents.executeJavaScript('document.getElementById("out").textContent')); app.quit(); }
     }, 300);
   } else if (process.env.G31_AUTOTEST) {
     // Test hook: open a file, wait for result, screenshot, exit.

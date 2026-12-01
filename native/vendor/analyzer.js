@@ -488,6 +488,27 @@ function tempoCandidates(env) {
   }
   return out.sort((p, q) => q.score - p.score);
 }
+function refineBpm(env, bpm) {
+  const n = env.length, p0 = 60 * FPS / bpm;
+  let best = bpm, bv = -1;
+  for (let r = -0.015; r <= 0.0150001; r += 2e-4) {
+    const q = p0 * (1 + r);
+    let top = 0;
+    for (let ph = 0; ph < q; ph += 0.5) {
+      let s = 0;
+      for (let t = ph; t < n - 1; t += q) {
+        const i = Math.floor(t), f = t - i;
+        s += env[i] * (1 - f) + env[i + 1] * f;
+      }
+      if (s > top) top = s;
+    }
+    if (top > bv) {
+      bv = top;
+      best = 60 * FPS / q;
+    }
+  }
+  return best;
+}
 function track(env, bpm) {
   const period = 60 * FPS / bpm, n = env.length, tight = 100, C = new Float64Array(n), from = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
@@ -552,22 +573,29 @@ function analyseBeatgrid(input, sampleRate) {
     if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10);
   });
   grid.tempo.candidates_bpm = [...alts];
-  const { beats, strength } = track(env, top.bpm);
+  const rb = refineBpm(env, top.bpm);
+  const { beats, strength } = track(env, rb);
   if (beats.length < 8) {
     grid.low_confidence_reasons.push("too few beats found");
     return grid;
   }
+  const beatsF = beats.map((i) => {
+    const a = env[i - 1], b = env[i], c = env[i + 1];
+    if (i < 1 || i >= env.length - 1 || !(b >= a && b >= c)) return i;
+    const d = a - 2 * b + c;
+    return d < 0 ? i + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / d)) : i;
+  });
   const ints = beats.slice(1).map((b, i) => b - beats[i]).sort((a, b) => a - b), med2 = ints[Math.floor(ints.length / 2)];
   let sx = 0, sy = 0, sxx = 0, sxy = 0;
   const nb = beats.length;
-  beats.forEach((b, i) => {
+  beatsF.forEach((b, i) => {
     sx += i;
     sy += b;
     sxx += i * i;
     sxy += i * b;
   });
   const slope = (nb * sxy - sx * sy) / (nb * sxx - sx * sx);
-  const gbpm = 60 * FPS / (Number.isFinite(slope) && slope > 0 ? slope : med2);
+  const slopeBpm = 60 * FPS / (Number.isFinite(slope) && slope > 0 ? slope : med2), gbpm = Math.abs(slopeBpm / rb - 1) < 0.01 ? rb : slopeBpm;
   grid.tempo.global_bpm = Math.round(gbpm * 100) / 100;
   const at = (a, i) => {
     let m = 0;
@@ -597,7 +625,7 @@ function analyseBeatgrid(input, sampleRate) {
   const sc = [0, 1, 2, 3].map(phaseScore), order = [0, 1, 2, 3].sort((a, b) => sc[b] - sc[a]);
   const phase = order[0];
   grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sc[order[0]] - sc[order[1]]) / 0.25)) * 100) / 100;
-  const smax = Math.max(...strength) || 1, tms = beats.map((b) => (b * HOP2 + N2 / 2) / SR - ONSET_LAG);
+  const smax = Math.max(...strength) || 1, tms = beatsF.map((b) => (b * HOP2 + N2 / 2) / SR - ONSET_LAG);
   grid.beat_events = tms.map((t, i) => {
     const bi = i - phase;
     return { time_seconds: Math.round(t * 1e3) / 1e3, source_sample: Math.round(t * sampleRate), beat_index: i, bar_index: Math.floor(bi / 4), beat_in_bar: (bi % 4 + 4) % 4 + 1, confidence: Math.round(Math.min(1, strength[i] / smax) * 100) / 100, source: "algorithm" };
@@ -620,7 +648,7 @@ function analyseBeatgrid(input, sampleRate) {
     const m = pts2.length, sl = (m * d - a * b) / (m * c - a * a);
     return { sl, ic: (b - sl * a) / m };
   };
-  let pts = beats.map((b, i) => [i, b]);
+  let pts = beatsF.map((b, i) => [i, b]);
   let ln = fitLine(pts);
   const per = slope;
   pts = pts.filter(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) < 0.25 * per);
