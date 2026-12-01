@@ -2,7 +2,8 @@ import { registerLaneModule, type LaneModule, type LanePorts, type LaneTimeline 
 import type { AutomationLane, LaneDeck, LanePoint } from '../lanes';
 import { scheduleParamFromPoints, targetDecks } from './helpers';
 
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+/** Ibrahim 8:10 PM, confirmed 8:31 PM: a transition never moves a deck's volume. Whatever a lane holds, the fader stays at 1; elements leave through the EQ and filter lanes. */
+export const lockedVolume = (_v: number) => 1;
 
 export const volumeLaneModule: LaneModule = {
     control: 'volume',
@@ -10,7 +11,7 @@ export const volumeLaneModule: LaneModule = {
         for (const d of targetDecks(ports, lane.deck)) {
             scheduleParamFromPoints(d.gain.gain, lane.points, timeline, {
                 stepRampSec: 0.004,
-                map: clamp01,
+                map: lockedVolume,
             });
         }
     },
@@ -22,8 +23,8 @@ export const volumeLaneModule: LaneModule = {
         const L = Math.max(1, Math.round(lengthBeats));
         return Array.from({ length: L + 1 }, (_, i) => {
             const u = i / L;
-            const v = deck === 'B' ? Math.sin(u * Math.PI / 2) : Math.cos(u * Math.PI / 2);
-            return { beat: i, value: Math.round(v * 1000) / 1000, curve: 'linear' };
+            void u; void deck;
+            return { beat: i, value: 1, curve: 'linear' };
         });
     },
 };

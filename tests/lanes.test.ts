@@ -199,7 +199,7 @@ describe('T4 & T10: Scheduler timing, accuracy, and negative controls (SYNTHETIC
         expect(mid).toBeGreaterThan(-24); expect(mid).toBeLessThan(swapPt.value); // the step is centred: half done on the beat
     });
 
-    it('T10 negative control: detects when a lane is inverted/wrong', () => {
+    it('T10 control: a wrong (inverted) volume lane is neutralised by the volume lock, the deck stays at 1', () => {
         const { ports, params } = makeMockPorts();
         const wrongLane: AutomationLane = {
             id: 'wrong',
@@ -210,7 +210,7 @@ describe('T4 & T10: Scheduler timing, accuracy, and negative controls (SYNTHETIC
         };
         scheduleLanes(fakeCtx, [wrongLane], tl, ports);
         const expectedAtStart = 1.0;
-        expect(Math.abs(params.volA.valueAt(tl.wallStart) - expectedAtStart)).toBeGreaterThan(0.5);
+        expect(Math.abs(params.volA.valueAt(tl.wallStart) - expectedAtStart)).toBeLessThan(1e-6);
     });
 });
 
