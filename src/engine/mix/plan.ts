@@ -1,5 +1,5 @@
 import type { AnalysisObject } from '../core/analysisobject';
-import { peelCurves, DEFAULT_CUT_ENDS, RAMP_BEATS, cutStarts } from './curves';
+import { peelCurves, compensate, DEFAULT_CUT_ENDS, RAMP_BEATS, cutStarts } from './curves';
 import { predictedLevel, worstDipDb } from './level';
 import { planSync } from './sync';
 import type { Band, BeatBands, MixPlan, MixRefusal } from './types';
@@ -19,8 +19,8 @@ export function planMix64(A: AnalysisObject, B: AnalysisObject, bands?: { A: Bea
     if (sync.foldedB !== 'none') warnings.push(`B tempo folded by ${sync.foldedB}-time to ${(sync.rateB).toFixed(3)}x`);
     if (Math.abs(sync.rateB - 1) > 0.08) warnings.push(`B is stretched ${((sync.rateB - 1) * 100).toFixed(1)}%: key-lock quality matters, check by ear`);
     let order: Band[] = ORDERS[0], dip: number | null = null;
-    if (bands) { const c = chooseOrder(bands.A, bands.B); order = c.order; dip = c.dipDb; if (dip < -3) warnings.push(`predicted level dip ${dip.toFixed(1)} dB (model, not a render): check by ear`); }
+    if (bands) { const c = chooseOrder(bands.A, bands.B); order = c.order; dip = worstDipDb(predictedLevel(compensate(peelCurves(order), bands.A, bands.B), bands.A, bands.B)); if (dip < -3) warnings.push(`predicted level dip ${dip.toFixed(1)} dB (model, not a render): check by ear`); }
     else warnings.push('no band energies given: leaving order is the default (highs, mids, bass last), level dip not predicted');
-    return { ok: true, sync, curves: peelCurves(order), order, cutStartBeats: cutStarts(), cutEndBeats: DEFAULT_CUT_ENDS, predictedWorstDipDb: dip, warnings };
+    return { ok: true, sync, curves: bands ? compensate(peelCurves(order), bands.A, bands.B) : peelCurves(order), order, cutStartBeats: cutStarts(), cutEndBeats: DEFAULT_CUT_ENDS, predictedWorstDipDb: dip, warnings };
 }
 export { RAMP_BEATS };

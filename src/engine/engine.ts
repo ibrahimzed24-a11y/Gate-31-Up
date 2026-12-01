@@ -149,7 +149,7 @@ export class Engine {
     setKey: string | null = null;
     setSetKey(k: string | null) { this.setKey = k; if (!this.ctx) return; for (const d of this.decks) d.applyKeyShift(); }
     needShift(rate: number) { return this.keyLock && this.shifterOk && Math.abs(rate - 1) > 0.002; }
-    /** when on, cue points snap to the beat grid (Mixxx-style quantize) */
+    /** when on, cue points snap to the beat grid */
     quantize = true;
     setQuantize(on: boolean) { this.quantize = on; try { localStorage.setItem('gate31.quantize', on ? '1' : '0'); } catch { /* blocked */ } }
     setKeyLock(on: boolean) { this.keyLock = on; for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) l.applyShift(); }

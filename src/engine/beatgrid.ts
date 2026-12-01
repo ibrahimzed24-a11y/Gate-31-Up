@@ -1,5 +1,5 @@
 // Beatgrid analyzer (Phase 1). Written for Gate 31 from published methods (onset strength, autocorrelation tempo, dynamic-programming beat tracking as described by Ellis 2007).
-// No code copied from Essentia, librosa or Mixxx. Pure functions: runs in a Web Worker, never in the audio thread.
+// No code copied from other analyzers. Pure functions: runs in a Web Worker, never in the audio thread.
 export interface BeatEvent { time_seconds: number; source_sample: number; beat_index: number; bar_index: number; beat_in_bar: number; confidence: number; source: 'algorithm' | 'manual' | 'corrected' }
 import { drumBackedSpans } from '../analysis/drumlock';
 import { repairIfSafe, PulseRepairInfo } from '../analysis/combpulse';

@@ -1,7 +1,7 @@
 import type { TrackMeta } from './engine';
 import { mapTrack } from './position';
 // Intro / outro markers drive the blend length (research item 10). Pure analysis on TrackMeta (peaks at 100/s and the phrase map), no audio.
-// Markers: first and last sound above -60 dBFS (as Mixxx does), intro end = first phrase that is neither 'intro' nor 'build', outro start = start of the final run of 'breakdown'/'outro' phrases that ends in an outro.
+// Markers: first and last sound above -60 dBFS, intro end = first phrase that is neither 'intro' nor 'build', outro start = start of the final run of 'breakdown'/'outro' phrases that ends in an outro.
 export const SOUND_FLOOR = 0.001; // -60 dBFS
 export function soundBounds(m: TrackMeta): { first: number; last: number } | null {
     const hi = m.hi; if (!hi || !hi.length) return null; let a = -1, z = -1;

@@ -1,0 +1,24 @@
+name: release-mac-x64
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'release tag, e.g. rc-21', required: true }
+jobs:
+  build:
+    runs-on: macos-latest   # arm64 runner, cross-builds the Intel (x64) app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run export:electron
+      - run: npx electron-builder --mac --x64 --publish never
+      - name: checksums
+        run: cd dist-desktop && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
+      - name: publish to Gate-31-Releases
+        env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
+        run: |
+          gh release create "${{ inputs.tag }}" dist-desktop/*.dmg dist-desktop/*.zip dist-desktop/SHA256SUMS.txt \
+            --repo "${{ github.repository_owner }}/Gate-31-Releases" --title "Gate 31 ${{ inputs.tag }} (macOS Intel, unsigned)" \
+            --notes "Unsigned macOS x64 build. First run: see FIRST-RUN.md in the source repo."

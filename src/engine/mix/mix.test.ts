@@ -16,7 +16,7 @@ function obj(bpm: number, bars: number, opts: { conf?: number; jitterMs?: number
 const tone = (hz: number, secs: number, amp = 0.5) => { const x = new Float32Array(SR * secs); for (let i = 0; i < x.length; i++) x[i] = amp * Math.sin(2 * Math.PI * hz * i / SR); return x; };
 describe('curves: fixed 64 bars, EQ cuts only', () => {
     it('is 64 bars = 256 beats', () => { expect(MIX_BARS).toBe(64); expect(MIX_BEATS).toBe(256); expect(peelCurves(['high', 'mid', 'low']).gainA.length).toBe(257); });
-    it('gains never move and B EQ never moves; A only goes down', () => { for (const o of [['high', 'mid', 'low'], ['low', 'mid', 'high']] as const) expect(onlyEqCutsOnA(peelCurves([...o]))).toBe(true); });
+    it('gains never move and B EQ never goes below 0 dB; A only goes down', () => { for (const o of [['high', 'mid', 'low'], ['low', 'mid', 'high']] as const) expect(onlyEqCutsOnA(peelCurves([...o]))).toBe(true); });
     it('A is fully cut at the end, both tracks full at the start, one band leaves at a time', () => {
         const c = peelCurves(['high', 'mid', 'low']);
         for (const b of ['low', 'mid', 'high'] as const) { expect(lerp(c.eqA[b], 0)).toBeCloseTo(0, 9); expect(lerp(c.eqA[b], 256)).toBe(CUT_DB); }

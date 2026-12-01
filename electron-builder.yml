@@ -7,10 +7,25 @@ files:
   - out/**
   - electron/**
   - package.json
+  - LICENSE
+  - NOTICE
+extraResources:
+  - from: LICENSE
+    to: LICENSE
+  - from: NOTICE
+    to: NOTICE
+  - from: public/vendor/SignalsmithStretch.LICENSE.txt
+    to: licenses/SignalsmithStretch.LICENSE.txt
+  - from: node_modules/@fontsource-variable/montserrat/LICENSE
+    to: licenses/Montserrat.OFL.txt
 asar: true
 mac:
   category: public.app-category.music
-  target: [dmg, zip]
+  target:
+    - target: dmg
+      arch: [x64]
+    - target: zip
+      arch: [x64]
   icon: build/icon.png
   identity: null
 win:
