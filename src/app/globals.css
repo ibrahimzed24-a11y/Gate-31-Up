@@ -903,3 +903,11 @@ body { background: var(--bg); }
 .g-librow .g-trusts { flex-wrap: wrap !important; overflow: visible; white-space: normal; row-gap: 2px !important; }
 /* Live library rows (desktop): the row is 58 px so the trust chips fit under the name; the chip row keeps full opacity */
 .g-lib .g-list > .g-track .g-tt .g-trusts, .g-lib .g-list > .g-track .g-tt .g-trusts .g-trust { opacity: 1; overflow: visible; }
+
+/* rc-12: studio lane headers never overflow their 78px row (name, tempo line and trust chips were stacking over the next lane) */
+.g-tlh { overflow: hidden; }
+.g-tlhn { overflow: hidden; gap: 1px; }
+.g-tlhn .g-arrmeta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.g-tlhn .g-trusts { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 3px; max-height: 18px; }
+.g-tlhn .g-trusts .g-trust { white-space: nowrap; flex: none; }
+.g-tlhn .g-trusts .g-trust.lufs { display: none; }
