@@ -284,6 +284,8 @@ export function App() {
     useEffect(() => { try { const on = localStorage.getItem('g31-sync'); if (on !== null) setSyncOn(on === '1'); const kind = localStorage.getItem('g31-synckind'); if (kind === 'full' || kind === 'tempo') setSyncKind(kind); } catch { /* storage blocked */ } }, []);
     useEffect(() => { try { localStorage.setItem('g31-sync', syncOn ? '1' : '0'); localStorage.setItem('g31-synckind', syncKind); } catch { /* storage blocked */ } }, [syncOn, syncKind]);
     const meter = useRef<HTMLDivElement>(null);
+    const [buildSha, setBuildSha] = useState('...');
+    useEffect(() => { fetch('/api/version', { cache: 'no-store' }).then((r) => r.json()).then((j: { sha?: string }) => setBuildSha(j.sha || '?')).catch(() => setBuildSha('?')); }, []);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
     // a tab that stays open keeps its old code after a new deploy: compare the page script this tab loaded with the current one and offer a reload
     const [updateReady, setUpdateReady] = useState(false);
@@ -508,7 +510,7 @@ export function App() {
                 <button type="button" className="g-x" disabled={!has} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button>
                 <LoopBar slot={L} /></div>; })}</div></section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-        <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1></div>
+        <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1><small className="g-ver" title="Build you are running. If this is not the newest, reload." style={{ opacity: 0.7, fontSize: 11, marginLeft: 6 }}>build {buildSha}</small></div>
             <div className="g-topr"><div className="g-modetabs" role="tablist" aria-label="App mode"><button type="button" role="tab" aria-selected={mode === 'live'} className={'g-btn tiny' + (mode === 'live' ? ' on' : '')} onClick={() => setMode('live')}>LIVE</button><button type="button" role="tab" aria-selected={mode === 'studio'} className={'g-btn tiny' + (mode === 'studio' ? ' on' : '')} onClick={() => setMode('studio')}>STUDIO</button></div><button type="button" className="g-btn tiny" aria-expanded={setOpen} onClick={() => setSetOpen(true)}>Settings</button><button type="button" className="g-btn tiny" aria-label="Help" title="Help: mixing help and the quick guide" aria-expanded={mixHelpOpen} onClick={() => setMixHelpOpen(true)}>?</button><label className="g-theme"><span className="g-klabel">{theme === 'dark' ? 'DARK' : 'LIGHT'}</span><button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" className={'g-switch' + (theme === 'dark' ? ' on' : '')} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><i /></button></label></div></div>
         {updateReady && <div className="g-status g-update" role="status">A new version of Gate 31 is ready. <button type="button" className="g-btn tiny" onClick={() => location.reload()}>Reload now</button></div>}
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
@@ -534,6 +536,11 @@ export function App() {
             <div className="g-sync"><span className="g-klabel">AUTO-SYNC</span>
                 <button type="button" role="switch" aria-checked={syncOn} aria-label="Auto-sync (live)" className={'g-switch' + (syncOn ? ' on' : '')} onClick={() => setSyncOn(!syncOn)}><i /></button>
                 <select value={syncKind} disabled={!syncOn} onChange={(e) => setSyncKind(e.target.value as 'full' | 'tempo')} aria-label="Auto-sync mode (live)"><option value="full">Tempo + beat</option><option value="tempo">Tempo only</option></select></div>
+            <div className="g-sync"><span className="g-klabel" title="Matches tempo and snaps the beat of the deck you start to the deck already playing">BEAT MATCH</span>
+                <span className={'g-chip' + (syncOn ? ' on' : '')}>{syncOn ? (syncKind === 'full' ? 'automatic: tempo + beat' : 'automatic: tempo only') : 'off'}</span>
+                <button type="button" className="g-btn tiny" title="Match deck B to deck A now (tempo and beat)" onClick={() => { if (!engine.ready) { setStatus('Load two tracks first.'); return; } const r = engine.decks[1].sync(engine.decks[0]); setStatus(r || 'Deck B matched to deck A (tempo and beat).'); }}>Match now</button></div>
+            <div className="g-sync"><span className="g-klabel" title="Beat grid found automatically when a track is imported">BEAT GRID</span>
+                {[0, 1].map((di) => { const gm = engine.ready ? engine.decks[di].meta : null; return <span key={di} className={'g-chip' + (gm?.grid ? ' on' : '')}>{'AB'[di]}: {gm ? (gm.grid ? `${gm.bpm.toFixed(1)} BPM, ${Math.round(gm.grid.overall_confidence * 100)}%` : 'analysing') : 'empty'}</span>; })}</div>
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
         </section>
