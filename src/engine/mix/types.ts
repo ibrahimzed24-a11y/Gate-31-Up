@@ -26,5 +26,13 @@ export interface MixPlan {
     ok: true; sync: MixSyncPlan; curves: MixCurves; order: Band[]; cutStartBeats: number[]; cutEndBeats: number[];
     /** predicted summed level from the band energies; null when no audio was given */
     predictedWorstDipDb: number | null; warnings: string[];
+    /** key / energy compatibility with its confidence; score null when nothing could be scored */
+    compat: import('./compat').Compat;
+    /** grid confidence of the weaker track, 0..1 */
+    confidence: number;
+    /** where A's bass leaves (middle of its low cut), in the 64-bar window and in A's source samples */
+    bassSwap: { beat: number; bar: number; sampleA: number };
+    /** short plain-words reasons for the choices */
+    explanation: string[];
 }
 export interface MixRefusal { ok: false; reason: string }

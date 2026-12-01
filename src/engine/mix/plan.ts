@@ -3,8 +3,16 @@ import { peelCurves, compensate, MAX_LIFT_DB, DEFAULT_CUT_ENDS, RAMP_BEATS, cutS
 import { predictedLevel, predictedLevelX, worstDipDb, pairBands } from './level';
 import { renderWindow, renderedWorstDipDb } from './render';
 import { planSync } from './sync';
+import { compatibility } from './compat';
+import type { MixSyncPlan } from './types';
 import { MIX_BEATS, type Band, type BeatBands, type MixPlan, type MixRefusal } from './types';
 export const MAX_BEAT_ERROR_MS = 10;
+function extras(A: AnalysisObject, B: AnalysisObject, sync: MixSyncPlan, order: Band[]) {
+    const compat = compatibility(A, B), li = order.indexOf('low'), beat = DEFAULT_CUT_ENDS[li] - RAMP_BEATS / 2, spb = (60 / sync.bpmA) * sync.sampleRate;
+    const confidence = Math.min(A.tempo.confidence ?? 0, A.beatgrid.confidence ?? 0, B.tempo.confidence ?? 0, B.beatgrid.confidence ?? 0);
+    const explanation = [`64 bars, both tracks together, A leaves ${order.join(' then ')} by EQ cuts only`, `bass swap at bar ${beat / 4 + 1} (beat ${beat}) of the window`, `tempo: B at ${(sync.rateB).toFixed(4)}x to match ${sync.bpmA.toFixed(2)} BPM, measured beat error max ${sync.maxBeatErrorMs.toFixed(2)} ms`, `key: ${compat.key.why}`, `energy: ${compat.energy.why}`, ...compat.notes];
+    return { compat, confidence, bassSwap: { beat, bar: beat / 4 + 1, sampleA: Math.round(sync.startSampleA + beat * spb) }, explanation };
+}
 const ORDERS: Band[][] = [['high', 'mid', 'low'], ['mid', 'high', 'low'], ['high', 'low', 'mid'], ['mid', 'low', 'high'], ['low', 'high', 'mid'], ['low', 'mid', 'high']];
 /** Choose the order A's bands leave in: the one with the smallest predicted level dip. Ties keep the first (highs, mids, bass last). Needs per-beat band energy of both windows. */
 export function chooseOrder(A: BeatBands, B: BeatBands, C?: { low: number[]; mid: number[]; high: number[] }): { order: Band[]; dipDb: number } {
@@ -22,7 +30,8 @@ export function planMix64(A: AnalysisObject, B: AnalysisObject, bands?: { A: Bea
     let order: Band[] = ORDERS[0], dip: number | null = null;
     if (bands) { const c = chooseOrder(bands.A, bands.B); order = c.order; dip = worstDipDb(predictedLevel(compensate(peelCurves(order), bands.A, bands.B), bands.A, bands.B)); if (dip < -3) warnings.push(`predicted level dip ${dip.toFixed(1)} dB (model, not a render): check by ear`); }
     else warnings.push('no band energies given: leaving order is the default (highs, mids, bass last), level dip not predicted');
-    return { ok: true, sync, curves: bands ? compensate(peelCurves(order), bands.A, bands.B) : peelCurves(order), order, cutStartBeats: cutStarts(), cutEndBeats: DEFAULT_CUT_ENDS, predictedWorstDipDb: dip, warnings };
+    const ex = extras(A, B, sync, order); if (ex.compat.notes.some((n) => /clash/.test(n))) warnings.push('key clash between the tracks');
+    return { ok: true, sync, curves: bands ? compensate(peelCurves(order), bands.A, bands.B) : peelCurves(order), order, cutStartBeats: cutStarts(), cutEndBeats: DEFAULT_CUT_ENDS, predictedWorstDipDb: dip, warnings, ...ex };
 }
 export { RAMP_BEATS };
 export const MAX_DIP_DB = 3, LIFT_RATIO = Math.pow(10, MAX_LIFT_DB / 10);
@@ -41,5 +50,5 @@ export function planMix64FromAudio(A: AnalysisObject, B: AnalysisObject, xA: Flo
     const lacking = lackingBands(bands.A, bands.B), b = best as { order: Band[]; dip: number };
     if (b.dip < -MAX_DIP_DB) return { ok: false, reason: `best of 6 leaving orders still dips ${b.dip.toFixed(1)} dB in the rendered output (limit ${MAX_DIP_DB} dB)${lacking.length ? '; track B lacks: ' + lacking.join(', ') : ''}` };
     const warnings = [...first.warnings.filter((w) => !/level dip/.test(w))]; if (lacking.length) warnings.push('track B is thin in: ' + lacking.join(', ') + '; those bands of A leave last');
-    return { ...first, order: b.order, curves: compensate(peelCurves(b.order), bands.A, bands.B, undefined, pb.C), predictedWorstDipDb: b.dip, warnings };
+    return { ...first, order: b.order, curves: compensate(peelCurves(b.order), bands.A, bands.B, undefined, pb.C), predictedWorstDipDb: b.dip, warnings, ...extras(A, B, base, b.order) };
 }
