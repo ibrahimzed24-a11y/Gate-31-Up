@@ -3,7 +3,7 @@ Copyright (C) 2026 Gate 31 (owner to confirm the copyright holder name)
 
 Gate 31 is free software under the GNU General Public License, version 3 or (at your option) any later version.
 
-This product includes third-party software. Entries below are the ones present in commit 7c4fb29. Entries for code taken from other projects are added here at intake (see docs/licence/INTAKE.md).
+This product includes third-party software. Entries below are the third-party pieces in this release. Entries for code taken from other projects are added here at intake (see docs/licence/INTAKE.md).
 
 ----
 Signalsmith Stretch (time-stretching and pitch-shifting)
