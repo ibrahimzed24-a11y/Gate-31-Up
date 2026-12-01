@@ -4,7 +4,7 @@ import { bandsPerBeat, predictedLevel, worstDipDb, deckCurves32, chooseSwapBeat,
 const SR = 8000, BL = 0.5;
 const tone = (hz: number, secs: number, amp = 0.5): AudioBuffer => { const x = new Float32Array(SR * secs); for (let i = 0; i < x.length; i++) x[i] = amp * Math.sin(2 * Math.PI * hz * i / SR); return { sampleRate: SR, length: x.length, duration: secs, numberOfChannels: 1, getChannelData: () => x } as unknown as AudioBuffer; };
 describe('R27 level never dips', () => {
-    const A = bandsPerBeat(tone(1000, 80), 0, BL, BEATS_32), B = bandsPerBeat(tone(60, 80), 0, BL, BEATS_32);
+    const A = bandsPerBeat(tone(1000, 160), 0, BL, BEATS_32), B = bandsPerBeat(tone(60, 160), 0, BL, BEATS_32);
     it('band split is right: bass tone is in low, 1 kHz tone is in rest', () => {
         expect(B.low[10]).toBeGreaterThan(B.mid[10] * 2); expect(A.mid[10]).toBeGreaterThan(A.low[10] * 3);
     });
@@ -16,6 +16,6 @@ describe('R27 level never dips', () => {
         expect(worstDipDb(predictedLevel(deckCurves32(c.swapBeat, c.closeStart, c.bLiftDb), A, B))).toBeGreaterThanOrEqual(-DIP_MAX_DB);
     });
     it('a pair that never dips keeps the swap on the last beat', () => {
-        const same = bandsPerBeat(tone(1000, 80), 0, BL, BEATS_32); const c = chooseSwapBeat(same, same); expect(c.swapBeat).toBe(SWAP_BEAT_32);
+        const same = bandsPerBeat(tone(1000, 160), 0, BL, BEATS_32); const c = chooseSwapBeat(same, same); expect(c.swapBeat).toBe(SWAP_BEAT_32);
     });
 });

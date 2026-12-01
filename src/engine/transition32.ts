@@ -5,10 +5,10 @@ import type { CurvePoint, DeckCurves, TransitionCurves, TransitionSpec } from '.
 //  Last beat of bar 32: lows swap: track 1 low closes, track 2 low opens.
 // Judgement calls (his words leave them open, marked): the volume ramp and the close-down use a smooth S-curve; "closed" = -40 dB (the app's existing low-kill level); the swap is a 1/16-beat ramp starting at the START of the last beat of bar 32 (beat 127 of 128).
 // Golden rule is NOT relaxed here: the whole 128-beat window must sit inside drum-backed spans of both tracks (see plainOnDrums / thirtyTwoBarOnDrums in autoset.ts).
-export const BARS_32 = 32, BEATS_32 = BARS_32 * 4, CLOSED_DB = -40, SWAP_BEAT_32 = BEATS_32 - 1, SWAP_RAMP_BEATS = 1 / 16;
+export const BARS_32 = 64, BEATS_32 = BARS_32 * 4, CLOSED_DB = -40, SWAP_BEAT_32 = BEATS_32 - 1, SWAP_RAMP_BEATS = 1 / 16;
 const ss = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 const per = (f: (b: number) => number): CurvePoint[] => Array.from({ length: BEATS_32 + 1 }, (_, b) => ({ beat: b, v: Math.round(f(b) * 1000) / 1000 }));
-export function deckCurves32(swapBeat: number = SWAP_BEAT_32, closeStart: number = 64, bLiftDb: number = 0): DeckCurves {
+export function deckCurves32(swapBeat: number = SWAP_BEAT_32, closeStart: number = 128, bLiftDb: number = 0): DeckCurves {
     const flat = (v: number) => per(() => v);
     const swapDown: CurvePoint[] = [{ beat: 0, v: 0 }, { beat: swapBeat, v: 0 }, { beat: swapBeat + SWAP_RAMP_BEATS, v: CLOSED_DB }, { beat: BEATS_32, v: CLOSED_DB }];
     const swapUp: CurvePoint[] = [{ beat: 0, v: CLOSED_DB }, { beat: swapBeat, v: CLOSED_DB }, { beat: swapBeat + SWAP_RAMP_BEATS, v: 0 }, { beat: BEATS_32, v: 0 }];
@@ -61,15 +61,15 @@ export function predictedLevel(d: DeckCurves, A: BeatBands, B: BeatBands, bTrimD
 /** worst drop in dB after bar 17 (beat 64) against the level at bar 17, smoothed over one bar so a single quiet beat does not count */
 export function worstDipDb(level: number[]): number {
     const bar = (b0: number) => level.slice(b0, b0 + 4).reduce((s, v) => s + v, 0) / 4, ref = bar(60) || 1e-12; let worst = 0;
-    for (let b = 64; b + 4 <= BEATS_32; b += 2) worst = Math.min(worst, 10 * Math.log10((bar(b) + 1e-12) / ref));
+    for (let b = 128; b + 4 <= BEATS_32; b += 2) worst = Math.min(worst, 10 * Math.log10((bar(b) + 1e-12) / ref));
     return worst;
 }
 /** pick how the hand-over runs. Preferred: the plain R25 shape (A's mids/highs start closing at bar 17, bass swap on the last beat). If the predicted level dips more than DIP_MAX_DB,
  *  the bass swap moves earlier and A's mids/highs hold until the swap, then fade, so A carries the sound until B's bass is in. Latest swap and earliest close start that fit win;
  *  if nothing fits, the smallest dip. */
 export function chooseHandover(A: BeatBands, B: BeatBands, bTrimDb = 0): { swapBeat: number; closeStart: number; bLiftDb: number; dipDb: number; ok: boolean } {
-    let best = { swapBeat: SWAP_BEAT_32, closeStart: 64, bLiftDb: 0, dipDb: -Infinity, ok: false };
-    for (const lift of BLIFTS) for (let s = SWAP_BEAT_32; s >= 64; s -= 4) for (let c = 64; c <= s; c += 4) {
+    let best = { swapBeat: SWAP_BEAT_32, closeStart: 128, bLiftDb: 0, dipDb: -Infinity, ok: false };
+    for (const lift of BLIFTS) for (let s = SWAP_BEAT_32; s >= 128; s -= 4) for (let c = 128; c <= s; c += 4) {
         const dip = worstDipDb(predictedLevel(deckCurves32(s, c, lift), A, B, bTrimDb));
         if (dip >= -DIP_MAX_DB) return { swapBeat: s, closeStart: c, bLiftDb: lift, dipDb: dip, ok: true };
         if (dip > best.dipDb) best = { swapBeat: s, closeStart: c, bLiftDb: lift, dipDb: dip, ok: false };
@@ -101,7 +101,7 @@ export function fitLevel32(spec: TransitionSpec, A: { buf: AudioBuffer; meta: { 
 // and loudest last, which is highs, mids, bass for most dance tracks; both tracks are at full from beat 0 (the loudness match makes them equal); the peel runs from beat 40 to
 // beat 120 in three equal steps of about 27 beats with a smooth edge, so the last 8 beats are track 2 alone.
 export type Band3 = 'high' | 'mid' | 'low';
-export const PEEL_START = 40, PEEL_END = 120;
+export const PEEL_START = 80, PEEL_END = 240;
 export function peelCurves32(order: Band3[] = ['high', 'mid', 'low']): DeckCurves {
     const flat = (v: number) => per(() => v), step = (PEEL_END - PEEL_START) / 3;
     const lane = (band: Band3): CurvePoint[] => { const i = order.indexOf(band), a = PEEL_START + i * step, b = a + step; return per((x) => CLOSED_DB * ss((x - a) / (b - a))); };

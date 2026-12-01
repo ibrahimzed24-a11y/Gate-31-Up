@@ -510,8 +510,8 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             {spec && effSpec && tl && itemA && itemB && <>
                 <div className="g-tpanel">
                 {!advanced && <section className="g-tcard g-simple" aria-label="This transition"><h3 className="g-tctitle">THIS TRANSITION</h3>
-                    <p className="g-simpletxt"><b>{spec.lengthBeats % 4 === 0 ? `${spec.lengthBeats / 4} bars` : `${spec.lengthBeats} beats`}.</b> {spec.curves.indep && spec.lengthBeats === 128
-                        ? 'The new track comes in quietly with its bass closed and gets louder over the first 16 bars. Over the last 16 bars the old track fades out, band by band. On the very last beat the bass changes hands.'
+                    <p className="g-simpletxt"><b>{spec.lengthBeats % 4 === 0 ? `${spec.lengthBeats / 4} bars` : `${spec.lengthBeats} beats`}.</b> {spec.curves.indep && spec.lengthBeats === 256
+                        ? 'Plan, 64 bars, no volume moves on either track. Both tracks play at full level the whole time. Bars 1-20: both play untouched. Bars 21-60: the old track gives up its highs first, then its mids, then its bass, one after another. Only one track has bass at the end, so the basses never fight. The old track is fully out by bar 64.'
                         : 'A blend between the two tracks, set by Gate 31 where both have drums.'}</p>
                     <p className="g-simplefacts">Tempo {spec.masterBpm.toFixed(1)} BPM · mix length {fmt(tl.duration)}</p>
                 </section>}
@@ -541,9 +541,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                         return <>
                             <div className="g-pickkinds" role="group" aria-label="Transition shape">{PICK_KINDS.map((k) => <button key={k} type="button" className={'g-btn g-pickkind' + (kind === k ? ' on' : '')} aria-pressed={kind === k} disabled={spec.locked}
                                 onClick={() => { const cur = spec.lengthBeats; const L2 = lengthsFor(k).includes(cur) ? cur : 16; stopPreview(); setSpec(applyPick(spec, k, L2, { a: itemA.meta, b: itemB.meta })); }}>{pickLabel(k)}</button>)}</div>
-                            <div className="g-picklens" role="group" aria-label="Transition length"><span className="g-klabel">LENGTH</span>{(kind ? lengthsFor(kind) : [8, 16, 32]).map((n) => { const f = lengthFits(n, spec.startBeatA, spec.bInBeat, totA, totB), on = !!kind && spec.lengthBeats === n;
-                                return <button key={n} type="button" className={'g-btn tiny' + (on ? ' on' : '')} aria-pressed={on} disabled={spec.locked || !kind || !f.ok} title={!kind ? 'Pick a shape first' : f.ok ? (n >= 64 ? `${lengthLabel(n)} (${n} beats)` : `${n} beats`) : f.why}
-                                    onClick={() => { if (!kind) return; stopPreview(); setSpec(applyPick(spec, kind, n, { a: itemA.meta, b: itemB.meta })); }}>{lengthLabel(n)}</button>; })}</div>
+                            <div className="g-picklens" role="group" aria-label="Transition length"><span className="g-klabel">LENGTH</span><span className="g-btn tiny on" aria-disabled="true">64 bars (fixed)</span></div>
                             {kind && <svg className="g-pickprev" viewBox="0 0 200 32" width="100%" height="32" role="img" aria-label="Volume of A and B across the transition"><path d={path(vA?.points)} fill="none" stroke="currentColor" opacity="0.5" strokeWidth="1.5" /><path d={path(vB?.points)} fill="none" stroke="var(--accent, #1fa8c9)" strokeWidth="1.5" /></svg>}
                             <div className="g-row"><button type="button" className="g-btn" disabled={!!busy} onClick={() => { if (playing) stopPreview(); else void play(0); }}>{busy ? 'PREPARING…' : playing ? 'STOP' : 'PLAY THIS TRANSITION'}</button><button type="button" className="g-btn" disabled={!!busy} onClick={() => void exportWav()}>EXPORT WAV</button></div>
                             {align && align !== 'pending' && <p className={'g-simplefacts g-align' + (align.measured && align.within10 ? ' ok' : ' check')} role="status">{alignText(align)}</p>}
