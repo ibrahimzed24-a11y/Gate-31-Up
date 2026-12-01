@@ -12,13 +12,14 @@ import { shapeFor } from '../engine/seamless';
 import { auditSet } from '../knowledge/audit';
 import { asTrack, trust, orderSet, setBpmFromFirst, pairReason, pairTransition, openerChoices, bigStretches, MAX_STRETCH_PCT } from '../engine/autoset';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
+import { bandLevel, shortJoinNote } from './arrangerDraw';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import type { Engine, TrackMeta } from '../engine/engine';
 import type { StudioHandle } from '../engine/studio';
 import {
-    TransitionSpec, TransitionCurves, StudioTrack, defaultSpec, evalCurve, xfadeGains, FX_DEFS, newTransId, savePreset,
+    TransitionSpec, TransitionCurves, StudioTrack, defaultSpec, evalCurve, FX_DEFS, newTransId, savePreset,
 } from '../engine/studio';
 import { onsetsIn, measurePhase } from '../engine/phaseoffline';
 import { timeline, prewarmStretch } from '../engine/studio';
@@ -36,26 +37,6 @@ const TAKES_KEY = 'gate31.studio.takes.v1';
 const jk = (j: { aTrackId: string; bTrackId: string }) => j.aTrackId + '|' + j.bTrackId;
 
 const fmt = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
-
-/** mini curve preview for a transition slot: the A-out / B-in gain shape across the blend */
-function MiniCurve({ spec }: { spec: TransitionSpec }) {
-    const W = 74, H = 30, N = 16;
-    const mk = (role: 'A' | 'B') => {
-        let d = '';
-        for (let i = 0; i <= N; i++) {
-            const b = (i / N) * Math.max(1, Math.round(spec.lengthBeats));
-            const x = evalCurve(spec.curves.xfade, b);
-            const g = role === 'A' ? xfadeGains(x).gA : xfadeGains(x).gB;
-            d += `${i === 0 ? 'M' : 'L'}${(4 + (i / N) * (W - 8)).toFixed(1)} ${(H - 5 - g * (H - 10)).toFixed(1)}`;
-        }
-        return d;
-    };
-    return <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="g-arrmini" aria-hidden>
-        <path d={mk('A')} fill="none" stroke="var(--wave)" strokeWidth={1.8} strokeLinecap="round" />
-        <path d={mk('B')} fill="none" stroke="var(--accent)" strokeWidth={1.8} strokeLinecap="round" />
-    </svg>;
-}
-
 
 /** waveform of the part of a track that actually plays in the set (source seconds from..to), drawn from the stored 100-per-second peaks */
 function Waveform({ hi, from, to, width, height, color, bands, gains, gainAt, gainSig, meta }: { hi: Float32Array; from: number; to: number; width: number; height: number; color: string; bands?: Bands; gains?: [number, number, number]; gainAt?: (srcSec: number) => [number, number, number]; gainSig?: string; meta: { bpm: number; firstBeat: number; grid?: { beat_events: { time_seconds: number; beat_in_bar: number; bar_index: number }[] } } }) {
@@ -113,28 +94,19 @@ function Waveform({ hi, from, to, width, height, color, bands, gains, gainAt, ga
     return <canvas ref={ref} className="g-clipwave" style={{ width, height }} />;
 }
 
-/** the crossfade drawn across the whole transition zone: A fades out, B fades in */
-function ZoneCurve({ spec, ca, cb }: { spec: TransitionSpec; ca: string; cb: string }) {
-    const N = 24;
-    const mk = (role: 'A' | 'B') => {
+/** What the transition does, drawn on the block: the volume of both tracks stays flat (no fade, no dip), so no volume curve is drawn.
+ *  The lines show the outgoing track's low (solid), mid (dashed) and high (dotted) bands being cut by EQ across the blend (full height = untouched). */
+function ZoneCurve({ spec, ca }: { spec: TransitionSpec; ca: string }) {
+    const N = 24, L = Math.max(1, Math.round(spec.lengthBeats));
+    const mk = (lane: 'eqLow' | 'eqMid' | 'eqHigh') => {
         let d = '';
-        for (let i = 0; i <= N; i++) {
-            const b = (i / N) * Math.max(1, Math.round(spec.lengthBeats));
-            const x = evalCurve(spec.curves.xfade, b);
-            const g = role === 'A' ? xfadeGains(x).gA : xfadeGains(x).gB;
-            d += `${i === 0 ? 'M' : 'L'}${(i / N * 100).toFixed(1)} ${(92 - g * 84).toFixed(1)}`;
-        }
+        for (let i = 0; i <= N; i++) d += `${i === 0 ? 'M' : 'L'}${(i / N * 100).toFixed(1)} ${(92 - bandLevel(spec, lane, (i / N) * L) * 84).toFixed(1)}`;
         return d;
     };
-    // the other drawn lanes that make this transition type different: filter amount (dashed) and where the low end hands over (tick)
-    const L = Math.max(1, Math.round(spec.lengthBeats));
-    let fd = '', fmax = 0; for (let i = 0; i <= N; i++) { const v = evalCurve(spec.curves.filter, (i / N) * L); fmax = Math.max(fmax, v); fd += `${i === 0 ? 'M' : 'L'}${(i / N * 100).toFixed(1)} ${(92 - v * 84).toFixed(1)}`; }
-    let swapX = -1; { let prev = evalCurve(spec.curves.eqLow, 0); for (let i = 1; i <= 48; i++) { const v = evalCurve(spec.curves.eqLow, (i / 48) * L); if (prev < 0.5 && v >= 0.5) { swapX = (i / 48) * 100; break; } prev = v; } }
     return <svg className="g-zcurve" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-        {swapX >= 0 && <line x1={swapX} x2={swapX} y1={6} y2={94} stroke="currentColor" strokeOpacity={0.45} strokeWidth={1.4} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-        {fmax > 0.05 && <path d={fd} fill="none" stroke="currentColor" strokeOpacity={0.6} strokeWidth={1.6} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
-        <path d={mk('A')} fill="none" stroke={ca} strokeWidth={2.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
-        <path d={mk('B')} fill="none" stroke={cb} strokeWidth={2.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+        <path d={mk('eqLow')} fill="none" stroke={ca} strokeWidth={2.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+        <path d={mk('eqMid')} fill="none" stroke={ca} strokeWidth={1.8} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />
+        <path d={mk('eqHigh')} fill="none" stroke={ca} strokeWidth={1.8} strokeDasharray="1.5 3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>;
 }
 
@@ -181,7 +153,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     const [query, setQuery] = useState('');
     const [genreSel, setGenreSel] = useState('');
     const [zoom, setZoom] = useState(1); const zoomRef = useRef(1); zoomRef.current = zoom;
-    const [curveLane, setCurveLane] = useState<'xfade' | 'filter' | 'eqLow' | 'eqMid' | 'eqHigh'>('xfade');
+    const [curveLane, setCurveLane] = useState<'filter' | 'eqLow' | 'eqMid' | 'eqHigh'>('eqLow');
     const pendScroll = useRef<number | null>(null);
     const edRef = useRef<{ kind: 'pt' | 'start' | 'end' | 'bass'; beat?: number; x0: number; orig: TransitionSpec; top: number; h: number } | null>(null);
     const [boxW, setBoxW] = useState(900);
@@ -698,9 +670,9 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                                 aria-label={`Transition ${k + 1}: ${j.lengthBeats} beats, ${j.fx.filter((f) => f.on).length} effects on. Tap to open the editor.`}
                                 style={{ left: x0, width: w, top: RULER_H + k * LANE_H + 2, height: LANE_H * 2 - 4 }}
                                 onClick={() => { setOpenJoin(k); if (w < 150) zoomToJoin(k); }}>
-                                <ZoneCurve spec={j} ca={laneColor(k)} cb={laneColor(k + 1)} />
+                                <ZoneCurve spec={j} ca={laneColor(k)} />
                                 {w > 40 && <span className="g-zlen">{takesFor(j).length > 1 ? `T${curTake(j) + 1} · ` : ''}{w > 70 ? `${j.lengthBeats / 4} BARS` : j.lengthBeats / 4}</span>}
-                                {w > 110 && <span className="g-ztype">{j.kindTitle || 'Crossfade'}</span>}
+                                {w > 110 && <span className="g-ztype">{j.kindTitle || 'Blend'}</span>}
                                 {w > 90 && <span className="g-arrchips">{j.fx.filter((f) => f.on).map((f, n) => <span key={n} className="g-arrchip">{FX_DEFS[f.type]?.label || f.type}</span>)}</span>}
                             </button>;
                         })}
@@ -753,7 +725,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                             const totA = m ? Math.floor((m.duration - m.firstBeat) / (60 / (m.bpm || 120))) : 64, maxL = Math.max(4, Math.min(64, totA - Math.round(j.startBeatA)));
                             const setLen = (L0: number) => { if (j.locked) return; const L = Math.max(4, Math.min(maxL, L0)); if (L === j.lengthBeats) return; editJoin(k, { ...j, lengthBeats: L, curves: resampleCurves(j.curves, L), bassSwapBeat: j.bassSwapBeat === undefined ? undefined : Math.max(1, Math.min(L, Math.round(j.bassSwapBeat * L / j.lengthBeats))) }); };
                             return <div className="g-zpill" style={{ left: x0 + 26, top: RULER_H + k * LANE_H + 8 }} role="group" aria-label="Length of this transition">
-                                <span>{j.lengthBeats / 4} bars (fixed 64)</span>
+                                <span style={j.lengthBeats < 256 ? { color: 'var(--warn, #c47f00)' } : undefined}>{j.lengthBeats / 4} bars{j.lengthBeats < 256 ? ' (short, not 64)' : ''}</span>
                             </div>;
                         })()}
                         {seekMark !== null && <div className="g-playhead g-pend" aria-hidden="true" style={{ left: seekMark * pps }} />}
@@ -768,7 +740,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             {autoRep && <section className="g-autorep" aria-label="Auto set result"><div className="g-autohead"><h4 className="g-tctitle">AUTO SET</h4>
                 <span className="g-autoact"><button type="button" className="g-btn tiny" onClick={() => { undo(); setAutoRep(null); }}>UNDO</button><button type="button" className="g-btn tiny" onClick={() => setAutoRep(null)}>CLOSE</button></span></div>
                 <p className="g-arrmeta">A first guess from tempo, key and loudness. Listen, then change anything by hand.</p>
-                <ol className="g-autolist">{autoRep.lines.map((l, n) => <li key={n}>{l}</li>)}</ol></section>}
+                <ol className="g-autolist">{autoRep.lines.map((l, n) => <li key={n}>{l}</li>)}</ol>
+                {joins.some((j) => j.lengthBeats < 256) && <p className="g-arrmeta" role="status">{shortJoinNote(joins)}</p>}</section>}
             {openJ !== null && joins[openJ] && (() => {
                 const k = openJ, j = joins[k], m = metas[k];
                 const totA = m ? Math.floor((m.duration - m.firstBeat) / (60 / (m.bpm || 120))) : 64;
@@ -780,7 +753,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 if (!advOpen) return null;
                 return <div className="g-tstrip" role="group" aria-label={`Controls for transition ${k + 1}`}>
                     <span className="g-tsgroup"><span className="g-klabel">LENGTH</span>
-                        <b className="g-tsval">64 bars (fixed)</b>
+                        <b className="g-tsval">{j.lengthBeats >= 256 ? '64 bars' : `${j.lengthBeats / 4} bars (short: not enough room for 64)`}</b>
                     </span>
                     <span className="g-tsgroup"><span className="g-klabel">STYLE</span>
                         <select className="g-tsselect" aria-label="Ready-made style" disabled={j.locked} value={curChain?.id ?? ''} onChange={(e) => { const c = CHAINS.find((x) => x.id === e.target.value); if (c) editJoin(k, { ...applyChain(j, c), kindTitle: c.name }); }}>
@@ -802,7 +775,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                 {([['transition', 'TRANSITIONS'], ['auto', 'AUTO'], ['decks', 'DECKS']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dock === k} className={'g-dtab' + (dock === k ? ' on' : '')} onClick={() => { setDock(k); setDockOpen(true); }}>{l}</button>)}
                 <span className="g-sp" />
                 {dock === 'transition' && advOpen && openJ !== null && joins[openJ] && <span className="g-curvepick" role="group" aria-label="Curve shown on the timeline">
-                    {([['xfade', 'VOLUME'], ['filter', 'FILTER'], ['eqLow', 'LOW'], ['eqMid', 'MID'], ['eqHigh', 'HIGH']] as const).map(([k, l]) => <button key={k} type="button" className={'g-btn tiny' + (curveLane === k ? ' on' : '')} aria-pressed={curveLane === k} onClick={() => setCurveLane(k)}>{l}</button>)}
+                    {([['filter', 'FILTER'], ['eqLow', 'LOW'], ['eqMid', 'MID'], ['eqHigh', 'HIGH']] as const).map(([k, l]) => <button key={k} type="button" className={'g-btn tiny' + (curveLane === k ? ' on' : '')} aria-pressed={curveLane === k} onClick={() => setCurveLane(k)}>{l}</button>)}
                     <button type="button" className="g-btn tiny" title="Zoom the timeline to this transition" onClick={() => zoomToJoin(openJ)}>FOCUS</button>
                     </span>}
                 {dock === 'transition' && openJ !== null && joins[openJ] && <span className="g-dockwho">{openJ + 1} · {plainName(metas[openJ]?.name ?? "")} → {plainName(metas[openJ + 1]?.name ?? "")}</span>}
