@@ -6,3 +6,7 @@ GiantSteps key set (604 Beatport previews, annotations from user corrections). 6
 Weak spot: major keys (93 tracks, 15%): 23 exact (Essentia bgate: 45).
 Confidence: calibrated on CV predictions. sure >= 0.70 -> 24.2% of tracks, 75.3% exact. check >= 0.47 -> 77.3% of tracks, 65.0% exact.
 Not compared: Essentia and libkeyfinder (harness bug / not built in time). Labels are noisy (forum corrections); synthetic tests are sanity only.
+
+Licence-clean fallback (tools/synth.ts: 700 synthetic 30 s EDM-like clips from our own generator, no third-party audio or labels), trained with tools/train.ts, tested on all 603 GiantSteps tracks (test only, never trained on):
+  weighted 0.571, exact 42.1%, majors 1/93 exact. (Own CV on the synthetic clips: 0.893, which says nothing about real music.)
+  Gap to the GiantSteps-trained model: -0.109 weighted (0.680 -> 0.571). Still above the old app detector (0.429) and Krumhansl (0.441).
