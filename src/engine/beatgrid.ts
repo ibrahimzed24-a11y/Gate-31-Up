@@ -55,16 +55,19 @@ export function onsetStrengthWithAux(x: Float32Array): { env: Float32Array; mid:
 export function onsetStrength(x: Float32Array): Float32Array { return onsetStrengthWithAux(x).env; }
 const FPS = SR / HOP; let ONSET_LAG = -0.0085; // measured: beats came out 8.5 ms early on synthetic tracks with known beat times
 export const _setLag = (v: number) => { ONSET_LAG = v; };
+const FAST_OCTAVE_MIN = 0.3;
 function tempoCandidates(env: Float32Array): { bpm: number; score: number }[] {
     const minLag = Math.floor(FPS * 60 / 200), maxLag = Math.ceil(FPS * 60 / 60), n = env.length, ac: number[] = [];
-    for (let l = 0; l <= maxLag + 2; l++) { let s = 0; for (let i = 0; i + l < n; i++) s += env[i] * env[i + l]; ac.push(s / Math.max(1, n - l)); }
+    for (let l = 0; l <= 4 * maxLag + 2 && l < n - 1; l++) { let s = 0; for (let i = 0; i + l < n; i++) s += env[i] * env[i + l]; ac.push(s / Math.max(1, n - l)); }
     const out: { bpm: number; score: number }[] = [];
     for (let l = minLag; l <= maxLag; l++) {
         if (!(ac[l] > ac[l - 1] && ac[l] >= ac[l + 1])) continue;
         // parabolic refinement of the peak lag
         const a = ac[l - 1], b = ac[l], c = ac[l + 1], d = a - 2 * b + c, off = d ? 0.5 * (a - c) / d : 0, lag = l + off, bpm = 60 * FPS / lag;
         const prior = Math.exp(-0.5 * (Math.log2(bpm / 120) / 0.9) ** 2); // mild preference for 120 BPM, wide so 90-170 are fine
-        out.push({ bpm, score: ac[l] * (0.5 + prior) });
+        // comb over the first four multiples of the beat lag: a true beat period repeats at 2x, 3x, 4x; a dotted (3:2) or half-speed pulse does not
+        let comb = 0, wsum = 0; for (let k = 1; k <= 4; k++) { const q = lag * k, q0 = Math.floor(q), v = q0 + 1 < ac.length ? ac[q0] * (1 - (q - q0)) + ac[q0 + 1] * (q - q0) : 0; comb += v / k ** 0.5; wsum += 1 / k ** 0.5; }
+        out.push({ bpm, score: (comb / wsum) * (0.5 + prior) });
     }
     return out.sort((p, q) => q.score - p.score);
 }
@@ -90,6 +93,8 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     let top = cands[0];
     // octave check: a pulse that looks like 60-79 BPM is usually the 2x tempo at half level (e.g. kick on every second beat). The slower one stays in the candidate list.
     if (top.bpm < 80) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= 0.3 * top.score); if (d) top = d; }
+    // octave check, fast side: a pulse of 82-92 BPM whose double (164-184) is also a strong pulse is usually fast dance music felt at the double (drum and bass); the slower one stays in the candidate list
+    if (top.bpm >= 82 && top.bpm <= 92) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= FAST_OCTAVE_MIN * top.score); if (d) top = d; }
     const alts = new Set<number>(); [top.bpm, top.bpm / 2, top.bpm * 2, ...cands.slice(1, 4).map((c) => c.bpm)].forEach((b) => { if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10); });
     grid.tempo.candidates_bpm = [...alts];
     const { beats, strength } = track(env, top.bpm); if (beats.length < 8) { grid.low_confidence_reasons.push('too few beats found'); return grid; }
