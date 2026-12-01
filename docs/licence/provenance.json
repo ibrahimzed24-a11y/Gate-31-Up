@@ -2,17 +2,154 @@
   "_doc": "Register of every third-party piece in or near the product. kind: copied (bytes/code taken), derived (translated or adapted from specific code), idea (behaviour or published method only, no code), dependency (installed package), data (dataset or trained weights). status: ok | needs-owner | blocked. Update with every intake; tests/licence/guard.test.ts reads this file.",
   "projectLicence": "GPL-3.0-or-later",
   "entries": [
-    { "id": "signalsmith-stretch", "kind": "copied", "path": "public/vendor/SignalsmithStretch.mjs", "origin": "npm signalsmith-stretch 1.3.2 (Signalsmith Audio)", "licence": "MIT", "headerInFile": false, "licenceFile": "public/vendor/SignalsmithStretch.LICENSE.txt", "noticeRequired": true, "status": "ok", "note": "MIT is GPL-3.0 compatible. Keep the copyright line and licence text in NOTICE. File is minified and carries no per-file header; the licence text sits in the sibling file, so it must ship in the installer." },
-    { "id": "montserrat", "kind": "dependency", "path": "node_modules/@fontsource-variable/montserrat", "origin": "Fontsource packaging of Montserrat (Julieta Ulanovsky)", "licence": "OFL-1.1", "noticeRequired": true, "status": "needs-owner", "note": "Font files are bundled into the build. OFL allows bundling with software if the OFL text and copyright are kept and the font is not sold on its own. Add to NOTICE and ship the OFL text. OFL is not a GPL licence but is accepted for font data bundled with GPL software." },
-    { "id": "electron", "kind": "dependency", "path": "electron", "origin": "Electron runtime", "licence": "MIT (Chromium and bundled libs carry their own, shipped as LICENSES.chromium.html)", "noticeRequired": true, "status": "ok", "note": "electron-builder packages LICENSE.electron.txt and LICENSES.chromium.html with the app; verify they are present in the built installer." },
-    { "id": "next-react", "kind": "dependency", "path": "next, react, react-dom, tslib, picocolors, source-map-js, semver", "origin": "npm", "licence": "MIT / 0BSD / ISC / BSD-3-Clause", "status": "ok", "note": "All GPL-3.0 compatible. Only needed in NOTICE if their code is shipped; static export ships bundled React runtime (MIT, attribution line required)." },
-    { "id": "sharp-libvips", "kind": "dependency", "path": "node_modules/@img/sharp-*, @img/sharp-libvips-*", "origin": "optional dependency of next (image optimisation)", "licence": "Apache-2.0 and LGPL-3.0-or-later (libvips)", "status": "ok", "note": "Not packaged: electron-builder files list is out/**, electron/**, package.json, and the Electron export sets images.unoptimized. Verify on the built installer that no libvips binary is inside the asar. Both licences are GPL-3.0 compatible anyway." },
-    { "id": "mixxx-silence-threshold", "kind": "idea", "path": "src/engine/sections.ts:4", "origin": "Mixxx (GPL-2.0-or-later) behaviour: first and last sound above -60 dBFS", "licence": "n/a (no code)", "status": "needs-owner", "note": "A comment names Mixxx. No code is taken. The owner rule says Mixxx notices live only in LICENSE/NOTICE, so decide whether to reword the comment (QA suggests: remove the name from code comments)." },
-    { "id": "mixxx-quantize", "kind": "idea", "path": "src/engine/engine.ts:152", "origin": "Mixxx quantize concept", "licence": "n/a (no code)", "status": "needs-owner", "note": "Same as above: comment only." },
-    { "id": "ellis-2007-beat-tracking", "kind": "idea", "path": "src/engine/beatgrid.ts", "origin": "Ellis, Beat Tracking by Dynamic Programming (2007), published method", "licence": "n/a (method, no code)", "status": "ok", "note": "Header says no code copied from Essentia, librosa or Mixxx. QA has not diffed against those repos (not available offline); statement is the author's, unverified." },
-    { "id": "librosa-essentia-madmom-refs", "kind": "idea", "path": "docs/knowledge/DJ-RULES.md, docs/ml/train_genre_model.py", "origin": "librosa (ISC), Essentia (AGPL-3.0), madmom (BSD code, CC BY-NC-SA models)", "licence": "reference only", "status": "needs-owner", "note": "train_genre_model.py imports librosa at training time only (dev tool, not shipped). Essentia is AGPL-3.0 and madmom's trained models are non-commercial: do not take code or models from either into the product." },
-    { "id": "chosic-genres", "kind": "data", "path": "src/knowledge/data/chosic-genres.json", "origin": "list scraped from chosic.com genre page (Spotify-derived tags grouped by Chosic)", "licence": "unknown", "status": "needs-owner", "note": "No licence found for this list. Facts such as genre names are not copyrightable, but the grouping and ordering are Chosic's work. Safest: keep only the genre names, regroup under our own taxonomy, or ask the site for permission." },
-    { "id": "genre-model-weights", "kind": "data", "path": "src/engine/genre_model.ts", "origin": "trained on 249 clips from the Free Music Archive (FMA); credits in docs/ml/fma-sample-credits.csv", "licence": "CC BY / CC BY-SA 3.0-4.0 clips (per credits file) and CC BY 4.0 metadata", "status": "needs-owner", "note": "Only numbers derived from the audio are kept, not the audio. Attribution is owed; whether BY-SA reaches model weights is an open legal question. Cover with a NOTICE credit line and the credits file in the release; consider a lawyer before selling." },
-    { "id": "mixxx-code-intake", "kind": "derived", "path": "(none yet)", "origin": "mixxxdj/mixxx", "licence": "GPL-2.0-or-later per LICENSE (verified, see AUDIT)", "status": "ok", "note": "No Mixxx code has arrived in this tree (commit 7c4fb29). Use docs/licence/INTAKE.md for each piece that does." }
+    {
+      "id": "signalsmith-stretch",
+      "kind": "copied",
+      "path": "public/vendor/SignalsmithStretch.mjs",
+      "origin": "npm signalsmith-stretch 1.3.2 (Signalsmith Audio)",
+      "licence": "MIT",
+      "headerInFile": false,
+      "licenceFile": "public/vendor/SignalsmithStretch.LICENSE.txt",
+      "noticeRequired": true,
+      "status": "ok",
+      "note": "MIT is GPL-3.0 compatible. Keep the copyright line and licence text in NOTICE. File is minified and carries no per-file header; the licence text sits in the sibling file, so it must ship in the installer."
+    },
+    {
+      "id": "montserrat",
+      "kind": "dependency",
+      "path": "node_modules/@fontsource-variable/montserrat",
+      "origin": "Fontsource packaging of Montserrat (Julieta Ulanovsky)",
+      "licence": "OFL-1.1",
+      "noticeRequired": true,
+      "status": "needs-owner",
+      "note": "Font files are bundled into the build. OFL allows bundling with software if the OFL text and copyright are kept and the font is not sold on its own. Add to NOTICE and ship the OFL text. OFL is not a GPL licence but is accepted for font data bundled with GPL software."
+    },
+    {
+      "id": "electron",
+      "kind": "dependency",
+      "path": "electron",
+      "origin": "Electron runtime",
+      "licence": "MIT (Chromium and bundled libs carry their own, shipped as LICENSES.chromium.html)",
+      "noticeRequired": true,
+      "status": "ok",
+      "note": "electron-builder packages LICENSE.electron.txt and LICENSES.chromium.html with the app; verify they are present in the built installer."
+    },
+    {
+      "id": "next-react",
+      "kind": "dependency",
+      "path": "next, react, react-dom, tslib, picocolors, source-map-js, semver",
+      "origin": "npm",
+      "licence": "MIT / 0BSD / ISC / BSD-3-Clause",
+      "status": "ok",
+      "note": "All GPL-3.0 compatible. Only needed in NOTICE if their code is shipped; static export ships bundled React runtime (MIT, attribution line required)."
+    },
+    {
+      "id": "sharp-libvips",
+      "kind": "dependency",
+      "path": "node_modules/@img/sharp-*, @img/sharp-libvips-*",
+      "origin": "optional dependency of next (image optimisation)",
+      "licence": "Apache-2.0 and LGPL-3.0-or-later (libvips)",
+      "status": "ok",
+      "note": "Not packaged: electron-builder files list is out/**, electron/**, package.json, and the Electron export sets images.unoptimized. Verify on the built installer that no libvips binary is inside the asar. Both licences are GPL-3.0 compatible anyway."
+    },
+    {
+      "id": "mixxx-silence-threshold",
+      "kind": "idea",
+      "path": "src/engine/sections.ts:4",
+      "origin": "Mixxx (GPL-2.0-or-later) behaviour: first and last sound above -60 dBFS",
+      "licence": "n/a (no code)",
+      "status": "needs-owner",
+      "note": "A comment names Mixxx. No code is taken. The owner rule says Mixxx notices live only in LICENSE/NOTICE, so decide whether to reword the comment (QA suggests: remove the name from code comments)."
+    },
+    {
+      "id": "mixxx-quantize",
+      "kind": "idea",
+      "path": "src/engine/engine.ts:152",
+      "origin": "Mixxx quantize concept",
+      "licence": "n/a (no code)",
+      "status": "needs-owner",
+      "note": "Same as above: comment only."
+    },
+    {
+      "id": "ellis-2007-beat-tracking",
+      "kind": "idea",
+      "path": "src/engine/beatgrid.ts",
+      "origin": "Ellis, Beat Tracking by Dynamic Programming (2007), published method",
+      "licence": "n/a (method, no code)",
+      "status": "ok",
+      "note": "Header says no code copied from Essentia, librosa or Mixxx. QA has not diffed against those repos (not available offline); statement is the author's, unverified."
+    },
+    {
+      "id": "librosa-essentia-madmom-refs",
+      "kind": "idea",
+      "path": "docs/knowledge/DJ-RULES.md, docs/ml/train_genre_model.py",
+      "origin": "librosa (ISC), Essentia (AGPL-3.0), madmom (BSD code, CC BY-NC-SA models)",
+      "licence": "reference only",
+      "status": "needs-owner",
+      "note": "train_genre_model.py imports librosa at training time only (dev tool, not shipped). Essentia is AGPL-3.0 and madmom's trained models are non-commercial: do not take code or models from either into the product."
+    },
+    {
+      "id": "chosic-genres",
+      "kind": "data",
+      "path": "src/knowledge/data/chosic-genres.json",
+      "origin": "list scraped from chosic.com genre page (Spotify-derived tags grouped by Chosic)",
+      "licence": "unknown",
+      "status": "needs-owner",
+      "note": "No licence found for this list. Facts such as genre names are not copyrightable, but the grouping and ordering are Chosic's work. Safest: keep only the genre names, regroup under our own taxonomy, or ask the site for permission."
+    },
+    {
+      "id": "genre-model-weights",
+      "kind": "data",
+      "path": "src/engine/genre_model.ts",
+      "origin": "src/engine/genre_model.ts (header: 249 tracks, 6 classes) trained from docs/ml/fma-sample-features.json: 430 clips from the Free Music Archive; every clip is listed in docs/ml/fma-sample-credits.csv",
+      "licence": "CC BY 3.0/4.0 (323 of 430 clips) and CC BY-SA 2.0-4.0 (107 of 430); none NonCommercial, none NoDerivatives (checked on the credits file, QA 2026-12-01)",
+      "status": "needs-owner",
+      "note": "Contrary to the worry that FMA clips were mostly NC/ND: the credits file has 0 NC/ND rows; selection code (docs/ml/sel.py tier()) rejects NC, ND and blank licences. Limits of this check: the licence strings are the uploaders' own as recorded in FMA metadata and were not re-verified track by track; the header says 249 tracks but the features file holds 430 and the training subset cannot be identified, so the whole 430 is treated as the worst case. Duties: attribution (ship the credits CSV and a NOTICE line, done in NOTICE.draft). BY-SA clips: ShareAlike covers adaptations; whether numeric features and weights count as an adaptation is unsettled in law; CC says BY-SA 4.0 may be adapted under GPLv3 but 3.0 and 2.0 are not on that list, so 3.0/2.0 clips (about 103) are the weaker part. Not legal advice. Safe route: retrain from BY and CC0 clips only (323 clips), or accept the risk."
+    },
+    {
+      "id": "mixxx-code-intake",
+      "kind": "derived",
+      "path": "(none yet)",
+      "origin": "mixxxdj/mixxx",
+      "licence": "GPL-2.0-or-later per LICENSE (verified, see AUDIT)",
+      "status": "ok",
+      "note": "No Mixxx code has arrived in this tree (commit 7c4fb29). Use docs/licence/INTAKE.md for each piece that does."
+    },
+    {
+      "id": "giantsteps-key-model",
+      "kind": "data",
+      "path": "src/engine/key/model.ts",
+      "origin": "weights trained on the GiantSteps key set (604 Beatport preview clips, annotations from user corrections; Knees et al., ISMIR 2015)",
+      "licence": "unclear: one catalogue lists CC BY-NC-SA (non-commercial) with copyrighted recordings, mirdata lists CC BY-SA 4.0 for the data; the dataset README fetched gives no licence line",
+      "status": "needs-owner",
+      "note": "Audio is Beatport previews (copyrighted, not redistributed here, only numbers kept). Sources: maru.audio/datasets/@giantsteps/giantsteps-key, mirdata.readthedocs.io giantsteps_key, github.com/GiantSteps/giantsteps-key-dataset. If the NC reading is right, selling weights trained on it is risky. Options: retrain on tracks the owner owns or CC0/CC BY audio, or get the dataset authors' written answer. Not legal advice."
+    },
+    {
+      "id": "giantsteps-genre-model",
+      "kind": "data",
+      "path": "src/engine/genre/model.ts, src/engine/genre/taxonomy.ts",
+      "origin": "genre labels (Beatport style) from the GiantSteps annotations; classifier trained by src/engine/genre/tools/train.ts",
+      "licence": "same as giantsteps-key-model",
+      "status": "needs-owner",
+      "note": "model.ts is currently null (no trained model shipped yet). Taxonomy ids use Beatport genre names as evaluation labels; names of genres are not copyrightable."
+    },
+    {
+      "id": "key-fft-chroma",
+      "kind": "idea",
+      "path": "src/engine/key/fft.ts, chroma.ts, classify.ts",
+      "origin": "standard radix-2 FFT, chroma folding, Krumhansl/Temperley profile ideas (published methods)",
+      "licence": "n/a (no code taken)",
+      "status": "ok",
+      "note": "Files carry no third-party header and no reference to Essentia, librosa, libkeyfinder or Mixxx. Analyzer says Essentia and libkeyfinder were only compared, not copied; QA has not diffed against them."
+    },
+    {
+      "id": "other-trained-weights",
+      "kind": "data",
+      "path": "src/engine/genre/model.ts (null), src/engine/key/model.ts",
+      "origin": "scan of the tree for model files, weight arrays and binary model formats (.onnx .tflite .pt .bin .npz .pkl .h5)",
+      "licence": "see giantsteps-key-model",
+      "status": "ok",
+      "note": "No binary model files anywhere. Trained numbers live only in genre_model.ts, key/model.ts and genre/model.ts (empty). Guard test fails if a new file with a trained-model header appears without a register entry."
+    }
   ]
 }

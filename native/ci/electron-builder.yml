@@ -6,6 +6,7 @@ files: ["src/**", "vendor/**", "package.json", "!src/ctxprobe.html", "!src/**/*-
 extraResources:
   - { from: ../LICENSE, to: LICENSE }
   - { from: ../NOTICE, to: NOTICE }
+  - { from: ../docs/ml/fma-sample-credits.csv, to: licenses/fma-sample-credits.csv }
   - { from: ../public/vendor/SignalsmithStretch.LICENSE.txt, to: licenses/SignalsmithStretch.LICENSE.txt }
   - { from: ../node_modules/@fontsource-variable/montserrat/LICENSE, to: licenses/Montserrat.OFL.txt }
 mac:

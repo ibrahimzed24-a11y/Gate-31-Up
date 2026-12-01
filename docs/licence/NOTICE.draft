@@ -28,7 +28,12 @@ React, React DOM (MIT, Copyright (c) Meta Platforms, Inc. and affiliates), Next.
 ----
 Genre classifier training data
 The on-device genre model (src/engine/genre_model.ts) was trained on audio-derived numbers from clips in the Free Music Archive (https://github.com/mdeff/fma, metadata CC BY 4.0). The clips were published under CC BY and CC BY-SA licences; the artists and titles are listed in docs/ml/fma-sample-credits.csv, which ships with the release. No audio is included in the product.
-(Status: needs owner decision, see provenance.json entry genre-model-weights.)
+The 430 candidate clips are BY or BY-SA only (no NonCommercial, no NoDerivatives). (Status: needs owner decision on the BY-SA 2.0/3.0 clips, see provenance.json entry genre-model-weights.)
+
+----
+Key and genre models
+The key detector weights (src/engine/key/model.ts) and genre labels come from the GiantSteps key dataset annotations and audio previews (Knees, Faraldo, Herrera, Vogl, Böck, Hörschläger, Le Goff, ISMIR 2015, https://github.com/GiantSteps/giantsteps-key-dataset). No audio is included.
+(Status: needs owner decision, licence terms unclear, see provenance.json entry giantsteps-key-model.)
 
 ----
 [Reserved: Mixxx-derived entries. Format per piece:

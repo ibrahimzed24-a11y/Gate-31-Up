@@ -10,6 +10,8 @@ files:
   - LICENSE
   - NOTICE
 extraResources:
+  - from: docs/ml/fma-sample-credits.csv
+    to: licenses/fma-sample-credits.csv
   - from: LICENSE
     to: LICENSE
   - from: NOTICE
