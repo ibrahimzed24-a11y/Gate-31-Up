@@ -15,7 +15,7 @@ export interface GenreAnalysis {
         subgenre: { id: string; name: string } | null;
         /** share of probability on genres of the primary's family: how sure the family is even when the leaf is not */
         familyConfidence: number;
-        verdict: 'sure' | 'check' | 'not sure' | 'unavailable';
+        verdict: 'sure' | 'check' | 'not sure' | 'unavailable'; /* 'unavailable' also means: audio outside what the model was trained on */
         /** descriptive tags from measured features, with the values behind them. Not validated against labels. */
         characteristics: string[];
         /** the features that moved the decision most, with measured values */
@@ -46,6 +46,10 @@ export function classifyFeatures(f: GenreFeatures, model: GenreModel | null = GE
     if (!model) return none();
     if (model.featureVersion !== GENRE_FEATURE_VERSION || model.featureNames.length !== f.values.length) throw new Error('genre model and feature extractor versions differ');
     const z = f.values.map((v, i) => Math.max(-6, Math.min(6, (v - model.mean[i]) / (model.sd[i] || 1))));
+    // out-of-distribution guard: the model only knows full-band music. If the track's features sit outside the range seen in training, abstain instead of guessing.
+    const meanAbsZ = z.reduce((a, v) => a + Math.abs(v), 0) / z.length, outFrac = z.filter((v) => Math.abs(v) > 4).length / z.length;
+    const fullBand = f.stats.midShare + f.stats.highShare >= 0.02;
+    if (meanAbsZ > model.ood.meanAbsZ || outFrac > model.ood.outFrac || !fullBand) { const r = none(); r.genre.evidence = [{ feature: !fullBand ? 'midShare+highShare' : meanAbsZ > model.ood.meanAbsZ ? 'meanAbsZ' : 'outFrac', value: +(!fullBand ? f.stats.midShare + f.stats.highShare : meanAbsZ > model.ood.meanAbsZ ? meanAbsZ : outFrac).toFixed(3), effect: 0 }]; return r; }
     const logits = model.W.map((w, c) => model.b[c] + w.reduce((a, wi, i) => a + wi * z[i], 0));
     const p = softmax(logits.map((l) => l / model.temperature));
     const order = p.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]);

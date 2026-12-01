@@ -75,6 +75,12 @@ const cal = logit(X, Y);
 for (const [name, t] of [['sure', sureAt], ['check', checkAt]] as const) { const ii = data.map((_, i) => i).filter((i) => cvConf[i] >= t); console.log(name, '>=', t, 'coverage', (ii.length / data.length).toFixed(3), 'exact acc', (ii.reduce((a, i) => a + Y[i], 0) / ii.length).toFixed(3)); }
 
 const final = fit(data, bestL2, 400); final.calibration = cal; final.sureAt = sureAt; final.checkAt = checkAt;
+if (process.env.EVAL_CACHE) {
+    const ev: any[] = JSON.parse(readFileSync(process.env.EVAL_CACHE, 'utf8')).filter((r: any) => parseKey(r.label) && r.f.voicedFrames >= 8);
+    let w = 0, ex = 0, majN = 0, majEx = 0;
+    for (const r of ev) { const ref = parseKey(r.label)!, fo = foldFeatures(r.f); const p = softmax(scoreHypotheses(fo.all12, fo.bass12, final)); const b = p.indexOf(Math.max(...p)); const s = mirexScore({ tonic: b % 12, mode: b >= 12 ? 'minor' : 'major' }, ref); w += s.score; if (s.kind === 'exact') ex++; if (ref.mode === 'major') { majN++; if (s.kind === 'exact') majEx++; } }
+    console.log(`TRAIN on ${process.env.TRAIN_NOTE || 'cache'} -> TEST on ${process.env.EVAL_CACHE}: weighted ${(w / ev.length).toFixed(4)} exact ${(ex / ev.length).toFixed(4)} majors exact ${majEx}/${majN} n=${ev.length}`);
+}
 const r5 = (a: number[]) => a.map((v) => +v.toFixed(5));
 writeFileSync(outModel, `// Trained by tools/train.ts on the GiantSteps key set (${data.length} tracks, 5-fold CV weighted ${(wsum / data.length).toFixed(3)}, exact ${((kinds.exact || 0) / data.length).toFixed(3)}). Do not edit by hand.
 export interface KeyModel { version: string; W: number[][]; V: number[][]; bias: number[]; calibration: { w: number[]; b: number }; sureAt: number; checkAt: number; gate: { minVoicedFrames: number; minEnergyAbove100: number; minPeaksPerFrame: number; minTonalRatio: number } }
