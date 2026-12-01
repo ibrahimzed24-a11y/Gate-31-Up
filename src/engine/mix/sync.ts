@@ -8,6 +8,13 @@ export function foldRatio(bpmA: number, bpmB: number): { rate: number; fold: 'no
     while (r < 0.75) { r *= 2; fold = 'double'; }
     return { rate: r, fold };
 }
+/** longest drumless gap (in beats) that is bridged: 16 beats = 4 bars, about 7.6 s at 127 BPM. A DJ can cover that with a click on tempo, and the grid is one straight line (variable tempo is already refused), so the beat comes back on the same phase. Longer breaks still split the span. */
+export const MAX_BRIDGE_GAP_BEATS = 16;
+export function bridgeSpans(spans: { from: number; to: number }[], bpm: number): { from: number; to: number }[] {
+    const maxGap = MAX_BRIDGE_GAP_BEATS * 60 / bpm, out: { from: number; to: number }[] = [];
+    for (const s of [...spans].sort((a, b) => a.from - b.from)) { const l = out[out.length - 1]; if (l && s.from - l.to <= maxGap) l.to = Math.max(l.to, s.to); else out.push({ ...s }); }
+    return out;
+}
 const inSpans = (spans: { from: number; to: number }[], a: number, b: number) => spans.some((s) => s.from <= a && s.to >= b);
 interface G { beats: number[]; downs: number[]; bpm: number; sr: number; conf: number; spans: { from: number; to: number }[] | null; dur: number }
 function grab(o: AnalysisObject, name: string): G | MixRefusal {
@@ -17,7 +24,7 @@ function grab(o: AnalysisObject, name: string): G | MixRefusal {
     if (conf < MIN_CONFIDENCE) return { ok: false, reason: `${name}: grid confidence ${conf.toFixed(2)} is below ${MIN_CONFIDENCE}; not mixing on a guess` };
     if (o.tempo.value.variable) return { ok: false, reason: `${name}: variable tempo, fixed 64-bar mix not attempted` };
     if (o.beatgrid.value.beatsPerBar !== 4) return { ok: false, reason: `${name}: meter is ${o.beatgrid.value.beatsPerBar}/4, only 4/4 is supported` };
-    return { beats: o.beatgrid.value.beatsSamples, downs: o.beatgrid.value.downbeatSamples, bpm: o.tempo.value.bpm, sr: o.sampleRate, conf, spans: o.mixRegions.value?.drumSpansSec ?? null, dur: o.durationSec };
+    return { beats: o.beatgrid.value.beatsSamples, downs: o.beatgrid.value.downbeatSamples, bpm: o.tempo.value.bpm, sr: o.sampleRate, conf, spans: o.mixRegions.value?.drumSpansSec ? bridgeSpans(o.mixRegions.value.drumSpansSec, o.tempo.value.bpm) : null, dur: o.durationSec };
 }
 /** index in beats[] of a downbeat sample, or -1 */
 const beatIdx = (g: G, s: number) => g.beats.indexOf(s);
