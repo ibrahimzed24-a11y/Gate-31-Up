@@ -3,6 +3,8 @@ import { xfadeFix, statusWithPin, PIN_MS, PinnedNotice } from '../engine/xfadefi
 let pinned: PinnedNotice | null = null;
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelpersSettings } from './HelpersSettings';
+import { LatencyPanel } from './panels/Panels';
+import { snapshotFromContext } from './panels/model';
 import { midi, targets, actions } from '../engine/midi';
 import { perf } from '../engine/perf';
 import { STATUS_LABEL } from '../engine/profile';
@@ -604,6 +606,7 @@ export function App() {
         {setOpen && <div className="g-set-bg" role="dialog" aria-modal="true" aria-label="Settings"><div className="g-set">
             <div className="g-set-top"><span className="g-ptitle">SETTINGS</span><button type="button" className="g-x" onClick={() => setSetOpen(false)}>Close</button></div>
             <HelpersSettings />
+            <LatencyPanel snap={snapshotFromContext((engine as unknown as { ctx?: AudioContext }).ctx, null)} />
             <section className="g-set-sec"><span className="g-ptitle">BACKUP</span>
                 <div className="g-set-row"><span className="g-klabel" title="One JSON file with your tracks' analysis, crates and settings. Tick the box to include the audio files too (large file).">LIBRARY BACKUP</span>
                     <label className="g-hpk"><input type="checkbox" checked={bkAudio} aria-label="Include audio files in backup" onChange={(e) => setBkAudio(e.target.checked)} /><span className="g-klabel">INCLUDE AUDIO</span></label>

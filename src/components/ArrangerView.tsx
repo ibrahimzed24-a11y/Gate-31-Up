@@ -13,6 +13,8 @@ import { auditSet } from '../knowledge/audit';
 import { asTrack, trust, orderSet, setBpmFromFirst, pairReason, pairTransition, openerChoices, bigStretches, MAX_STRETCH_PCT } from '../engine/autoset';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { bandLevel, shortJoinNote } from './arrangerDraw';
+import { GenrePanel, GridPanel, CuePanel, PlanPanel } from './panels/Panels';
+import { buildAnalysisObject } from '../engine/core/analysisobject';
 import { PluginPanel } from './PluginPanel';
 import { PLUGIN_ORDER, PLUGIN_DEFS } from '../engine/plugins';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
@@ -766,6 +768,14 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
                     </span>
                 </div>;
             })()}
+
+        {openJ !== null && joins[openJ] && metas[openJ] && metas[openJ + 1] && advOpen && (() => {
+            const sr = (engine as { ctx?: { sampleRate?: number } } | undefined)?.ctx?.sampleRate || 44100, A = buildAnalysisObject(metas[openJ], sr), B = buildAnalysisObject(metas[openJ + 1], sr);
+            return <details className="g-details" aria-label="Analysis details for this transition"><summary className="g-btn tiny">DETAILS: plan, genre, beat grid, cues</summary>
+                <PlanPanel spec={joins[openJ]} a={A} b={B} />
+                {[[A, metas[openJ]], [B, metas[openJ + 1]]].map(([o, m]) => <div key={(o as typeof A).trackId}><GenrePanel o={o as typeof A} /><GridPanel o={o as typeof A} /><CuePanel m={m as typeof metas[0]} sampleRate={sr} /></div>)}
+            </details>;
+        })()}
 
         {/* dock: everything you edit, inside the same screen */}
         <section className={'g-dock' + (dockOpen ? '' : ' collapsed')} aria-label="Studio editor dock" style={dockH ? { ['--dock-h' as string]: dockH + 'px' } : undefined}>
