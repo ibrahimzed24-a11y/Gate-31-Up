@@ -168,7 +168,7 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     grid.overall_confidence = Math.round((0.4 * reg + 0.35 * onset + 0.25 * margin) * 100) / 100;
     if (reg < 0.6) grid.low_confidence_reasons.push('beat spacing is uneven'); if (onset < 0.6) grid.low_confidence_reasons.push('weak transients at many beats'); if (margin < 0.3) grid.low_confidence_reasons.push('competing tempo candidates');
     if (grid.tempo.variable) grid.low_confidence_reasons.push(`tempo not steady: the beats drift up to ${grid.tempo.max_drift_ms} ms from a constant tempo, so a fixed grid will not stay on the beat`); if (grid.meter.downbeat_confidence < 0.3) grid.low_confidence_reasons.push('bar start (beat 1) is ambiguous');
-    try { const rp = repairIfSafe(input, sampleRate, grid.beat_events); grid.pulse_repair = rp.info; if (rp.info.status === 'applied') grid.beat_events = rp.beats.map((b) => b === undefined ? b : { ...b, source_sample: Math.round(b.time_seconds * sampleRate) }); } catch { /* repair is optional */ }
+    if (!beatsF0) try { const rp = repairIfSafe(input, sampleRate, grid.beat_events); grid.pulse_repair = rp.info; if (rp.info.status === 'applied') grid.beat_events = rp.beats.map((b) => b === undefined ? b : { ...b, source_sample: Math.round(b.time_seconds * sampleRate) }); } catch { /* repair is optional */ }
     try { grid.drum_spans = drumBackedSpans(input, sampleRate, grid.beat_events); } catch { /* no drum spans: transitions fall back to the trusted beats only */ }
     return grid;
 }
