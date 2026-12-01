@@ -155,27 +155,25 @@ export function thirtyTwoBarOnDrums(a: TrackMeta, b: TrackMeta, base: Transition
     return apply32({ ...base, ...p, name: '32-bar blend' });
 }
 /** the transition for one pair. Golden rule (Ibrahim): a transition happens only where BOTH tracks have drums on the beat. When no such spot exists the pair gets a plain crossfade and the text says so. */
-export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number, mode: '32bar' | 'classic' = '32bar'): { spec: TransitionSpec; what: string; onDrums: boolean | null } {
+/** Ibrahim, Dec 1 8:10-8:11pm (voice): every transition is 64 bars, nothing else. A join is never shorter. When no 64-bar window lies inside drum-backed spans of both tracks, the 64 bars still go in:
+ *  as late as A allows (A's last 256 beats), B from its first beat, and the text says it is NOT on drums. Only when A is shorter than 64 bars does the join shrink, and the text says so. */
+export function forced64(a: TrackMeta, b: TrackMeta, base: TransitionSpec, why: string): { spec: TransitionSpec; what: string; onDrums: boolean | null } {
+    const sa = blendSpans(a), sb = blendSpans(b), totA = a.bpm ? Math.floor((a.duration - a.firstBeat) / (60 / a.bpm)) : 0, totB = b.bpm ? Math.floor((b.duration - b.firstBeat) / (60 / b.bpm)) : 0;
+    const startBeatA = Math.max(0, totA - BEATS_32), room = totA - startBeatA, onD = sa && sb ? false : null as boolean | null;
+    const spec = apply32({ ...base, startBeatA, bInBeat: 0, name: '64-bar blend' });
+    if (room >= BEATS_32 && totB >= BEATS_32) return { spec, what: `64-bar blend, NOT on drums: no 64-bar spot with drums on the beat in both tracks (${why}). Listen to this one.`, onDrums: onD };
+    const L = Math.max(4, Math.min(BEATS_32, room, totB || BEATS_32));
+    return { spec: { ...spec, lengthBeats: L, curves: { ...spec.curves, indep: undefined } }, what: `only ${Math.floor(L / 4)} bars: the outgoing track has no room for 64 (${why}). Pick a longer track.`, onDrums: onD };
+}
+/** the transition for one pair: always 64 bars (see forced64). On drums in both tracks when such a window exists. `mode` is kept for old callers and ignored. */
+export function pairTransition(a: TrackMeta, b: TrackMeta, masterBpm: number, _mode?: string): { spec: TransitionSpec; what: string; onDrums: boolean | null } {
+    void _mode;
     const base: TransitionSpec = { ...defaultSpec(a, b), masterBpm };
-    const sa = blendSpans(a), sb = blendSpans(b), plain = (why: string) => {
-        const p = sa && sb ? plainOnDrums(a, b, base) : null;
-        if (p) return { spec: p, what: `basic crossfade placed where both tracks have drums (${why})`, onDrums: true as boolean | null };
-        return { spec: base, what: sa && sb ? `basic crossfade, NOT on drums: no spot where both tracks have drums on the beat (${why}). Listen to this one.` : `basic crossfade, drums not checked (${why})`, onDrums: sa && sb ? false : null };
-    };
-    if (!trust(a).bpmSure || !trust(b).bpmSure) return plain('a tempo is not sure');
-    if (mode === '32bar') { // R25: 32 bars, always, inside the drum-backed parts of both tracks. No such spot: the old logic below decides, and says so.
-        const t = sa && sb ? thirtyTwoBarOnDrums(a, b, base) : null;
-        if (t) return { spec: t, what: '32-bar blend placed where both tracks have drums', onDrums: true };
-    }
-    const lenS = (c: { bars: number }, m: TrackMeta) => c.bars * 4 * 60 / (m.bpm || 120);
-    const all = candidatesFor(a, b);
-    const cands = all.filter((c) => (!sa || inTrusted(sa.spans, c.aSec, c.aSec + lenS(c, a))) && (!sb || inTrusted(sb.spans, c.bSec, c.bSec + lenS(c, b))));
-    if (all.length && !cands.length) return plain('no clever position has drums in both tracks');
-    if (!cands.length) return plain('no trusted beat grid');
-    const sid = suggestChain(a.genre?.name, b.genre?.name), ch = sid ? CHAINS.find((c) => c.id === sid) : undefined;
-    const withChain = ch ? cands.find((c) => c.bars === ch.bars) : undefined, on = sa && sb ? sa.drums && sb.drums : null;
-    if (ch && withChain) { const s = { ...base, ...candidateFields(withChain, a, b) }; return { spec: applyChain(s, ch), what: `${ch.name}, ${ch.bars} bars${on === false ? ' (beats checked, drums not confirmed yet)' : ''}`, onDrums: on }; }
-    const c0 = cands[0]; return { spec: { ...base, ...candidateFields(c0, a, b) }, what: `${c0.title}, ${c0.bars} bars${on === false ? ' (beats checked, drums not confirmed yet)' : ''}`, onDrums: on };
+    if (!trust(a).bpmSure || !trust(b).bpmSure) return forced64(a, b, base, 'a tempo is not sure');
+    const sa = blendSpans(a), sb = blendSpans(b);
+    const t = sa && sb ? thirtyTwoBarOnDrums(a, b, base) : null;
+    if (t) return { spec: { ...t, name: '64-bar blend', kindTitle: '64-bar blend' }, what: '64-bar blend placed where both tracks have drums', onDrums: true };
+    return forced64(a, b, base, sa && sb ? 'no spot with drums in both tracks' : 'no trusted beat grid');
 }
 
 /** Largest stretch (percent) AUTO SET accepts without a warning: a track is played at Set BPM, so a track far from it is stretched a lot (draft limit, not tested by ear) */

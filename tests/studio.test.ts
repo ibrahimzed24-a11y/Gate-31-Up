@@ -104,13 +104,13 @@ describe('presets', () => {
 });
 
 describe('defaults', () => {
-    it('default spec: 16-beat blend on A tempo, EQ follows the crossfade, filter transparent', () => {
+    it('default spec: 64-bar blend on A tempo, EQ follows the crossfade, filter transparent', () => {
         const A = meta('a', 128, 200, 0.3), B = meta('b', 130, 200);
         const s = defaultSpec(A, B);
         expect(s.masterBpm).toBe(128);
-        expect(s.lengthBeats).toBe(16);
-        expect(s.curves.xfade).toHaveLength(17);
-        expect(s.curves.eqLow[16].v).toBeCloseTo(1);
+        expect(s.lengthBeats).toBe(256);
+        expect(s.curves.xfade).toHaveLength(257);
+        expect(s.curves.eqLow[256].v).toBeCloseTo(1);
         expect(s.curves.filter.every((p) => p.v === 0)).toBe(true);
         // blend starts inside the track with room for the 16 beats
         const tl = timeline(s, A, B);

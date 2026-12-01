@@ -136,15 +136,15 @@ export function defaultCurves(lengthBeats: number): TransitionCurves {
 
 export function defaultSpec(a: TrackMeta, b: TrackMeta): TransitionSpec {
     const bl = 60 / (a.bpm || 120);
-    // default blend: 16 beats, starting 32 beats before A's last beat (or at the last safe spot)
+    // default blend: 64 bars (256 beats), the last 256 beats of A (Ibrahim, Dec 1 voice notes: 64 bars only)
     const totalBeats = a.bpm ? Math.floor((a.duration - a.firstBeat) / bl) : 64;
-    const startBeatA = Math.max(0, totalBeats - 16 - 32);
+    const startBeatA = Math.max(0, totalBeats - 256);
     return {
         id: newTransId(), name: 'Transition 1',
         aTrackId: a.id, bTrackId: b.id,
         masterBpm: a.bpm || 120,
-        startBeatA, lengthBeats: 16, slideBeats: 0, bInBeat: 0,
-        curves: defaultCurves(16), fx: defaultFx(), locked: false,
+        startBeatA, lengthBeats: 256, slideBeats: 0, bInBeat: 0,
+        curves: defaultCurves(256), fx: defaultFx(), locked: false,
     };
 }
 
