@@ -3,12 +3,13 @@ import { peelCurves, compensate, MAX_LIFT_DB, DEFAULT_CUT_ENDS, RAMP_BEATS, cutS
 import { predictedLevel, predictedLevelX, worstDipDb, pairBands } from './level';
 import { renderWindow, renderedWorstDipDb } from './render';
 import { planSync } from './sync';
+import { planSchedule, curvesFromSchedule, type BandSchedule } from './schedule';
 import { compatibility } from './compat';
 import type { MixSyncPlan } from './types';
 import { MIX_BEATS, type Band, type BeatBands, type MixPlan, type MixRefusal } from './types';
 export const MAX_BEAT_ERROR_MS = 10;
-function extras(A: AnalysisObject, B: AnalysisObject, sync: MixSyncPlan, order: Band[]) {
-    const compat = compatibility(A, B), li = order.indexOf('low'), beat = DEFAULT_CUT_ENDS[li] - RAMP_BEATS / 2, spb = (60 / sync.bpmA) * sync.sampleRate;
+function extras(A: AnalysisObject, B: AnalysisObject, sync: MixSyncPlan, order: Band[], bassBeat?: number) {
+    const compat = compatibility(A, B), li = order.indexOf('low'), beat = bassBeat ?? DEFAULT_CUT_ENDS[li] - RAMP_BEATS / 2, spb = (60 / sync.bpmA) * sync.sampleRate;
     const confidence = Math.min(A.tempo.confidence ?? 0, A.beatgrid.confidence ?? 0, B.tempo.confidence ?? 0, B.beatgrid.confidence ?? 0);
     const explanation = [`64 bars, both tracks together, A leaves ${order.join(' then ')} by EQ cuts only`, `bass swap at bar ${beat / 4 + 1} (beat ${beat}) of the window`, `tempo: B at ${(sync.rateB).toFixed(4)}x to match ${sync.bpmA.toFixed(2)} BPM, measured beat error max ${sync.maxBeatErrorMs.toFixed(2)} ms`, `key: ${compat.key.why}`, `energy: ${compat.energy.why}`, ...compat.notes];
     return { compat, confidence, bassSwap: { beat, bar: beat / 4 + 1, sampleA: Math.round(sync.startSampleA + beat * spb) }, explanation };
@@ -43,28 +44,49 @@ export function lackingBands(A: BeatBands, B: BeatBands): Band[] {
 /** Plan from audio: measures the band energies of both windows, tries all six leaving orders by RENDERING each one, keeps the smallest real dip. Refuses when the best still dips more than MAX_DIP_DB, naming the bands B lacks. */
 export function planMix64FromAudio(A: AnalysisObject, B: AnalysisObject, xA: Float32Array, xB: Float32Array): MixPlan | MixRefusal {
     const count = { a: 0, b: 0 }, base0 = planSync(A, B, { count }); if ('ok' in base0) return base0;
-    // The window choice matters as much as the EQ order: a window where B is thin (or A is empty) dips whatever the order. Try up to 5 drum-backed windows of A (latest first) against up to 5 of B (earliest first), rank them by the predicted dip (cheap), then RENDER the 3 best and keep the smallest real dip. Limits unchanged.
-    const cands: { ia: number; ib: number; pred: number }[] = [];
-    for (let ia = 0; ia < Math.min(5, count.a); ia++) for (let ib = 0; ib < Math.min(5, count.b); ib++) {
-        const sy = planSync(A, B, { ia, ib }); if ('ok' in sy || sy.maxBeatErrorMs > MAX_BEAT_ERROR_MS) continue;
-        const spb0 = (60 / sy.bpmA) * sy.sampleRate, pb0 = pairBands(xA, xB, sy.sampleRate, sy.startSampleA, sy.startSampleB, sy.rateB, spb0), ch = chooseOrder(pb0.A, pb0.B, pb0.C);
-        cands.push({ ia, ib, pred: ch.dipDb });
+    // Both the window and the leave schedule decide the dip. Rank window pairs with the cheap model and the conditional schedule,
+    // RENDER the best few, and only if that still dips search further into B (a track whose band is missing in its first 64 bars).
+    // Limits unchanged (10 ms beat error, 3 dB dip).
+    const rank = (iaMax: number, ib0: number, ib1: number) => {
+        const out: { ia: number; ib: number; pred: number }[] = [];
+        for (let ia = 0; ia <= Math.min(iaMax, count.a - 1); ia++) for (let ib = ib0; ib <= Math.min(ib1, count.b - 1); ib++) {
+            const sy = planSync(A, B, { ia, ib }); if ('ok' in sy || sy.maxBeatErrorMs > MAX_BEAT_ERROR_MS) continue;
+            const spb0 = (60 / sy.bpmA) * sy.sampleRate, pb0 = pairBands(xA, xB, sy.sampleRate, sy.startSampleA, sy.startSampleB, sy.rateB, spb0);
+            const cv = curvesFromSchedule(planSchedule(pb0.A, pb0.B), pb0.A, pb0.B, pb0.C);
+            out.push({ ia, ib, pred: worstDipDb(predictedLevelX(cv, pb0.A, pb0.B, pb0.C)) });
+        }
+        return out.sort((p, q) => q.pred - p.pred);
+    };
+    type Best = { plan: MixPlan; dip: number; A: BeatBands; B: BeatBands; base: MixSyncPlan; sc: BandSchedule };
+    const render = (cands: { ia: number; ib: number }[], top: number): Best | null => {
+        let best: Best | null = null;
+        for (const c of cands.slice(0, top)) {
+            const base = planSync(A, B, c) as MixSyncPlan, sr = base.sampleRate, spb = (60 / base.bpmA) * sr;
+            const pb = pairBands(xA, xB, sr, base.startSampleA, base.startSampleB, base.rateB, spb), bands = { A: pb.A, B: pb.B };
+            const head = planMix64(A, B, bands, c); if (!head.ok) continue;
+            const sc = planSchedule(pb.A, pb.B), curves = curvesFromSchedule(sc, pb.A, pb.B, pb.C), plan: MixPlan = { ...head, order: sc.order, curves };
+            const dip = renderedWorstDipDb(renderWindow(plan, xA, xB), spb);
+            if (!best || dip > best.dip + 1e-9) best = { plan, dip, A: pb.A, B: pb.B, base, sc };
+            if (dip >= -MAX_DIP_DB + 1) break;
+        }
+        return best;
+    };
+    const first = rank(4, 0, 4);
+    if (!first.length) return planMix64(A, B);
+    let best = render(first, 3), searched = first.length, widened = false;
+    if ((!best || best.dip < -MAX_DIP_DB) && count.b > 5) {
+        const more = rank(2, 5, 24), b2 = more.length ? render(more, 3) : null;
+        searched += more.length; widened = true;
+        if (b2 && (!best || b2.dip > best.dip + 1e-9)) best = b2;
     }
-    if (!cands.length) return planMix64(A, B);
-    cands.sort((p, q) => q.pred - p.pred);
-    let bestPlan: MixPlan | MixRefusal | null = null, bestDip = -Infinity, bestInfo: { order: Band[]; pb: ReturnType<typeof pairBands>; base: MixSyncPlan; lacking: Band[] } | null = null;
-    for (const c of cands.slice(0, 3)) {
-        const base = planSync(A, B, c) as MixSyncPlan, sr = base.sampleRate, spb = (60 / base.bpmA) * sr, pb = pairBands(xA, xB, sr, base.startSampleA, base.startSampleB, base.rateB, spb), bands = { A: pb.A, B: pb.B };
-        const first = planMix64(A, B, bands, c); if (!first.ok) { if (!bestPlan) bestPlan = first; continue; }
-        let best: { order: Band[]; dip: number } | null = null;
-        for (const o of ORDERS) { const p: MixPlan = { ...first, order: o, curves: compensate(peelCurves(o), bands.A, bands.B, undefined, pb.C) }; const d = renderedWorstDipDb(renderWindow(p, xA, xB), spb); if (!best || d > best.dip + 1e-9) best = { order: o, dip: d }; }
-        const b = best as { order: Band[]; dip: number };
-        if (b.dip > bestDip + 1e-9) { bestDip = b.dip; bestInfo = { order: b.order, pb, base, lacking: lackingBands(bands.A, bands.B) }; bestPlan = first; }
-        if (bestDip >= -MAX_DIP_DB + 1) break; // good enough: stop trying more windows
-    }
-    if (!bestInfo || !bestPlan || !bestPlan.ok) return bestPlan ?? planMix64(A, B);
-    const { order, pb, base, lacking } = bestInfo, first = bestPlan;
-    if (bestDip < -MAX_DIP_DB) return { ok: false, reason: `best of ${cands.length} window pairs and 6 leaving orders still dips ${bestDip.toFixed(1)} dB in the rendered output (limit ${MAX_DIP_DB} dB)${lacking.length ? '; track B lacks: ' + lacking.join(', ') : ''}` };
-    const warnings = [...first.warnings.filter((w) => !/level dip/.test(w))]; if (lacking.length) warnings.push('track B is thin in: ' + lacking.join(', ') + '; those bands of A leave last');
-    return { ...first, order, curves: compensate(peelCurves(order), { A: pb.A, B: pb.B }.A, pb.B, undefined, pb.C), predictedWorstDipDb: bestDip, warnings, ...extras(A, B, base, order) };
+    if (!best) return planMix64(A, B);
+    const { plan, dip, A: bA, B: bB, base, sc } = best;
+    const lacking = lackingBands(bA, bB), unmet = sc.order.filter((_b, i) => !sc.satisfied[i]);
+    if (dip < -MAX_DIP_DB) return { ok: false, reason: `best of ${searched} window pairs${widened ? ' (including later windows of track B)' : ''} still dips ${dip.toFixed(1)} dB in the rendered output (limit ${MAX_DIP_DB} dB)${unmet.length ? '; B never measured strong enough in: ' + unmet.join(', ') : ''}${lacking.length ? '; track B lacks: ' + lacking.join(', ') : ''}` };
+    const warnings = [...plan.warnings.filter((w) => !/level dip/.test(w))];
+    if (widened) warnings.push(`B's first windows dipped: the mix starts B at bar ${base.startBarB}`);
+    if (lacking.length) warnings.push('track B is thin in: ' + lacking.join(', ') + '; those bands of A leave last');
+    if (unmet.length) warnings.push('B was not measured strong enough in ' + unmet.join(', ') + ' when that band left');
+    const li = sc.order.indexOf('low'), bassBeat = (sc.starts[li] + sc.ends[li]) / 2;
+    return { ...plan, order: sc.order, cutStartBeats: sc.starts, cutEndBeats: sc.ends, predictedWorstDipDb: dip, warnings, ...extras(A, B, base, sc.order, bassBeat) };
 }
