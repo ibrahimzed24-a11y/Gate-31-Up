@@ -61,3 +61,26 @@ sales copy matched to verified features, an EULA and a support route.
 ## P9 - Marketing and post-release
 
 Only after P8. No claim on a page that a test does not back.
+
+## Benchmark additions
+
+From `COMPETITIVE_BENCHMARK.md`, folded into the priorities above rather than replacing
+them. The benchmark SOP's P0 to P7 map onto the same tiers.
+
+| Item | Lands in | Why there |
+| --- | --- | --- |
+| Export section labels, phrase boundaries and per-bar energy | P1 | Cheapest change that unblocks cues, phrase sync, pre-triggering and the library |
+| Dynamic (variable-tempo) beat grid | P1 | Touches grid, sync, loops and the planner; deepest engineering gap |
+| Octave-error fix and twelve-track regression | P1 | Accuracy first, then everything that consumes it |
+| Colour-coded section layer on the waveform | P2 | Rendering over data that must exist first |
+| Cue rules, presets and batch playlist preparation | P2 | Needs reliable sections |
+| Phrase sync, phrase nudge and a Phrase Meter | P3 | Needs sections and a phrase target in the mix path |
+| Key veto on the live path | P4 | Same work as putting the planner on the path |
+| Automix with editable transition points | P5 | Needs phrase sync and the key veto |
+| Phrase looping, pre-triggering, slice pads, effect macros | P6 | Creative features that consume structure |
+| Stem separation | P6, gated | Licence must be cleared before the first line of code; measure the real-time factor first |
+| Mapping editor, hardware verification, library previews and similarity | P7 | Professional workflow, after the mix is trustworthy |
+
+Deliberately not on this roadmap: subscription features, cloud sync, streaming
+catalogue integration. They contradict the local-first position that is the product's
+clearest differentiator.

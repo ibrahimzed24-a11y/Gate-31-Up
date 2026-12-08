@@ -82,3 +82,22 @@ no real-audio regression; an unverifiable desktop build.
 
 See `ROADMAP.md`. Order: one engine, then safety on the path, then real-track
 regression, then analysis accuracy, then everything else.
+
+## 11. Competitive benchmark summary
+
+Full matrix in `COMPETITIVE_BENCHMARK.md`, built only from Algoriddim's published
+documentation and press material. Across the 13 capabilities named in the benchmark SOP:
+3 absent in Gate 31, 10 partial, 0 verified at parity.
+
+Three structural gaps explain almost all of it:
+
+1. **Structure is computed and discarded.** `sections.ts` labels the track, the analysis
+   object exports only intro and outro, and `energy.perBar` is empty. Rows 1, 2, 3, 4,
+   7, 8 and 13 of the matrix depend on exporting what already exists.
+2. **Planning and playing are separate paths.** The refusing planner is native-only and
+   the web runner has no level or key model, so no single path both plans and plays.
+3. **Variable tempo is detected, not followed.** The grid is constant; drift is measured
+   and the planner refuses such tracks. Honest, but it is the deepest engineering gap.
+
+Nothing in the benchmark changes the P0 ordering. It adds one cheap P1 item (export
+structure and energy) that unblocks more of the matrix than any new algorithm.

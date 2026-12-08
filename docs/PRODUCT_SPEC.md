@@ -60,3 +60,33 @@ From SOP section 3, as implemented:
 
 Streaming services, cloud sync, accounts, mobile-native builds, a plugin marketplace.
 None of these exist in the code and none should be started before P0 and P1 are closed.
+
+## Competitive position
+
+The benchmark against Algoriddim djay Pro 6 is in `COMPETITIVE_BENCHMARK.md`. It was
+built from Algoriddim's own user manual and press material only: no licence was used,
+nothing was reverse engineered, and no competitor behaviour was measured. Each row there
+carries the evidence tier it stands on, and a feature documented in their manual is
+still not a claim that it works well.
+
+Result of the matrix, on 13 capabilities: none absent in djay, 10 partial in Gate 31, 3
+absent in Gate 31 (pre-triggering, track slicing, stem separation), and 0 at parity.
+The parity count is not modesty. Gate 31 cannot claim parity with a feature it has not
+tested against the other product.
+
+Where Gate 31 is deliberately different, from the benchmark SOP:
+
+1. Transparent, controllable automation rather than a black box.
+2. Explainable transition recommendations, with the reason attached.
+3. Confidence carried on every analysis value.
+4. Harmonic and phrase safeguards that refuse rather than warn.
+5. Editable automatic transitions.
+6. Beat-grid correction the DJ can trust and fix.
+7. Local-first processing, no account and no cloud dependency.
+8. Clear control over when automation acts.
+9. Accuracy tuned for progressive, melodic, techno, trance and psytrance.
+10. Professional workflows without a subscription for core features.
+
+The competitive claim Gate 31 can defend today is narrow and real: local-first
+processing, honest confidence, and a planner that refuses an unsafe mix. The first two
+are tested; the third is not reachable from the web app yet, which is why it is P0.
