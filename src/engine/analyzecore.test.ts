@@ -36,3 +36,18 @@ describe('analysis in a Worker equals the main-thread result (SYNTHETIC, 40 s, 1
         expect(handleAnalysis({ id: 2, chs: [] as unknown as Float32Array[], sr, dur }).error).toBeTruthy();
     });
 });
+
+describe('key and genre come from the measured models, in the shape the app already reads', () => {
+    const sr = 22050;
+    it('kick-and-hat only: no key, no genre, never a guess', () => {
+        const r = analyseChannels(synth(128, 20), sr, 20);
+        expect(r.k.key).toBe('?'); expect(r.k.camelot).toBe('?'); expect(r.k.confidence).toBe(0); expect(r.k.verdict).toBe('no key');
+        expect(r.genre).toBeNull();
+    });
+    it('a tonal chord bed over the same beat gets a key with a Camelot code', () => {
+        const chs = synth(120, 20), n = chs[0].length;
+        for (let i = 0; i < n; i++) { const t = i / sr; chs[0][i] += 0.12 * (Math.sin(2 * Math.PI * 220 * t) + Math.sin(2 * Math.PI * 261.63 * t) + Math.sin(2 * Math.PI * 329.63 * t)); }
+        const r = analyseChannels(chs, sr, 20);
+        expect(r.k.key).not.toBe('?'); expect(r.k.camelot).toMatch(/^\d{1,2}[AB]$/); expect(r.k.confidence).toBeGreaterThan(0); expect(r.k.modelVersion).toBe('key-v1');
+    });
+});
