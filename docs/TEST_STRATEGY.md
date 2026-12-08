@@ -1,0 +1,59 @@
+# TEST_STRATEGY
+
+Status: Phase Zero baseline, from `tests/` at `029a37000`.
+
+## What runs today
+
+Three gates, all green at `029a37000`:
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Types | `npx tsc --noEmit` | clean |
+| Tests | `npx vitest run` | 81 files, 549 passed, 2 skipped, 13 todo, 99.9 s |
+| Build | `npx next build` | ok, 229 kB first load, 43 s |
+
+Plus: `npm audit --omit=dev` reports two advisories (one high in postcss through Next
+15.5.29, one moderate in Next), and a licence guard test (`tests/licence/guard.test.ts`)
+pins the non-commercial model risk with `it.fails`, so the suite fails if someone
+"fixes" the risk by deleting the note.
+
+Browser scripts under `tests/browser/` are manual: they are not run by CI.
+
+## What the tests are good at
+
+- Pure analysis logic: grids, drift, pulse repair, key templates, Camelot distance,
+  phrase maps, cue generation, set ordering.
+- Transport and scheduling behaviour: play, seek, set-seek, autochain, lane scheduling.
+- The local-only rule (`tests/no-external/`).
+- The synthetic accuracy harness in `tests/accuracy/` with 25 known-answer cases.
+
+## What is missing, in the order that matters
+
+1. **No test renders audio and inspects samples.** A gain, filter, limiter, key-lock or
+   transition regression passes every gate. This is the largest hole.
+2. **No real-track regression.** Every accuracy number in the repo comes from synthetic
+   or public-dataset audio. The twelve real tracks are the acceptance set and are not
+   in the repository.
+3. **No integration test of a full transition**: import, plan, render, assert level and
+   key continuity.
+4. **No performance test**: nothing measures analysis time, memory or underruns in CI.
+5. **No parity test** between the web engine and the desktop engine.
+6. **No visual regression** on the Live and Studio screens.
+
+## Target test tiers
+
+| Tier | Content | Gate |
+| --- | --- | --- |
+| Unit | as today, kept | every commit |
+| Rendered audio | sine, click and noise fixtures through the graph; assert gain, timing, limiter ceiling, key-lock pitch | every commit |
+| Analysis regression | the twelve real tracks with expected BPM, key, grid confidence and drum spans, tolerance-based | every commit |
+| Transition regression | one rendered transition per pair, asserting no dip over 3 dB and no key clash | every commit |
+| Performance | analysis time, peak memory, underruns | nightly |
+| Parity | same fixture through both engines while two exist | every commit |
+| Visual | Live and Studio screens at 390 and 1280 | nightly |
+
+## Rule
+
+A feature is not done because a control exists or a test name exists. It is done when a
+test asserts its output, and the assertion is specific enough to fail on a plausible
+regression.
