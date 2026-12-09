@@ -27,7 +27,8 @@ import { Tip } from './Tip';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
-import { deckMix, builtinShapes, liveShapeFromSpec, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
+import { deckMix, builtinShapes, liveShapeFromSpec, armShape, auditionSpec, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
+import { buildMix } from '../engine/studio';
 import { LiveTransitionRunner } from '../engine/livetrans';
 import { plannerGate, armThroughGate, pickLiveCandidate } from '../engine/livegate';
 import { buildAnalysisObject } from '../engine/core/analysisobject';
@@ -401,6 +402,54 @@ export function App() {
     /** what is armed, in the row itself: type, length and where on A it starts */
     const [armedInfo, setArmedInfo] = useState('');
     useEffect(() => { const r = ltRunner.current!; r.onFinish = (x) => { setXf(x); setLtPhase('idle'); setArmedInfo(''); }; r.onProgress = (x) => setXf(x); r.onUpdate = (m) => { setLtPhase(r.state.phase as 'idle' | 'armed' | 'running'); if (/cancelled|done/i.test(m)) setStatus(m); }; }, []);
+    /** Live audition: render the same blend offline and play it through the master with the decks muted, so it can be heard
+     *  without arming anything, moving the crossfader or starting the incoming deck. Cancel is untouched by it. */
+    const auditionRef = useRef<{ stop: () => void; restore: () => void; timer: ReturnType<typeof setTimeout> | null } | null>(null);
+    const [auditioning, setAuditioning] = useState(false);
+    const stopAudition = (why = 'Audition stopped. The decks are back and nothing is armed.') => {
+        const a = auditionRef.current; if (!a) return;
+        try { a.stop(); } catch { /* already ended */ }
+        if (a.timer) clearTimeout(a.timer);
+        a.restore(); auditionRef.current = null; setAuditioning(false); setStatus(why);
+    };
+    const previewAutoMix = () => {
+        if (auditioning) { stopAudition(); return; }
+        const [A, B] = engine.decks;
+        if (!engine.ready || !A.meta || !B.meta || !A.buffer || !B.buffer) { setStatus('Load a track on both decks first.'); return; }
+        if (!A.playing) { setStatus('Deck A must be playing: the audition renders the blend from where the playhead is now.'); return; }
+        setStatus('Rendering the audition…');
+        setTimeout(() => {
+            const sr = (engine as unknown as { ctx?: { sampleRate?: number } }).ctx?.sampleRate || 44100;
+            const msg = armThroughGate(
+                () => plannerGate(
+                    A.meta ? buildAnalysisObject(A.meta, sr) : null,
+                    B.meta ? buildAnalysisObject(B.meta, sr) : null,
+                    A.buffer ? A.buffer.getChannelData(0) : null,
+                    B.buffer ? B.buffer.getChannelData(0) : null,
+                ),
+                () => {
+                    const pick = pickLiveCandidate(A.meta!, B.meta!, A.pos(), 1.5, autoCuePoints(A.meta!)?.points);
+                    if (!pick.ok) return pick.reason;
+                    const chosen = liveShapeName === 'auto' ? undefined : liveShapes.find((sh) => sh.name === liveShapeName);
+                    const shape = armShape({ aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind, shape: chosen });
+                    const spec = auditionSpec(A.meta!, B.meta!, shape, pick.cand.aSec, pick.cand.bSec);
+                    const ctx = engine.ctx, bus = ctx.createGain(), fader = A.vol.gain.value;
+                    bus.connect(engine.master);
+                    A.vol.gain.setTargetAtTime(0, ctx.currentTime, 0.01); // the decks go quiet so only the audition is heard
+                    const restore = () => { A.vol.gain.setTargetAtTime(fader, ctx.currentTime, 0.02); try { bus.disconnect(); } catch { /* already gone */ } };
+                    void buildMix(ctx, { buf: A.buffer!, meta: A.meta! }, { buf: B.buffer!, meta: B.meta! }, spec, bus, engine.stretchFn, ctx.currentTime + 1.2)
+                        .then((h) => {
+                            auditionRef.current = { stop: () => h.stop(), restore, timer: setTimeout(() => stopAudition('Audition finished. The decks are back and nothing is armed.'), Math.max(1000, (h.duration - 1.2) * 1000 + 300)) };
+                            setAuditioning(true);
+                            setStatus(`Auditioning ${shape.name}: ${shape.lengthBeats} beats from ${pick.cand.aSec.toFixed(0)} s on A. The decks are muted and nothing is armed.`);
+                        })
+                        .catch(() => { restore(); setStatus('Could not render the audition in this browser.'); });
+                    return '';
+                },
+            );
+            if (msg) setStatus(msg);
+        }, 0);
+    };
     const cancelAutoMix = () => { ltRunner.current!.cancel(); setMixNote(''); setArmedInfo(''); setStatus('Automatic transition cancelled. Deck A keeps playing and the crossfader is back where you had it.'); setLtPhase('idle'); };
     /** which transition shape AUTO MIX arms: 'auto' = the Position Engine's own kind for the window it picks, otherwise a built-in Live preset
      *  or the transition designed in Studio and handed over by OPEN IN LIVE */
@@ -593,6 +642,7 @@ export function App() {
                     {liveShapes.map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
                 </select>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
+                <button type="button" className="g-btn tiny" onClick={previewAutoMix} disabled={ltPhase !== 'idle'} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Hear the transition without arming it: the same blend is rendered offline and played with the decks muted. Nothing is armed, the crossfader does not move and deck B does not start.">{auditioning ? 'Stop' : 'Preview'}</button>
                 <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>
                 {armedInfo && <span className="g-armed" title={`Armed: ${armedInfo}. It starts at that point on deck A; Cancel stops it before or during the blend.`} style={{ fontSize: 11, opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{armedInfo}</span>}
                 {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>

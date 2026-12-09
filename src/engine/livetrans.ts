@@ -2,7 +2,7 @@
 // The lane maths is shared with Studio (same curves, same gain/EQ/filter mappings) so Live and Studio
 // move the same parameters the same way. Pure functions are unit-tested; the runner drives the real decks.
 
-import type { Deck, Engine } from './engine';
+import type { Deck, Engine, TrackMeta } from './engine';
 import { LivePlugins } from './livepl';
 import type { PluginFire } from './plugins';
 import type { AutomationLane } from './lanes';
@@ -11,7 +11,7 @@ import './lanes/index';
 import { vocalOutActive } from './vocalout';
 import { PhaseTracker } from './phasetrack';
 import { downbeats, snapDownbeat, incomingStart, shapeFor, LOW_KILL_DB, type Kind } from './seamless';
-import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset } from './studio';
+import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset, defaultSpec, type TransitionSpec } from './studio';
 
 export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; lanes?: AutomationLane[]; builtin: boolean; fxIgnored: boolean; /** bar-aligned start; lows hand over at swapBeat in a 1/16-note step; mids/highs cross by EQ (constant power) with both channel faders open */ seamless?: { swapBeat: number } }
 
@@ -118,6 +118,24 @@ export function liveShapeFromSpec(spec: { kindTitle?: string; lengthBeats: numbe
         builtin: false,
         fxIgnored: false,
         seamless: spec.bassSwapBeat !== undefined ? { swapBeat: spec.bassSwapBeat } : undefined,
+    };
+}
+
+/** The Studio spec that renders the same blend the Live runner would arm: the same curves, length and bass hand-off,
+ *  with the candidate's start points expressed as beat indexes on each track (what the offline renderer works from). */
+export function auditionSpec(a: TrackMeta, b: TrackMeta, shape: LiveShape, aSrc: number, bSrc: number): TransitionSpec {
+    const base = defaultSpec(a, b);
+    const bl = 60 / (a.bpm || base.masterBpm), bb = 60 / (b.bpm || base.masterBpm);
+    return {
+        ...base,
+        name: `Audition: ${shape.name}`,
+        masterBpm: a.bpm || base.masterBpm,
+        lengthBeats: Math.max(4, Math.round(shape.lengthBeats)),
+        slideBeats: shape.slideBeats,
+        curves: shape.curves,
+        startBeatA: Math.max(0, (aSrc - a.firstBeat) / bl),
+        bInBeat: Math.max(0, (bSrc - b.firstBeat) / bb),
+        bassSwapBeat: shape.seamless?.swapBeat,
     };
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { armShape, builtinShapes, liveShapeFromSpec } from '../../src/engine/livetrans';
+import { armShape, builtinShapes, liveShapeFromSpec, auditionSpec } from '../../src/engine/livetrans';
 import { defaultCurves } from '../../src/engine/studio';
 import { shapeFor } from '../../src/engine/seamless';
 
@@ -53,5 +53,23 @@ describe('a Studio transition becomes a Live shape', () => {
         expect(sh.lengthBeats).toBe(32);
         expect(sh.curves.filter).toEqual(spec.curves.filter);
         expect(sh.name).toBe('Studio: Mashup');
+    });
+});
+
+// The Live audition renders the same blend offline, so it needs a Studio spec built from the Live plan:
+// the same curves and length, and the candidate's start points expressed as beat indexes on each track.
+describe('an audition spec for the Live plan', () => {
+    const a = { id: 'a', name: 'A', duration: 200, bpm: 124, firstBeat: 0.484 } as unknown as import('../../src/engine/engine').TrackMeta;
+    const b = { id: 'b', name: 'B', duration: 200, bpm: 124, firstBeat: 0.305 } as unknown as import('../../src/engine/engine').TrackMeta;
+    it('carries the shape and puts the start points on the right beats', () => {
+        const sh = builtinShapes()[0]; // Seamless blend (16 beats), bass swap at beat 8
+        const spec = auditionSpec(a, b, sh, 63.87, 0.5);
+        expect(spec.masterBpm).toBe(124);
+        expect(spec.lengthBeats).toBe(16);
+        expect(spec.curves).toEqual(sh.curves);
+        expect(spec.startBeatA).toBeCloseTo((63.87 - 0.484) / (60 / 124), 6);
+        expect(spec.bInBeat).toBeCloseTo((0.5 - 0.305) / (60 / 124), 6);
+        expect(spec.bassSwapBeat).toBe(8);
+        expect(spec.name).toContain('Audition');
     });
 });
