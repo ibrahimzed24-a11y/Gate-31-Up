@@ -507,3 +507,15 @@ with an echo-out candidate):
 - cancelled: phase idle, A playing, B stopped, `echoState(0).send` 0.
 Not measured: the audible tail driven by the armed transition (piece 1 measured the tail from a direct call), and the shape's own
 sound by ear. AUTO MIX will pick this window when it is the earliest ahead, which depends on the pair.
+
+### Echo-out tail through the armed transition: INCONCLUSIVE, harness committed (9 Dec 13:35)
+
+tests/browser/auto-mix-echo-tail.py arms an echo-out blend through the real runner (A carries a 1760 Hz tone, B is the same drums
+without the tone) and reads the 1760 Hz amplitude on the master tap in 0.25 s buckets. Two runs, both inconclusive, and the reason is
+the design, not the engine: B's hats put energy in the 1760 Hz band, so after the blend the tone column cannot be told apart from B.
+Series from the second run: -22.6 dB dry, -31.0 dB while A's bands are cut (echo only), around -19 dB once B is in, -22.8 dB after
+the blend ends with B playing, then a single bucket at -72 dB when B is paused and -7 dB per bucket to silence. That last decay is
+exactly the feedback rate (-6.94 dB per 0.242 s repeat), but it starts from a level far below the plateau, so it cannot be the whole
+tail and the plateau cannot be separated from B's material. No number from this harness is used for anything.
+Clean design for the next attempt: B must be a track with no energy at the measurement frequency (a 110 Hz sine with a synthetic
+grid, or the drums low-passed at 500 Hz), and the tone column must be read from before the blend to well after it in one series.
