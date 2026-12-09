@@ -29,16 +29,32 @@ export function barStarts(m: TrackMeta): { bars: number[]; sure: boolean } | nul
 
 export function mapTrack(m: TrackMeta): TrackMap | null {
     const b = barStarts(m); if (!b) return null;
+    // The measured bar lines stop where the percussion stops, so a pad-only outro would never get a phrase and the
+    // track would look like it ends in a main section. Carry the grid at the measured spacing to the last audible sample.
+    if (b.bars.length > 1 && m.bpm > 0 && m.hi && m.hi.length) {
+        let last = 0;
+        for (let i = m.hi.length - 1; i >= 0; i--) if (m.hi[i] > 0.001) { last = (i + 1) / 100; break; }
+        const spacing = (b.bars[b.bars.length - 1] - b.bars[0]) / (b.bars.length - 1);
+        const bars = [...b.bars];
+        while (spacing > 0 && bars.length < 2000 && bars[bars.length - 1] + spacing <= last + 0.02) bars.push(bars[bars.length - 1] + spacing);
+        b.bars = bars;
+    }
     // per-bar level. With 3-band data: kick/bass 50%, mid-range (vocals, leads, chords) 30%, highs 20%, so a breakdown (kick gone) reads as low even when hats continue.
     const bd = m.bands, per = (arr: ArrayLike<number>, i: number, sq: boolean) => { const t = b.bars[i], end = i + 1 < b.bars.length ? b.bars[i + 1] : m.duration; const a = Math.max(0, Math.floor(t * 100)), z = Math.min(arr.length, Math.floor(end * 100)); let sum = 0; for (let k = a; k < z; k++) sum += sq ? arr[k] * arr[k] : arr[k]; return z > a ? sum / (z - a) : 0; };
     const norm = (v: number[]) => { const so = [...v].sort((x, y) => x - y), p90 = so[Math.floor(so.length * 0.9)] || 1; return v.map((e) => Math.min(1, e / (p90 || 1))); };
     const hiE = norm(b.bars.map((_, i) => per(m.hi, i, true)));
     let energy = hiE, lo: number[] | null = null, mid: number[] | null = null, hg: number[] | null = null;
     if (bd && bd.low.length > 100) {
-        lo = norm(b.bars.map((_, i) => per(bd.low, i, false)));
-        mid = norm(b.bars.map((_, i) => per(bd.mid, i, false)));
-        hg = norm(b.bars.map((_, i) => per(bd.high, i, false)));
-        energy = lo.map((v, i) => 0.5 * v + 0.3 * mid![i] + 0.2 * hg![i]);
+        // Per-band levels are normalised on their own for the kick-drop rules, but the phrase energy that decides
+        // intro/build/drop/breakdown/outro is combined FIRST and normalised once: normalising each band separately
+        // makes a pad-only breakdown read as loud as a drop, because its mid band is the loudest mid in the track.
+        const loRaw = b.bars.map((_, i) => per(bd.low, i, false));
+        const midRaw = b.bars.map((_, i) => per(bd.mid, i, false));
+        const hgRaw = b.bars.map((_, i) => per(bd.high, i, false));
+        const comb = loRaw.map((v, i) => 0.5 * v + 0.3 * midRaw[i] + 0.2 * hgRaw[i]);
+        const so = [...comb].sort((x, y) => x - y), p90c = so[Math.floor(so.length * 0.9)] || 1;
+        energy = comb.map((v) => Math.min(1, v / (p90c || 1)));
+        lo = norm(loRaw); mid = norm(midRaw); hg = norm(hgRaw);
     }
     // Bar-to-bar multi-band novelty for phrase-phase alignment (handles 2/4/6-bar pickup intros without breaking 8-bar-aligned tracks)
     const barNovelty = (bar: number) => {
@@ -83,8 +99,11 @@ export function mapTrack(m: TrackMeta): TrackMap | null {
         const prev = phrases[i - 1], next = phrases[i + 1];
         const lCur = lowMean(p.bar), lPrev = prev ? lowMean(prev.bar) : null;
         const kickDropIn = lCur !== null && lPrev !== null && lCur >= 0.72 && lCur - lPrev >= 0.25;
-        const kickDropOut = lCur !== null && lPrev !== null && lPrev >= 0.68 && lCur <= 0.42;
+        // the low band falling relative to the previous phrase is the reliable sign of a kick drop-out; the absolute
+        // threshold alone misses it whenever the track's own low-band p90 is low (pad and hats leak into the band)
+        const kickDropOut = lCur !== null && lPrev !== null && lPrev >= 0.68 && (lCur <= 0.42 || lCur <= lPrev * 0.7);
         if (i === 0 && p.level < 0.6) p.section = 'intro';
+        else if (prev && prev.section === 'drop' && p.level >= 0.85 && p.level >= prev.level - 0.1) p.section = 'drop'; // a drop longer than one phrase stays a drop
         else if (i === n - 1 && p.level < 0.6 && i > 1) p.section = 'outro';
         else if (prev && ((p.level >= 0.8 && p.level - prev.level >= 0.15) || kickDropIn)) p.section = 'drop';
         else if (prev && ((prev.level >= 0.7 && p.level <= 0.6) || kickDropOut)) p.section = 'breakdown';
