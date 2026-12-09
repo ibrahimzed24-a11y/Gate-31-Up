@@ -1,3 +1,4 @@
+import { driftInit, driftStep, type DriftState } from './mix/drift';
 import { keyDeltaSemis } from './setkey';
 import { playStartPos } from './playpos';
 import { clampParamTimes } from './safeparam';
@@ -182,7 +183,7 @@ export class Engine {
         this.decks = [new Deck(this, 0), new Deck(this, 1)];
         this.loops = Array.from({ length: 8 }, () => new LoopSlot(this));
         // loops with SYNC on keep following the master tempo (not only when SYNC is pressed): re-checked a few times a second
-        setInterval(() => { for (const l of this.loops) if (l.match && l.playing) { try { l.refresh(); } catch { /* node not ready */ } } }, 250);
+        setInterval(() => { for (const l of this.loops) if (l.match && l.playing) { try { l.refresh(); } catch { /* node not ready */ } } try { this.rideDrift(); } catch { /* no decks yet */ } }, 250);
         const blob = URL.createObjectURL(new Blob([SHIFTER_SRC + RECORDER_SRC], { type: 'application/javascript' }));
         this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } this.setupRecorder(); for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; this.setupRecorder(); });
         void import(/* webpackIgnore: true */ STRETCH_URL as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
@@ -278,6 +279,51 @@ export class Engine {
             case 6: { const o = osc('square', 2400), g = c.createGain(); o.frequency.exponentialRampToValueAtTime(200, t + 0.25); env(g, 0.3, 0.3); o.connect(g).connect(out); o.start(t); o.stop(t + 0.35); break; } // laser
             default: { const n = noise(2), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(9000, t + 2); g.gain.setValueAtTime(0.01, t); g.gain.exponentialRampToValueAtTime(0.7, t + 1.9); g.gain.linearRampToValueAtTime(0, t + 2); n.connect(f).connect(g).connect(out); n.start(t); break; } // riser
         }
+    }
+
+    // ---- drift riding: keep a synced pair on the beat through a long mix ----
+    /** the pair SYNC put together; riding only corrects that pair, never two tracks a DJ left apart on purpose */
+    armed: { master: number; follower: number } | null = null;
+    riding = false;
+    private driftState: DriftState = driftInit();
+    private driftBase = 1;
+    private driftApplied = 0;
+    /** how many times a pair drifted past the point where a rate trim cannot save it and had to be re-phased */
+    driftRephases = 0;
+    armDrift(follower: Deck, master?: Deck) {
+        const i = this.decks.indexOf(follower), j = master ? this.decks.indexOf(master) : 1 - i;
+        if (i < 0 || j < 0 || i === j) return;
+        this.armed = { master: j, follower: i }; this.driftState = driftInit(); this.driftBase = follower.rate; this.driftApplied = 0;
+    }
+    /** a hand on the pitch fader, a new track, or a tempo-only sync all end the ride */
+    disarmDrift() { this.releaseDrift(this.armed?.follower ?? 1); this.armed = null; }
+    /** put the follower back on its synced rate and forget the correction */
+    releaseDrift(follower = 1) {
+        const f = this.decks[follower];
+        if (f && Math.abs(this.driftApplied) > 1e-9) { this.riding = true; try { f.setRate(this.driftBase); } finally { this.riding = false; } }
+        this.driftState = driftInit(); this.driftApplied = 0;
+    }
+    /** Ride the drift between two playing decks. SYNC matches the tempo once; two tracks whose detected BPM is a
+     *  hair off, or a grid a few milliseconds out, still walk apart over eight bars. Every tick the measured phase
+     *  error goes through the same PI controller the mix planner uses (src/engine/mix/drift.ts): a trim of at most
+     *  0.5% of the rate, which nobody hears, instead of a seek, which everybody does. Past 40 ms the controller says
+     *  a trim cannot save it, so the pair is re-phased once and the trim starts again. */
+    rideDrift(master = this.armed?.master, follower = this.armed?.follower): DriftState['status'] | 'idle' {
+        const m = master === undefined ? null : this.decks[master], f = follower === undefined ? null : this.decks[follower];
+        if (!m || !f || !m.playing || !f.playing || !m.meta || !f.meta) { if (follower !== undefined) this.releaseDrift(follower); return 'idle'; }
+        const st = driftStep(this.driftState, f.phaseError(m) * 1000);
+        this.driftState = st;
+        if (st.status === 'lost') {                       // too far for a trim: re-phase, then start the trim again
+            const r = f.syncPhase(m); this.driftRephases++;
+            this.driftState = driftInit(); this.driftApplied = 0;
+            this.riding = true; try { f.setRate(this.driftBase); } finally { this.riding = false; }
+            return r ? 'lost' : this.driftState.status;
+        }
+        if (Math.abs(st.trim - this.driftApplied) > 1e-6) {
+            this.driftApplied = st.trim;
+            this.riding = true; try { f.setRate(this.driftBase * (1 + st.trim)); } finally { this.riding = false; }
+        }
+        return st.status;
     }
 }
 
@@ -484,7 +530,7 @@ export class Deck {
     }
     preview = false;
     cueUp() { if (this.preview) { this.preview = false; this.pause(); this.anchorPos = this.cue; } }
-    setRate(r: number) {
+    setRate(r: number) { if (!this.e.riding) this.e.disarmDrift?.();
         r = Math.max(0.5, Math.min(1.5, r)); if (this.braking) { this.rate = r; return; } // takes effect after the brake
         if (Math.abs(r - this.rate) < 1e-9) return; // avoid a pointless stretch reschedule (each one restarts the latency pipeline)
         if (this.playing) this.reanchor(); this.rate = r;
@@ -584,7 +630,7 @@ export class Deck {
         }
         this.seek(t); return '';
     }
-    sync(o: Deck): string { const m = this.syncTempo(o); if (m === 'Both decks need a detected BPM') return m; const p = this.syncPhase(o); return m || p; }
+    sync(o: Deck): string { const m = this.syncTempo(o); if (m === 'Both decks need a detected BPM') return m; const p = this.syncPhase(o); if (!m && !p) this.e.armDrift(this, o); return m || p; }
     setEq(band: 'low' | 'mid' | 'high', db: number) {
         this.eq[band] = db; const n = this[band]; n.gain.setTargetAtTime(this.kill[band] ? -40 : db, this.e.ctx.currentTime, 0.01);
     }
