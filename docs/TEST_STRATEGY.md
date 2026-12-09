@@ -679,13 +679,22 @@ near the cut. That is a taste call for the user, with the window measured above.
 | --- | --- |
 | Options in the type select | 7 under "Transition type" (Main to main swap, Classic outro mix, Breakdown into drop, Cut at a cue, Energy swap, Mashup, Echo out) + 6 under "Shape", plus Auto |
 | Options in the length select | Auto length, 4, 8, 16, 32 bars |
-| Row at 390 px | width 354 px, scrollWidth 354 px: no overflow, no clipped label |
+| Row at 390 px | width 354 px, scrollWidth 354 px, height 99 px: no overflow |
+| Label fit inside each select | both selects 174 px wide, 132 px of room for text after padding and the arrow; the widest label ("Breakdown into drop") measures 116.6 px, so it fits with 15.4 px to spare (canvas measureText at the select's computed font) |
 | Forced type `kind:cue-cut` | armed line "Cut at a cue, 16 bars, from 64 s on A", phase armed |
 | Auto type, 8 bars | armed line "Main to main swap, 8 bars, from 64 s on A" (the engine's own kind, the chosen length) |
 | Cancel after arming | armed line cleared, phase idle |
 | Audition with a forced type | status "Auditioning Echo out, 16 bars, from 64 s on A", A fader 0.000, phase idle during the audition, fader 0.900 and phase idle after Stop |
 
-Two corrections made in this pass, both caught by the measurements above rather than by eye:
+The screenshots are cropped from a full-viewport capture using the row's own rect, and the harness asserts the crop is
+not blank (contrast > 40) before saving: a clip taken in document coordinates came out empty twice and an empty image
+would have been reported as evidence.
+
+Three corrections made in this pass, all caught by measurement rather than by eye:
+
+- First layout put both selects on the label's line with maxWidth 104, which clipped "Auto length" to "Auto lengtl" at
+  390 px. Row overflow was zero, so the row-level check passed while the label was cut. The selects now share their own
+  full-width line (each 174 px) and the harness measures each select's text against the room it actually has.
 
 - `armShape` named every forced type "Suggested N-bar blend", so the audition and the armed line could not say which
   transition was about to run. It now names the kind ("Echo out, 16 bars"). Failing-first test in

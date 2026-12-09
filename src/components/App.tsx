@@ -640,7 +640,8 @@ export function App() {
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
-                <select aria-label="Transition shape (live)" value={liveShapeName} disabled={ltPhase !== 'idle'} title="Which shape AUTO MIX arms. Auto uses the transition the position engine picked for the window; a preset overrides it and keeps the same start point." onChange={(e) => setLiveShapeName(e.target.value)} style={{ maxWidth: 124, minWidth: 0, flex: '0 1 auto', fontSize: 11, paddingBlock: 2 }}>
+                <span style={{ display: 'flex', flexBasis: '100%', gap: 6, minWidth: 0 }}>
+                <select aria-label="Transition shape (live)" value={liveShapeName} disabled={ltPhase !== 'idle'} title="Which shape AUTO MIX arms. Auto uses the transition the position engine picked for the window; a preset overrides it and keeps the same start point." onChange={(e) => setLiveShapeName(e.target.value)} style={{ minWidth: 0, flex: '1 1 0', fontSize: 11, paddingBlock: 2 }}>
                     <option value="auto">Auto</option>
                     <optgroup label="Transition type">
                         {(Object.keys(KIND_TITLES) as Kind[]).map((k) => <option key={k} value={'kind:' + k} title={`${KIND_TITLES[k]}: force this transition type at the window the planner picks`}>{KIND_TITLES[k]}</option>)}
@@ -649,10 +650,11 @@ export function App() {
                         {liveShapes.map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
                     </optgroup>
                 </select>
-                <select aria-label="Transition length (live)" value={liveBars} disabled={ltPhase !== 'idle'} title="How long the armed transition runs. Auto keeps the length the position engine picked for the window; a fixed length overrides it and the start point stays the same." onChange={(e) => setLiveBars(Number(e.target.value))} style={{ maxWidth: 104, minWidth: 0, flex: '0 1 auto', fontSize: 11, paddingBlock: 2 }}>
+                <select aria-label="Transition length (live)" value={liveBars} disabled={ltPhase !== 'idle'} title="How long the armed transition runs. Auto keeps the length the position engine picked for the window; a fixed length overrides it and the start point stays the same." onChange={(e) => setLiveBars(Number(e.target.value))} style={{ minWidth: 0, flex: '1 1 0', fontSize: 11, paddingBlock: 2 }}>
                     <option value={0}>Auto length</option>
                     {[4, 8, 16, 32].map((b) => <option key={b} value={b}>{b} bars</option>)}
                 </select>
+                </span>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
                 <button type="button" className="g-btn tiny" onClick={previewAutoMix} disabled={ltPhase !== 'idle'} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Hear the transition without arming it: the same blend is rendered offline and played with the decks muted. Nothing is armed, the crossfader does not move and deck B does not start.">{auditioning ? 'Stop' : 'Preview'}</button>
                 <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>

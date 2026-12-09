@@ -106,7 +106,6 @@ describe('a forced transition type', () => {
         const own = shapeFor('echo-out', 64);
         expect(sh.name).toBe('Echo out, 16 bars');
         expect(sh.seamless!.swapBeat).toBe(own.bassSwapBeat);
-        expect(sh.curves.gain).toEqual(own.curves.gain);
-        expect(sh.curves.filter).toEqual(own.curves.filter);
+        expect(sh.curves).toEqual(own.curves);
     });
 });

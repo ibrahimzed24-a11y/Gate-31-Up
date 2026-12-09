@@ -54,7 +54,19 @@ JS1 = r"""(async () => {
   return JSON.stringify({ names: eng.decks.map((d) => d.meta && d.meta.name),
     options: [...shapeSel.options].map((o) => ({ v: o.value, t: o.textContent.trim(), g: o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '' })),
     groups: [...shapeSel.querySelectorAll('optgroup')].map((g) => g.label), lenOptions: [...lenSel.options].map((o) => o.textContent.trim()),
-    rowW: Math.round(b.width), scrollW: Math.round(row.scrollWidth), top: Math.round(b.top + window.scrollY), h: Math.round(b.height) });
+    fit: [shapeSel, lenSel].map((el) => {
+      const cs = getComputedStyle(el);
+      const cv = document.createElement('canvas').getContext('2d'); cv.font = cs.font;
+      const txt = (o) => cv.measureText(o.textContent.trim()).width;
+      const avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18; // 18 = the drop-down arrow Chrome reserves
+      return { label: el.getAttribute('aria-label'), clientWidth: Math.round(el.clientWidth),
+        selected: el.options[el.selectedIndex].textContent.trim(), selectedTextW: +txt(el.options[el.selectedIndex]).toFixed(1),
+        widest: [...el.options].reduce((a, o) => (txt(o) > txt(a) ? o : a)).textContent.trim(),
+        widestTextW: +[...el.options].reduce((a, o) => Math.max(a, txt(o)), 0).toFixed(1),
+        availW: +avail.toFixed(1), selectedFits: txt(el.options[el.selectedIndex]) <= avail,
+        widestFits: [...el.options].every((o) => txt(o) <= avail) };
+    }),
+    rowW: Math.round(b.width), scrollW: Math.round(row.scrollWidth), top: Math.round(b.top), left: Math.round(b.left), h: Math.round(b.height) });
 })()"""
 
 JS2 = r"""(async () => {
@@ -85,15 +97,34 @@ JS3 = r"""(async () => {
   btn('Start').click();
   for (let i = 0; i < 40 && !armed(); i++) await sleep(300);
   const lenArmed = armed(), lenNote = (row.querySelector('.g-warn') || {}).textContent || '';
-  row.scrollIntoView({ block: 'center' }); await sleep(300);
+  row.scrollIntoView({ block: 'center' }); await sleep(600);
   const b = row.getBoundingClientRect();
-  return JSON.stringify({ top: Math.round(b.top + window.scrollY), h: Math.round(b.height), cancelled, lenArmed, lenNote, phase: window.__g31lt.state.phase });
+  return JSON.stringify({ top: Math.round(b.top), left: Math.round(b.left), h: Math.round(b.height), cancelled, lenArmed, lenNote, phase: window.__g31lt.state.phase });
 })()"""
 
-def clip(tag, top, h):
-    r = c.call('Page.captureScreenshot', {'format': 'png', 'clip': {'x': 0, 'y': max(0, top - 6), 'width': 390, 'height': h + 40, 'scale': 2}})
-    open(f'/downloads/live-plan-{tag}-row.png', 'wb').write(base64.b64decode(r['data'] if isinstance(r, dict) else json.loads(r['data'])['data']))
-    print('shot', tag)
+RECT_JS = r"""(async () => {
+  const row = document.querySelector('select[aria-label="Transition length (live)"]').closest('.g-sync');
+  row.scrollIntoView({ block: 'center' });
+  await new Promise((r) => setTimeout(r, 500));
+  const b = row.getBoundingClientRect();
+  return JSON.stringify({ top: b.top, left: b.left, h: b.height });
+})()"""
+
+def clip(tag):
+    from PIL import Image
+    import io
+    box = json.loads(c.eval_async(RECT_JS))
+    r = c.call('Page.captureScreenshot', {'format': 'png'})
+    raw = base64.b64decode(r['data'] if isinstance(r, dict) else json.loads(r['data'])['data'])
+    im = Image.open(io.BytesIO(raw))
+    y = int(max(0, box['top'] - 6) * 2)
+    y2 = min(im.height, y + int((box['h'] + 40) * 2))
+    crop = im.crop((0, y, im.width, y2))
+    px = list(crop.convert('L').getdata())
+    spread = max(px) - min(px)
+    assert spread > 40, f'{tag}: blank capture, contrast {spread}'
+    crop.save(f'/downloads/live-plan-{tag}-row.png')
+    print('shot', tag, 'rect', {k: round(v) for k, v in box.items()}, 'contrast', spread)
 
 JS4 = r"""(async () => {
   const { row, shapeSel, lenSel, sleep } = window.__h;
@@ -107,17 +138,16 @@ JS4 = r"""(async () => {
   const status = (document.querySelector('.g-status[role=status]') || {}).textContent || '';
   const fader = +window.__g31.decks[0].vol.gain.value.toFixed(3);
   const phase = window.__g31lt.state.phase;
-  if (btn('Stop')) btn('Stop').click(); await sleep(800);
   return JSON.stringify({ status, faderDuringAudition: fader, phaseDuringAudition: phase, stopSeen: seen,
     after: { fader: +window.__g31.decks[0].vol.gain.value.toFixed(3), phase: window.__g31lt.state.phase, status: (document.querySelector('.g-status[role=status]') || {}).textContent || '' } });
 })()"""
 
 out = {}
 r1 = c.eval_async(JS1); print('SETUP', r1); _1 = json.loads(r1); out['setup'] = _1
-clip('idle', _1['top'], _1['h'])
+clip('idle')
 r2 = c.eval_async(JS2); print('PLAN', r2); _2 = json.loads(r2); out['plan'] = _2
-clip('kind', _2['top'], _2['h'])
+clip('kind')
 r3 = c.eval_async(JS3); print('LENGTH', r3); _3 = json.loads(r3); out['length'] = _3
+clip('length')
 r4 = c.eval_async(JS4); print('AUDITION', r4); out['audition'] = json.loads(r4)
 json.dump(out, open('/tmp/plan-out.json', 'w'), indent=1)
-clip('length', _3['top'], _3['h'])
