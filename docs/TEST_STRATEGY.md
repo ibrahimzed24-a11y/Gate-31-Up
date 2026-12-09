@@ -764,3 +764,25 @@ render with tails, but the two numbers should agree in the UI or say why they di
 Both harnesses read the state from the DOM (track list, transition count, the persisted store) rather than trusting a
 status message alone. What is still unmeasured in P5: whether the transition at a join is the one the set shows, and
 whether editing a join changes the rendered set by the same amount.
+
+## 10 Dec 00:56 - live production check at 390 px (build 71666cb, https://gate-31-up.vercel.app)
+
+`tests/browser/live-prod-check.py` against the deployed site, 390x844, real clicks, no engine globals: every reading
+below comes from the DOM and the app's own status line.
+
+| What | Reading |
+| --- | --- |
+| Build served | /api/version: {"sha":"71666cb","builtAt":"2026-12-09T22:53:32Z"} |
+| Type select | present, groups Transition type (7: Main to main swap, Classic outro mix, Breakdown into drop, Cut at a cue, Energy swap, Mashup, Echo out) / Saved on this device (empty on a fresh profile) / Shape (6 built-ins) |
+| Length select | present: Auto length, 4, 8, 16, 32 bars |
+| AUTO MIX row at 390 px | width 354 px, scrollWidth 354 px: no overflow |
+| Buttons in the row | Start, Preview, Cancel, Save... |
+| Preview with no tracks | status "Load a track on both decks first." - the control is wired in the live build |
+| Save... with Auto selected | refuses: "Pick a transition type or shape first: Auto depends on the window the planner picks, so there is nothing fixed to save." and no preset is written |
+
+Not verified live: anything that needs real audio in that browser (arming, the audition's sound, Save with a chosen
+type, Studio to Live), because the deployed bundle does not expose the engine handle the local harnesses drive. Those
+rows are covered on the same commit locally; the live check covers that the controls ship and answer.
+
+Also recorded: the production bundle does not expose `window.__g31` (a local harness hit "Cannot read properties of
+undefined (reading 'init')" against it), so any live measurement has to go through the UI, not the engine object.
