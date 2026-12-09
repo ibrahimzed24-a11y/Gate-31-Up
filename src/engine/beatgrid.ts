@@ -37,11 +37,11 @@ export const aux: { mid: Float32Array; lowLvl: Float32Array; full: Float32Array 
 export function onsetStrengthWithAux(x: Float32Array): { env: Float32Array; mid: Float32Array; lowLvl: Float32Array; full: Float32Array } {
     const frames = Math.max(0, Math.floor((x.length - N) / HOP)), full = new Float32Array(frames), low = new Float32Array(frames), mid = new Float32Array(frames), lowLvl = new Float32Array(frames);
     const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
-    const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180, kickHi = 10;
+    const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180, kickLo = 4, kickHi = 10;
     for (let f = 0; f < frames; f++) {
         for (let i = 0; i < N; i++) { re[i] = x[f * HOP + i] * win[i]; im[i] = 0; }
         fft(re, im); let flux = 0, kf = 0, mf = 0, ll = 0;
-        for (let k = lo; k < hi; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k]) / N * 8); const d = m - prev[k]; if (d > 0) { flux += d; if (k < kickHi) kf += d; if (k >= 28) mf += d; } if (k < 8) ll += m; prev[k] = m; }
+        for (let k = lo; k < hi; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k]) / N * 8); const d = m - prev[k]; if (d > 0) { flux += d; if (k >= kickLo && k < kickHi) kf += d; if (k >= 28) mf += d; } if (k < 8) ll += m; prev[k] = m; }
         full[f] = flux; low[f] = kf; mid[f] = mf; lowLvl[f] = ll / 6;
     }
     const z = (a: Float32Array) => { let mean = 0; for (const v of a) mean += v; mean /= a.length || 1; let sd = 0; for (const v of a) sd += (v - mean) ** 2; sd = Math.sqrt(sd / (a.length || 1)) || 1; for (let i = 0; i < a.length; i++) a[i] = (a[i] - mean) / sd; };
