@@ -281,6 +281,10 @@ export class Engine {
         }
     }
 
+    /** the widest a master-tempo stretch stays transparent: at +-8% the kick still punches and the hats do not flam;
+     *  past it the transients smear and the track sounds like it is underwater. A DJ who wants more takes the fader
+     *  past it by hand. SYNC will not do it behind his back, and it says the number when it refuses. */
+    static readonly MAX_SYNC_STRETCH = 0.08;
     // ---- drift riding: keep a synced pair on the beat through a long mix ----
     /** the pair SYNC put together; riding only corrects that pair, never two tracks a DJ left apart on purpose */
     armed: { master: number; follower: number } | null = null;
@@ -613,6 +617,10 @@ export class Deck {
         if (!this.meta || !o.meta || !this.meta.bpm || !o.meta.bpm) return 'Both decks need a detected BPM';
         const target = o.meta.bpm * o.rate; let r = target / this.meta.bpm;
         if (r > 1.4) r /= 2; else if (r < 0.7) r *= 2; // half/double-time match
+        if (Math.abs(r - 1) > Engine.MAX_SYNC_STRETCH + 1e-9) {
+            const pct = (r - 1) * 100, lim = Engine.MAX_SYNC_STRETCH * 100;
+            return `Matching ${target.toFixed(1)} BPM needs ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% on this deck, past the ±${lim.toFixed(0)}% a stretch stays clean. Move the tempo by hand if you want it.`;
+        }
         const c = Math.max(0.5, Math.min(1.5, r)); this.setRate(c);
         return Math.abs(c - r) > 1e-6 ? 'Target tempo is outside the pitch range' : '';
     }
