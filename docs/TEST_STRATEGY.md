@@ -246,3 +246,24 @@ Unresolved which. The earlier 'bit-identical' result was the deck's plain buffer
 Cents, signed. Not monotonic in block size and the 0-st offset moves with config, so these are not a stable bias.
 Only block 200 / int 50 comes near the line (110 Hz at 10.5 to 11.8, about 3x resolution above 10; 220 Hz inside).
 Cost of 200 ms blocks (latency, CPU, transient smear) is not measured. Nothing in the app was changed.
+
+### Phase-slope estimator, single tone, node alone (10:19)
+
+Harness: tests/browser/hq-node-phase.py "<shifts>" 110 8 '<configure json>'. Single 110 Hz tone, 8 s window, 0.25 s
+demodulation blocks, unwrapped phase, linear fit; error bar is 2 sigma of the fit slope.
+
+Estimator validation first (no node, synthetic tone, known shift, small noise): known 0 / 5 / 17 / 30 / -17 cents read
+0 / 5 / 17 / 29.998 / -17 cents, error bar 0.000 to 0.002 cents. It reads a known 17 cents back.
+
+| config | 0 st | +1 st | +3 st | note |
+| --- | --- | --- | --- | --- |
+| default | 6.20 | 10.79 | 10.30 | rerun: 6.20 / 10.79 / 10.29 |
+| block 200 / int 50 | 3.99 | 7.95 | 7.52 | one run |
+
+Fit residual is tiny (error bar under 0.01 cents, 32 blocks), so on a clean tone the node output is a steady tone at a
+fixed frequency offset. Runs repeat to 0.01 cents.
+
+Verdict: the two-tone DFT table is withdrawn for shifted rows. It read +17.1 and +30.5 cents at 110 Hz +1/+3; a single
+tone reads +10.8 and +10.3. The 0 st row agrees (6.38 DFT, 6.20 phase), so the node does offset a held tone by about 6
+cents with no shift. Cause of the DFT overstatement is not isolated (second tone interaction is the likely one, unproven).
+Not measured: music, other frequencies by this method, what the 6 cents is.
