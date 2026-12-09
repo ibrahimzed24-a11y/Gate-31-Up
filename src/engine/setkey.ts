@@ -42,3 +42,16 @@ export function stepCamelot(camelot: string, semis: number): string | null {
     const idx = roots.indexOf(target);
     return idx < 0 ? null : `${idx + 1}${m[2].toUpperCase()}`;
 }
+
+/**
+ * What the deck is actually playing after a set-key shift. A pitch shift moves the root and keeps the mode, so a
+ * minor track shifted into a major set key lands on a minor key, not on the set key: the deck must say the key it
+ * is really in. modeKept is true when the result is not the set key for that reason.
+ */
+export function keyShift(camelot: string, setKey: string): { semis: number; to: string; modeKept: boolean } | null {
+    const semis = keyDeltaSemis(camelot, setKey);
+    if (semis === null) return null;
+    const to = stepCamelot(camelot, semis);
+    if (!to) return null;
+    return { semis, to, modeKept: to !== setKey };
+}
