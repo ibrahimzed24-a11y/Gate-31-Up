@@ -4,7 +4,7 @@ import { houseTrack, SR } from './synth';
 // Accuracy harness, SYNTHETIC ground truth. Prints the measured numbers; the asserted floors are what was MEASURED on this set, not a promise for real music.
 const CASES: { bpm: number; opts?: Parameters<typeof houseTrack>[2] }[] = [];
 for (const bpm of [70, 80, 90, 100, 110, 120, 124, 128, 130, 135, 140, 150, 160, 170, 174, 180]) CASES.push({ bpm });
-for (const bpm of [120, 128, 140]) CASES.push({ bpm, opts: { jitterMs: 8 } }, { bpm, opts: { offbeatBass: true } }, { bpm, opts: { firstBeat: 1.37 } });
+for (const bpm of [120, 128, 140]) CASES.push({ bpm, opts: { jitterMs: 8 } }, { bpm, opts: { jitterMs: 6 } }, { bpm, opts: { offbeatBass: true } }, { bpm, opts: { firstBeat: 1.37 } });
 describe('beatgrid accuracy on SYNTHETIC tracks (known answers)', () => {
     it('measures BPM error, beat error and downbeat on every case, lists failures', () => {
         const rows = CASES.map((c) => {
@@ -16,6 +16,10 @@ describe('beatgrid accuracy on SYNTHETIC tracks (known answers)', () => {
         });
         const bpmPass = rows.filter((r) => Math.abs(r.bpmErr) <= 0.05), beatPass = rows.filter((r) => (r.within10ms ?? 0) >= 95), barPass = rows.filter((r) => r.bar1ok);
         console.log('ACCURACY ' + JSON.stringify({ cases: rows.length, bpmWithin0_05: bpmPass.length, beatsWithin10ms_95pct: beatPass.length, bar1Correct: barPass.length, failsBpm: rows.filter((r) => !bpmPass.includes(r)).map((r) => `${r.bpm} ${r.opts} got ${r.gotBpm}`), failsBeats: rows.filter((r) => !beatPass.includes(r)).map((r) => `${r.bpm} ${r.opts} ${r.within10ms}%`), failsBar1: rows.filter((r) => !r.bar1ok).map((r) => `${r.bpm} ${r.opts}`) }));
+        // Floors are what this set measured on the commit that added them; a drop means a regression, not noise.
         expect(rows.length).toBe(CASES.length);
+        expect(bpmPass.length).toBe(rows.length);
+        expect(beatPass.length).toBe(rows.length);
+        expect(barPass.length).toBe(rows.length);
     });
 });
