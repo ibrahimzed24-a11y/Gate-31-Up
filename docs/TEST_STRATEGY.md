@@ -370,3 +370,28 @@ leaves at the same moment, mids and highs cross at equal power, A ends fully cut
 is not muted by a gain left at 0. What is still not shown is the audio itself: my per-deck taps read B as silent, which
 disagrees with these gains, so the taps are suspect and I do not use them. Master-level dip through the blend, with B's
 presence verified in the output, remains unmeasured. No dip claim made.
+
+### P4: master output through an armed blend, B marked by a tone (12:43). Replaces the inconclusive level runs above.
+
+Harness: tests/browser/auto-mix-tone.py. Deck A: kick and hat at 124 BPM. Deck B: a different drum pattern plus a steady
+1760 Hz tone at 0.12 amplitude that deck A does not contain, so B's presence shows as energy at 1760 Hz in the master.
+Chain: master output (eng.post) -> tap, 0.5 s blocks of RMS and a 1760 Hz Goertzel magnitude, each stamped with the audio
+clock; runner phase and progress sampled every 0.25 s on the same clock. SYNTHETIC, 150 s tracks, 44100 Hz.
+
+| audio time | runner | master RMS | 1760 Hz |
+| --- | --- | --- | --- |
+| 17 to 42 s | armed (from 41.2) | -19.4 to -20.6 dB | -72 to -100 dB (noise floor) |
+| 42.5 s | running, B starts | -20.6 dB | -61 dB |
+| 43 to 46 s | running | -20.7 to -20.1 dB | -41 to -27 dB |
+| 46.5 s | running, lowest point | -21.22 dB | -24.8 dB |
+| 47 to 49.5 s | running to progress 1.0 | -19.4 to -17.8 dB | -24 to -22 dB |
+| 50 s onward | idle, B alone | -18.9 to -19.1 dB | -22.6 dB steady |
+
+Result: B is audible at the master. The 1760 Hz energy rises about 58 dB above its floor as the blend runs and stays
+steady at -22.6 dB after A has left. Worst level during the blend is -21.22 dB against -20.6 dB just before: a dip of
+0.6 dB at 0.5 s resolution, inside the 3 dB limit. After the blend the output sits 1.5 dB above where it started
+(-19.1 against -20.6 dB). That is a level step between the two tracks, not a dip; whether it is B's added tone or a
+missing loudness match is not separated here.
+Earlier per-deck taps that read B as silent were wrong and are not used. Still unexplained: a 15 s repeating level
+ramp (-19.4 decaying to -20.6) that appears with A alone and with B alone. Caveats: synthetic, one run, one shape
+(Seamless blend), 0.5 s resolution, no real tracks.
