@@ -398,8 +398,10 @@ export function App() {
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine); if (typeof window !== 'undefined') (window as unknown as { __g31lt: LiveTransitionRunner }).__g31lt = ltRunner.current; // debug/verification handle (read-only use)
     useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
     const [ltPhase, setLtPhase] = useState<'idle' | 'armed' | 'running'>('idle');
-    useEffect(() => { const r = ltRunner.current!; r.onFinish = (x) => { setXf(x); setLtPhase('idle'); }; r.onProgress = (x) => setXf(x); r.onUpdate = (m) => { setLtPhase(r.state.phase as 'idle' | 'armed' | 'running'); if (/cancelled|done/i.test(m)) setStatus(m); }; }, []);
-    const cancelAutoMix = () => { ltRunner.current!.cancel(); setMixNote(''); setStatus('Automatic transition cancelled. Deck A keeps playing and the crossfader is back where you had it.'); setLtPhase('idle'); };
+    /** what is armed, in the row itself: type, length and where on A it starts */
+    const [armedInfo, setArmedInfo] = useState('');
+    useEffect(() => { const r = ltRunner.current!; r.onFinish = (x) => { setXf(x); setLtPhase('idle'); setArmedInfo(''); }; r.onProgress = (x) => setXf(x); r.onUpdate = (m) => { setLtPhase(r.state.phase as 'idle' | 'armed' | 'running'); if (/cancelled|done/i.test(m)) setStatus(m); }; }, []);
+    const cancelAutoMix = () => { ltRunner.current!.cancel(); setMixNote(''); setArmedInfo(''); setStatus('Automatic transition cancelled. Deck A keeps playing and the crossfader is back where you had it.'); setLtPhase('idle'); };
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
     const [mixNote, setMixNote] = useState('');
     /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
@@ -422,7 +424,7 @@ export function App() {
                     const pick = pickLiveCandidate(A.meta!, B.meta!, A.pos(), 1.5, autoCuePoints(A.meta!)?.points);
                     if (!pick.ok) return pick.reason;
                     const r = ltRunner.current!.arm(builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind });
-                    if (!r) armedWhy = pick.why;
+                    if (!r) { armedWhy = pick.why; setArmedInfo(`${pick.cand.title}, ${pick.cand.bars} bars, from ${pick.cand.aSec.toFixed(0)} s on A`); }
                     return r;
                 },
             );
@@ -573,6 +575,7 @@ export function App() {
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
                 <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>
+                {armedInfo && <span className="g-armed" title={`Armed: ${armedInfo}. It starts at that point on deck A; Cancel stops it before or during the blend.`} style={{ fontSize: 11, opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{armedInfo}</span>}
                 {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>
         </section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>

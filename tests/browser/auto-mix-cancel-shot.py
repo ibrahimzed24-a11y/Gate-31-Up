@@ -54,7 +54,7 @@ js = r"""
   const row = [...document.querySelectorAll('.g-sync')].find((e) => e.textContent.includes('AUTO MIX')); row.scrollIntoView({ block: 'center' }); await sleep(400);
   const cb = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel' && (b.title||'').startsWith('Cancel the armed'));
   const r = row.getBoundingClientRect(), b = cb();
-  const stopped = 1, playing = 1, levelOut = { phase: lt.state.phase, idleState: b ? { disabled: b.disabled, opacity: getComputedStyle(b).opacity } : null, row: { x: r.x, y: r.y, w: r.width, h: r.height }, cancel: b ? (() => { const q = b.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; })() : null };
+  const stopped = 1, playing = 1, levelOut = { rowText: row.textContent, phase: lt.state.phase, idleState: b ? { disabled: b.disabled, opacity: getComputedStyle(b).opacity } : null, row: { x: r.x, y: r.y, w: r.width, h: r.height }, cancel: b ? (() => { const q = b.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; })() : null };
   return JSON.stringify({ demo: { rows, info, alert: a1, status: s1 }, dropped: { rows2, info2, stopped, playing, levelOut } });
 })()
 """
@@ -76,7 +76,7 @@ js2 = r"""
   const cb = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel' && (b.title||'').startsWith('Cancel the armed'));
   const row = [...document.querySelectorAll('.g-sync')].find((e) => e.textContent.includes('AUTO MIX')); row.scrollIntoView({ block: 'center' }); await sleep(300);
   const r = row.getBoundingClientRect();
-  const out = { phase: lt.state.phase, runState: cb ? { disabled: cb.disabled, opacity: getComputedStyle(cb).opacity } : null, row: { x: r.x, y: r.y, w: r.width, h: r.height } };
+  const out = { rowText: row.textContent, phase: lt.state.phase, runState: cb ? { disabled: cb.disabled, opacity: getComputedStyle(cb).opacity } : null, row: { x: r.x, y: r.y, w: r.width, h: r.height } };
   return JSON.stringify({ dropped: { levelOut: out } });
 })()
 """

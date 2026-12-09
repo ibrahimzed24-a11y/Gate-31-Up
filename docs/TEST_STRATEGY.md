@@ -457,3 +457,12 @@ cancelling while armed and mid-run left A playing and B stopped, as before.
 Worth knowing: the earliest window on this pair scores 35/100, and the reason list says why (both tracks busy in the mid-range, bar line
 uncertain). The rule the lead set takes it anyway, because the pair gate has already accepted the pair; there is still no per-candidate
 score floor. If a floor is wanted, that is the next decision, not a silent change.
+
+### P4: what is armed, visible in the row (13:15)
+
+The status line already said which window was armed, but a DJ looking at the control could not tell. The AUTO MIX row now shows
+"<type>, <bars> bars, from <n> s on A" while a transition is armed or running, and clears on Cancel and on finish.
+Real app, tests/browser/auto-mix-cancel-shot.py: idle row text "AUTO MIXStartCancel" with Cancel disabled at 0.45 opacity; armed row
+text "AUTO MIXStartCancelMain to main swap, 16 bars, from 64 s on A" with Cancel enabled at opacity 1. Row grew 368 -> 432 px wide,
+height unchanged at 26 px, no clipping at 1440 (screenshots /downloads/automix-armed-idle.png and automix-armed-running.png).
+Unit tests unchanged by this (UI only); full suite re-run below.
