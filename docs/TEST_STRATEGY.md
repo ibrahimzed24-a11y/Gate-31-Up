@@ -71,3 +71,23 @@ planner's own offline render tests in `src/engine/mix/render.test.ts`.
 A feature is not done because a control exists or a test name exists. It is done when a
 test asserts its output, and the assertion is specific enough to fail on a plausible
 regression.
+
+## Measuring the HQ (Signalsmith) stretch path
+
+Two routes do not work, so nobody should spend a day on them again:
+
+- **OfflineAudioContext with a streaming source.** Adding `/vendor/SignalsmithStretch.mjs` as a worklet in an
+  `OfflineAudioContext`, connecting an oscillator into it and calling `schedule({rate, semitones})` produces either
+  silence or an unshifted pass-through (measured: 110 Hz and 440 Hz in, the same frequency out at every shift from
+  -6 to +6). The node is buffer-driven, not stream-driven, and the schedule message does not reach the processor
+  before an offline render finishes.
+- **A live context with a streaming source.** Same result: the analyser sees nothing at all through the node.
+
+What does work is how the app itself drives it: `st.addBuffers([L, R], [L.buffer, R.buffer])` to load a buffer,
+then `st.schedule({ output: now + 0.05, active: true, input: 0, rate, semitones, tonalityHz: 14000, loopStart: 0,
+loopEnd: 0 })`, read with an `AnalyserNode`. Headless Chrome runs the live graph fine (`AudioContext` state
+`running`, clock advancing), so this route needs no sound device.
+
+Resolution limit: an `AnalyserNode` with `fftSize` 32768 at 48 kHz has 1.46 Hz bins, which is about 4 cents at
+440 Hz but about 16 cents at 110 Hz. Bass accuracy cannot be judged from the analyser; record the graph and
+analyse the recording for that.
