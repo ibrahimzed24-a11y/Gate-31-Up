@@ -224,3 +224,25 @@ path are transparent; it did not prove the stretch node is. Driven alone at zero
 +0.79 cents at 220 Hz for 0, +1 and +3 st, so the error differs between tones in one window: not a single ratio error.
 Not yet known: whether the zero-shift offset is node behaviour or window leakage from the node's own modulation. A
 bit-for-bit zero-shift comparison against the source is what separates them and is not done.
+
+### Zero-shift null and configure() grid, node alone (10:16)
+
+Harness: tests/browser/hq-node-grid.py "<shifts>" <f0> <win> '<configure json>'. Chain: Signalsmith node -> tap, 44100 Hz,
+4 s window (resolution 3.3-3.9 cents at 110 Hz, 1.65-1.96 at 220 Hz). One run per cell, no repeats yet.
+
+Null test (rate 1, 0 st, 4096 samples, integer lag searched 0..3 s from the window): NOT bit-identical. Best peak
+difference 0.017 to 0.40 against a signal peak of 0.5, and the best lag changes run to run, so no true alignment was
+found. Reading: the node at rate 1 is an STFT resynthesis, not a pass-through, or its latency lies outside the search.
+Unresolved which. The earlier 'bit-identical' result was the deck's plain buffer path, not the node.
+
+| config | 110 Hz 0 st | 110 +1 | 110 +3 | 220 Hz 0 st | 220 +1 | 220 +3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| default preset | 6.36 | 17.07 | 30.45 | 3.40 | 7.50 | 7.46 |
+| block 50 / int 12.5 (app 'smooth') | 3.07 | 13.19 | 17.23 | 8.90 | 25.37 | 36.27 |
+| block 20 / int 5 (app 'punchy') | 16.32 | 2.90 | 41.11 | 26.10 | 15.37 | 36.54 |
+| block 100 / int 25 | 8.92 | 25.39 | 36.68 | 2.42 | 11.63 | 10.24 |
+| block 200 / int 50 | 2.45 | 11.78 | 10.49 | 2.00 | 1.78 | 4.58 |
+
+Cents, signed. Not monotonic in block size and the 0-st offset moves with config, so these are not a stable bias.
+Only block 200 / int 50 comes near the line (110 Hz at 10.5 to 11.8, about 3x resolution above 10; 220 Hz inside).
+Cost of 200 ms blocks (latency, CPU, transient smear) is not measured. Nothing in the app was changed.
