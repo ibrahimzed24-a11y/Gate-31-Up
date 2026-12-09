@@ -2,6 +2,7 @@
 # Needs: npx next dev on :3000, chrome --headless=new --remote-debugging-port=9223, then: python3 tests/browser/hq-bass-measure.py
 # It taps the stretch node with a tiny worklet and analyses 4 s of samples (resolution ~3-6 cents at 110 Hz),
 # which is how the bass figures in docs/TEST_STRATEGY.md were produced. Results: see that file.
+# The socket timeout has to be raised past the client's 60 s default for a full sweep; the eval blocks until it finishes.
 import importlib.util, json, time, urllib.request
 spec = importlib.util.spec_from_file_location('lanes','/home/sandbox/wt-key/tests/browser/lanes-acceptance.py')
 lanes = importlib.util.module_from_spec(spec); spec.loader.exec_module(lanes)
@@ -15,7 +16,7 @@ def wait_page(port, t=30):
         except Exception: pass
         time.sleep(0.25)
     raise SystemExit('no page')
-c = CDPClient(wait_page(9223)); c.call('Page.enable'); c.call('Runtime.enable')
+c = CDPClient(wait_page(9223)); c.sock.settimeout(240); c.call('Page.enable'); c.call('Runtime.enable')
 c.call('Page.navigate', {'url':'http://localhost:3000/'})
 for _ in range(160):
     if c.eval_async("document.readyState")=='complete': break
