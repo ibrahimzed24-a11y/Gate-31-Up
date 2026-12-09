@@ -199,3 +199,28 @@ itself. Isolating the stage means measuring the stretch output before the shifte
 
 Still not measured: the intermediate semitones between the three probes, and the stage that owns the error (every
 figure above is a measurement of the whole chain, not a diagnosis of one component).
+
+### Isolation: the Signalsmith node driven alone (10:07)
+
+Harness: tests/browser/hq-direct-drive.py. Node created with the app's own options, scheduled with the app's own
+parameters (rate 1, tonalityHz 14000), same two-tone track, same context rate (44100), same tap and window method.
+No deck, no engine graph, no limiter, no decode. Chain measured: stretch node -> tap.
+
+| f0 | shift | node alone | app graph (earlier table) | difference |
+| --- | --- | --- | --- | --- |
+| 110 Hz | +1 st | +17.08 c | +17.08 c | 0.00 |
+| 110 Hz | +2 st | +24.43 c | +24.43 c | 0.00 |
+| 110 Hz | +3 st | +30.46 c | +30.47 c | 0.01 |
+| 220 Hz | +1 st | +7.50 c | +7.53 c | 0.03 |
+| 220 Hz | +3 st | +7.46 c | +7.47 c | 0.01 |
+
+Result: the shift error is in the node, not around it. Decode, deck, limiter and output add nothing measurable
+(differences 0.00 to 0.03 cents against resolutions of 1.7 to 2.8 cents).
+
+Correction to the earlier control: the app-graph control (no set key) read 0.00 cents because with no shift and rate 1
+the deck plays a plain buffer source and never touches the stretch node. It proved the harness and the non-stretch
+path are transparent; it did not prove the stretch node is. Driven alone at zero shift the node reads +6.38 cents at
+110 Hz (res 2.91) and +3.40 cents at 220 Hz (res 1.96). The second tone in the same window reads +2.72, +1.56 and
++0.79 cents at 220 Hz for 0, +1 and +3 st, so the error differs between tones in one window: not a single ratio error.
+Not yet known: whether the zero-shift offset is node behaviour or window leakage from the node's own modulation. A
+bit-for-bit zero-shift comparison against the source is what separates them and is not done.
