@@ -159,7 +159,13 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     const at = (a: Float32Array, i: number) => { let m = 0; for (let k = Math.max(0, i - 1); k <= Math.min(a.length - 1, i + 1); k++) if (a[k] > m) m = a[k]; return m; };
     const cue = (a: Float32Array) => { const v = beats.map((i) => at(a, i)), mu = v.reduce((p, c) => p + c, 0) / (v.length || 1); let sd = 0; for (const q of v) sd += (q - mu) ** 2; sd = Math.sqrt(sd / (v.length || 1)) || 1; return v.map((q) => (q - mu) / sd); };
     const cm = cue(localMid), cl = cue(localLowLvl), cf = cue(localFull);
-    const phaseScore = (ph: number) => { let back = 0, low = 0, acc = 0, nb = 0; for (let i = 0; i < beats.length; i++) { const r = ((i - ph) % 4 + 4) % 4; const sg = r === 0 ? 1 : -1 / 3; low += sg * cl[i]; acc += sg * cf[i]; back += (r === 1 || r === 3 ? 1 : r === 0 ? -1 : 0) * 0.5 * cm[i] * (r === 2 ? 0 : 1); nb++; } return (1.0 * back + 0.8 * low + 0.6 * acc) / (nb || 1); };
+    // On a track with no snare or clap the mid-band cue is the kick's own click, so it peaks on the downbeat and
+    // would be read as a backbeat one beat late. When the mid cue follows the kick band through the bar it is not
+    // backbeat evidence at all, and the bar phase is decided by the kick level and the accents alone.
+    const phaseMeans = (v: number[]) => { const sum = [0, 0, 0, 0], cnt = [0, 0, 0, 0]; for (let i = 0; i < v.length; i++) { const r = i % 4; sum[r] += v[i]; cnt[r]++; } return sum.map((x, i) => x / (cnt[i] || 1)); };
+    const corr = (a: number[], b: number[]) => { const ma = a.reduce((x, y) => x + y, 0) / a.length, mb = b.reduce((x, y) => x + y, 0) / b.length; let ab = 0, aa = 0, bb = 0; for (let i = 0; i < a.length; i++) { const x = a[i] - ma, y = b[i] - mb; ab += x * y; aa += x * x; bb += y * y; } return aa && bb ? ab / Math.sqrt(aa * bb) : 0; };
+    const midIsKick = corr(phaseMeans(cm), phaseMeans(cl)) > 0.5;
+    const phaseScore = (ph: number) => { let back = 0, low = 0, acc = 0, nb = 0; for (let i = 0; i < beats.length; i++) { const r = ((i - ph) % 4 + 4) % 4; const sg = r === 0 ? 1 : -1 / 3; low += sg * cl[i]; acc += sg * cf[i]; back += (r === 1 || r === 3 ? 1 : r === 0 ? -1 : 0) * 0.5 * cm[i]; nb++; } return ((midIsKick ? 0 : 1.0) * back + 0.8 * low + 0.6 * acc) / (nb || 1); };
     const sc = [0, 1, 2, 3].map(phaseScore), order = [0, 1, 2, 3].sort((a, b) => sc[b] - sc[a]); const phase = order[0];
     grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sc[order[0]] - sc[order[1]]) / 0.25)) * 100) / 100;
     const smax = Math.max(...strength) || 1, tms = beatsF.map((b) => (b * HOP + N / 2) / SR - ONSET_LAG); // frame centre in seconds
