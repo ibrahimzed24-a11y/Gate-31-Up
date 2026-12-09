@@ -301,7 +301,7 @@ Text is what the user sees next to the control. Synthetic audio only (a kick plu
 | two imported 150 s drum tracks, deck A stopped | "Deck A must be playing: it is the track you mix out of." | no |
 | same pair, deck A playing | "Automatic transition armed: the planner accepted this pair. It starts on the next bar." | yes |
 
-Wording defect found: the no-grid refusal reads "no beat grid (no beat grid yet)", a duplicated phrase. Not fixed yet.
+Wording defect found and fixed (tests/p3/refusal-wording.test.ts, fails on the old code with "no beat grid (no beat grid yet)"): refusal now reads "track A: no beat grid yet".
 Not measured here: that the armed transition, once it runs for its 64 bars, keeps the output level within 3 dB. The
 planner's level model is unit tested (src/engine/mix/mix.test.ts, SYNTHETIC band model); the executed path in the live
 graph needs about 130 s of real-time playback per run and has not been measured.

@@ -19,7 +19,7 @@ const inSpans = (spans: { from: number; to: number }[], a: number, b: number) =>
 interface G { beats: number[]; downs: number[]; bpm: number; sr: number; conf: number; spans: { from: number; to: number }[] | null; dur: number }
 function grab(o: AnalysisObject, name: string): G | MixRefusal {
     if (!o.tempo.value) return { ok: false, reason: `${name}: no tempo (${o.tempo.reason ?? 'unknown'})` };
-    if (!o.beatgrid.value) return { ok: false, reason: `${name}: no beat grid (${o.beatgrid.reason ?? 'unknown'})` };
+    if (!o.beatgrid.value) { const why = o.beatgrid.reason ?? 'unknown'; return { ok: false, reason: /^no beat grid/i.test(why) ? `${name}: ${why}` : `${name}: no beat grid (${why})` }; }
     const conf = Math.min(o.tempo.confidence ?? 0, o.beatgrid.confidence ?? 0);
     if (conf < MIN_CONFIDENCE) return { ok: false, reason: `${name}: grid confidence ${conf.toFixed(2)} is below ${MIN_CONFIDENCE}; not mixing on a guess` };
     if (o.tempo.value.variable) return { ok: false, reason: `${name}: variable tempo, fixed 64-bar mix not attempted` };
