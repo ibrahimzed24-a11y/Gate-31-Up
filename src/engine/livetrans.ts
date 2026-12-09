@@ -193,7 +193,8 @@ export class LiveTransitionRunner {
         if (at && at.kind === 'echo-out') {
             // the echo IS the transition here: the send opens when the blend starts and closes at its end, then the tail rings on
             this.timers.push(setTimeout(() => { this.e.echoOn(from, beatSec, { wet: 0.7 }); this.onUpdate('Echo out: the send is open, deck ' + 'AB'[from] + ' leaves through the delay.'); }, Math.max(0, (startAt - now) * 1000)));
-            this.timers.push(setTimeout(() => { this.e.echoOff(from); }, Math.max(0, (endAt - now) * 1000)));
+            const cutAt = startAt + Math.max(0, shape.lengthBeats / 2 - 2) * beatSec; // close the send where the bands cut, so the tail rings into the gap
+            this.timers.push(setTimeout(() => { this.e.echoOff(from); }, Math.max(0, (cutAt - now) * 1000)));
         }
         // Vocal Out: the outgoing track's centred vocal leaves while the blend runs (automatic when both tracks are estimated to have vocals; the spec/UI switch can force it)
         this.vocalOut = vocalOutActive({ vocalOut: opts?.vocalOut }, A.meta, B.meta);
@@ -241,7 +242,7 @@ export class LiveTransitionRunner {
         e.setCrossfader(from === 0 ? 1 : 0); // hand the visible crossfader to where the automation ended (gains already there)
         const t = e.ctx.currentTime;
         for (const d of [A, B]) for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); }
-        this.e.echoOff(from); this.e.echoOff(from === 0 ? 1 : 0);
+        const ea = this.e.echoState(from); if (ea && ea.send) this.e.echoOff(from); const eb = this.e.echoState(from === 0 ? 1 : 0); if (eb && eb.send) this.e.echoOff(from === 0 ? 1 : 0);
         this.startedB = null; this.state = { phase: 'idle' }; this.plan = null; this.clear(); this.onFinish(e.xf); this.onUpdate('Transition done. Deck ' + 'AB'[1 - from] + ' is playing.');
     }
     private clear() { for (const t of this.timers) clearTimeout(t); this.timers = []; if (this.iv) clearInterval(this.iv); this.iv = null; }
@@ -252,7 +253,7 @@ export class LiveTransitionRunner {
         this.clear(); if (this.vocalOut.active) { this.pl?.killAll(); this.vocalOut = { active: false, reason: 'unsure' }; }
         for (const d of e.decks) { d.xfade.gain.cancelScheduledValues(t); for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); } d.setFilter(0); }
         const sb = this.startedB; this.startedB = null; if (sb && sb.playing) sb.pause(); // the outgoing deck keeps playing; the incoming one the runner started is stopped
-        this.e.echoOff(0); this.e.echoOff(1); // an aborted echo-out must not leave the send open
+        for (const d of [0, 1] as const) { const st = this.e.echoState(d); if (st && st.send) this.e.echoOff(d); } // an aborted echo-out must not leave the send open
         e.setCrossfader(e.xf); this.state = { phase: 'idle' }; this.plan = null; this.onFinish(e.xf); this.onUpdate('Transition cancelled.');
     }
 }

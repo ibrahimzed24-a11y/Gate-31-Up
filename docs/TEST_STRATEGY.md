@@ -599,3 +599,17 @@ delay line has been fed silence for seconds and has little left to repeat; in pi
 full level. If that is the cause, the echo-out shape needs its send closed when the bands cut, not at the blend end.
 One run, synthetic material. Next: repeat with the send closed at the band cut (a one-line change in the shape or the runner) and see
 whether the tail appears at the level piece 1 measured.
+
+### Echo-out with the send closed at the band cut: same result, no tail after the blend (9 Dec 13:52)
+
+Change: the runner now closes the send at the band cut (L/2 - 2 beats) instead of at the blend end, and finish/cancel only close a
+send that is still open (echoState.send), so a closed line is not re-opened.
+Series, same harness: -22.6 dB dry, -31.07 dB from the band cut to 15.27 s (flat, not decaying), -19.0 dB with B in, then a decay to
+-54 dB at 19.8, a flat -54 to -59 dB until 22.5, then -64, -78 at 23.3 and -80 to -86 dB (B's floor) to the end.
+So moving the close did NOT produce a tail after the blend; the post-blend result is the same as before (nothing above -70 dB). The
+candidate explanation in the previous entry is therefore not confirmed.
+Two things in both series do not fit my model of the path and are now the real question: (1) with A's bands still open (blend start to
+the cut) the echo return does not add the ~3 dB an uncorrelated copy would, and (2) with the bands cut the level sits flat at -31 dB
+for 2.5 s instead of decaying at the feedback rate. Both suggest the send is not fed from where I think it is, or that the band lanes
+do not cut the way the curves say. Next: instrument the send itself (send gain, delay output, wet gain) instead of inferring from the
+master tap.
