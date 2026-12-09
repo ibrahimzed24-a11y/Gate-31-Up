@@ -922,10 +922,10 @@ body { background: var(--bg); }
    in an explicit three-column grid (3 + 3) and only become one row at 1500px+ where
    the six groups plus 14px gaps fit. Under 1000px the original stacked flex form stays. */
 @media (min-width: 1000px) {
-  .g-livestrip { display: grid; grid-template-columns: repeat(3, max-content); justify-content: center; align-content: center; gap: 10px 22px; padding: 10px 14px !important; }
+  .g-livestrip { display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; align-content: center; gap: 10px 22px; padding: 10px 16px !important; }
   .g-livestrip > .g-ptitle { grid-column: 1 / -1; }
   .g-livestrip .g-sync { justify-content: flex-start; }
 }
 @media (min-width: 1500px) {
-  .g-livestrip { grid-template-columns: repeat(6, max-content); gap: 6px 14px; padding: 8px 14px !important; }
+  .g-livestrip { grid-template-columns: repeat(6, max-content); justify-content: start; gap: 6px 14px; padding: 8px 16px !important; }
 }
