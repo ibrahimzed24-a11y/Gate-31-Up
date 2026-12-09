@@ -267,3 +267,20 @@ Verdict: the two-tone DFT table is withdrawn for shifted rows. It read +17.1 and
 tone reads +10.8 and +10.3. The 0 st row agrees (6.38 DFT, 6.20 phase), so the node does offset a held tone by about 6
 cents with no shift. Cause of the DFT overstatement is not isolated (second tone interaction is the likely one, unproven).
 Not measured: music, other frequencies by this method, what the 6 cents is.
+
+### Phase-slope table, three pitches, default config, node alone (10:23). Replaces every DFT row above.
+
+Single tone, 8 s window, demodulation block = 13.75 cycles of the tone. Validated at each pitch on a synthetic tone with
+known shifts 0 / 5 / 17 / 30 / -17 cents (all read back within 0.005 cents; error bar 0.001-0.008). A first 220 Hz run
+with a fixed 0.25 s block FAILED validation (17 cents read as -14.5, phase aliasing) and was discarded; the block now
+scales with pitch and the 55 and 110 Hz rows were re-validated or kept only where validation passed.
+
+| pitch | 0 st | +1 st | +3 st | 2-sigma fit bar |
+| --- | --- | --- | --- | --- |
+| 55 Hz | +14.22 | +22.18 | +19.64 | <= 0.02 cents |
+| 110 Hz | +6.20 | +10.78 | +10.30 | < 0.01 cents (rerun agrees to 0.01) |
+| 220 Hz | +3.55 | +7.18 | +6.66 | < 0.01 cents |
+
+Cents, signed, clean single tone, 44100 Hz. Error scales about 1/f: about 6x the zero-shift error is the same 0.8 Hz at
+every pitch. 220 Hz is inside 10 cents at all three rows; 110 Hz is 0.3 to 0.8 cents above; 55 Hz is 14 to 22. One run
+each at 55 and 220. Not measured: music, config changes, what the constant offset in Hz is.

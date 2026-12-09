@@ -65,7 +65,7 @@ js = r"""
     out.off = skip * Q; return out;
   };
   const phaseEst = (x, fref) => {
-    const B = Math.round(SR * 0.25), m = Math.floor(x.length / B), ph = [], tt = [];
+    const B = Math.round(SR * 13.75 / fref), m = Math.floor(x.length / B), ph = [], tt = [];
     for (let b = 0; b < m; b++) { let re = 0, im = 0; for (let i = b * B; i < (b + 1) * B; i++) { const a = 2 * Math.PI * fref * i / SR; re += x[i] * Math.cos(a); im -= x[i] * Math.sin(a); } ph.push(Math.atan2(im, re)); tt.push((b + 0.5) * B / SR); }
     for (let b = 1; b < m; b++) { while (ph[b] - ph[b-1] > Math.PI) ph[b] -= 2 * Math.PI; while (ph[b] - ph[b-1] < -Math.PI) ph[b] += 2 * Math.PI; }
     let st_ = 0, sp = 0; for (let b = 0; b < m; b++) { st_ += tt[b]; sp += ph[b]; } const mt = st_ / m, mp = sp / m;
@@ -74,7 +74,7 @@ js = r"""
     const se = Math.sqrt(rss / (m - 2) / sxx), hz = fref + slope / (2 * Math.PI), seHz = se / (2 * Math.PI);
     return { hz, c2sig: 1200 * Math.log2(1 + 2 * seHz / hz), blocks: m };
   };
-  const validate = () => { const out = []; for (const c of [0, 5, 17, 30, -17]) { const f = 110 * Math.pow(2, c / 1200), n = Math.round(8 * SR), x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = 0.5 * Math.sin(2 * Math.PI * f * i / SR + 0.3) + 0.02 * (Math.random() - 0.5); const r = phaseEst(x, 110); out.push({ knownC: c, readC: +(1200 * Math.log2(r.hz / 110)).toFixed(3), plusMinus2sigC: +r.c2sig.toFixed(3) }); } return out; };
+  const validate = () => { const out = []; for (const c of [0, 5, 17, 30, -17]) { const f = f0 * Math.pow(2, c / 1200), n = Math.round(8 * SR), x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = 0.5 * Math.sin(2 * Math.PI * f * i / SR + 0.3) + 0.02 * (Math.random() - 0.5); const r = phaseEst(x, f0); out.push({ knownC: c, readC: +(1200 * Math.log2(r.hz / f0)).toFixed(3), plusMinus2sigC: +r.c2sig.toFixed(3) }); } return out; };
   if (Object.keys(CFG.conf).length) st.configure(CFG.conf);
   let nullRes = null;
   const measure = async (sem) => {
