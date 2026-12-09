@@ -51,3 +51,34 @@ a saved set project.
 P0: wire the planner into the web Live path, with its refusal sentence shown where the
 button is. P4: one vocabulary, editable plans, and a real-track test that asserts a
 rendered transition for each of the twelve pairs.
+
+## One vocabulary: what the three types actually share (audit, 9 Dec 13:13)
+
+The table above says shape / spec / plan describe the same thing. Read side by side, they share four
+fields and differ in everything else, and the shared fields are not even the same types:
+
+| Concept | Live (`LiveShape`, `livetrans.ts`) | Studio (`TransitionSpec`, `studio.ts`) | Planner (`MixPlan`, `mix/types.ts`) |
+| --- | --- | --- | --- |
+| Length | `lengthBeats` | `lengthBeats` | 64-bar window, `sync` |
+| Where A starts | none: the runner is armed with a source second | `startBeatA` (beat index on A) | `sync` |
+| Where B enters | none: `bSrc` seconds | `bInBeat` + `slideBeats` | `sync` |
+| Curves | `curves: TransitionCurves` | `curves: TransitionCurves` | `curves: MixCurves` (a different shape) |
+| Bass hand-off | `seamless.swapBeat` | `bassSwapBeat` | `bassSwap { beat, bar, sampleA }` |
+| FX | `fxIgnored: boolean` only | `fx: FxSlot[]`, `plugins` | `order`, `cutStartBeats`, `cutEndBeats` |
+| Identity / placement | `name`, `builtin` | `id`, track ids, `locked` | none (it is a verdict) |
+| Verdict | none | none | `ok`, `predictedWorstDipDb`, `warnings`, `compat`, `confidence` |
+
+So the real problem is not the three words: it is that `TransitionCurves` (studio) and `MixCurves` (planner)
+are two descriptions of the same curves, and that the bass hand-off has three shapes. A rename would make the
+code read as if that were solved while both copies stayed, so this audit did not rename anything.
+
+Concrete plan, in order, each step compiling on its own:
+1. One curve type: make `MixCurves` either an alias of `TransitionCurves` or the only one, converting at the
+   planner boundary. Verified by a test that the planner's curves and the Studio's curves produce the same
+   gain values at the same beats for the same kind and length.
+2. One shape type: `TransitionShape` = `{ lengthBeats, slideBeats, curves, bassSwapBeat }`, position-free,
+   built by the existing `shapeFor` (seamless.ts). `LiveShape` becomes a shape plus the live-only flags.
+3. `TransitionSpec` = `TransitionShape` plus placement (`id`, track ids, `startBeatA`, `bInBeat`, `locked`, fx).
+4. `MixPlan` = a verdict that carries a `TransitionShape`, not a parallel copy of curves.
+Step 1 is the one with real risk (the planner renders offline and its curves are used by export), so it needs
+its own run with the render tests green before and after.
