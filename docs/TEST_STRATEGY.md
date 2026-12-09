@@ -132,3 +132,27 @@ each figure; "margin" is how far the reading sits from the 10-cent requirement i
 | 440 Hz | +6 st | 1.7 cents | 0.7 cents | 12x inside |
 
 Script: tests/browser/hq-bass-measure.py
+
+### Four traps in measuring the stretch node by hand (all four caught the hard way)
+
+Driving `/vendor/SignalsmithStretch.mjs` directly is possible but four things silently produce a plausible, wrong
+number. Anyone measuring it again should clear all four before trusting a figure.
+
+1. **`addBuffers` takes the buffers away.** The call transfers the `ArrayBuffer`s, so the array you passed is detached
+   afterwards and `L[i]` reads `undefined`. A null test written against it compares `NaN`, every difference compares
+   false, and the test reports "bit-identical" no matter what the node did. Keep a `.slice()` copy before the call.
+2. **The tap's frame counter is per worklet, not per run.** Without resetting it, the window's offset is in the tap's
+   own timeline and lands past the end of the source, which again makes the comparison read as a pass.
+3. **A single tone cannot be aligned.** 110 Hz has a 436.36-sample period, and 0.5 s is exactly 55 cycles, so a
+   sample-for-sample comparison at a half-second offset matches whether or not the output is the input. Cross-
+   correlation has the same problem: it finds a peak at every multiple of the period. Use an incommensurate two-tone
+   signal for alignment and the pure tone only for pitch.
+4. **The analysis window must sit wholly inside the played part of the buffer.** With a 13 s source and a 9 s capture
+   the window can run past the end of the buffer; the reading then includes whatever the node emits beyond it and the
+   pitch comes out a few cents off for reasons that have nothing to do with the engine.
+
+State of the bass row after all four fixes: the source slice reads 0.00 cents and the output window still reads 5.36
+cents at zero shift, with a peak sample difference of 1.03 against a signal whose own peak is 0.52. That is not a
+pass-through and not a clean measurement either: the alignment is not yet right, so the row stays **unmeasured**.
+The next route is to stop driving the node by hand and measure the app's own graph instead (import a generated tone
+as a track, apply the set key, tap the master output), because the app is what the number has to describe.
