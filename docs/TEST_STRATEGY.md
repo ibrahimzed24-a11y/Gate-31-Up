@@ -448,3 +448,12 @@ Failing first: with the old `ahead[0]` (top score) line restored, the new test f
 is 15.48 s. After the change: 6 tests in tests/p3/live-candidate.test.ts pass, and the reason string says "the earliest window ahead
 of the playhead" plus the start of the best-scored window when that one is later.
 Not re-run through the browser after this change; the harness run that produced bar 57 was the top-scored version.
+Through the real app after the change (tests/browser/auto-mix-cancel.py, two dropped 150 s drum tracks, A playing): status line read
+"Main to main swap, 16 bars from 64 s on deck A (bar 33, a phrase start), the earliest window ahead of the playhead, score 35 (the
+best-scored window ahead starts at 110 s, too far off for a live start): A near its end, B near its start, ... bar line uncertain ...
+key 5 steps apart ...". The blend armed at source 63.87 s, which is bar 33 (32 % 8 == 0, a phrase start) while the next bar line would
+have been bar 34 - so this run does separate "phrase boundary" from "next bar". Cancel was disabled at idle and enabled when armed, and
+cancelling while armed and mid-run left A playing and B stopped, as before.
+Worth knowing: the earliest window on this pair scores 35/100, and the reason list says why (both tracks busy in the mid-range, bar line
+uncertain). The rule the lead set takes it anyway, because the pair gate has already accepted the pair; there is still no per-candidate
+score floor. If a floor is wanted, that is the next decision, not a silent change.
