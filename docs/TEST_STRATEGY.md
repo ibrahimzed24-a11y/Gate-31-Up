@@ -285,3 +285,23 @@ Cents, signed, clean single tone, 44100 Hz. Error scales about 1/f. The zero-shi
 110, 220, 55 Hz); the +1 st offset is 0.73, 0.97, 0.75 Hz at 110, 220, 55. A roughly fixed offset in Hz is a
 hypothesis for the cause, not a finding. 220 Hz is inside 10 cents at all three rows; 110 Hz is 0.3 to 0.8 cents above; 55 Hz is 14 to 22. One run
 each at 55 and 220. Not measured: music, config changes, what the constant offset in Hz is.
+
+### P4: AUTO MIX through the real UI (12:21)
+
+Harnesses: tests/browser/auto-mix-gate.py (loaded straight onto the decks) and tests/browser/auto-mix-demo.py (through the
+real drop-import path, grid computed by the app's own worker). Chain: button click -> plannerGate -> LiveTransitionRunner.arm.
+Text is what the user sees next to the control. Synthetic audio only (a kick plus hat at 124 BPM, 150 s, and two sines).
+
+| case | shown to the user | armed |
+| --- | --- | --- |
+| no tracks | "Load a track on both decks first." | no |
+| two sines (no grid) | "track A: no beat grid (no beat grid yet)" | no |
+| drums 8A + drums 2A (tritone) | "Harmonic protection: deck A is 8A and deck B is 2A, ... refused rather than warned about." | no |
+| built-in demo pair, 72 s each | "track A has no downbeat with 64 bars of measured grid after it" | no |
+| two imported 150 s drum tracks, deck A stopped | "Deck A must be playing: it is the track you mix out of." | no |
+| same pair, deck A playing | "Automatic transition armed: the planner accepted this pair. It starts on the next bar." | yes |
+
+Wording defect found: the no-grid refusal reads "no beat grid (no beat grid yet)", a duplicated phrase. Not fixed yet.
+Not measured here: that the armed transition, once it runs for its 64 bars, keeps the output level within 3 dB. The
+planner's level model is unit tested (src/engine/mix/mix.test.ts, SYNTHETIC band model); the executed path in the live
+graph needs about 130 s of real-time playback per run and has not been measured.
