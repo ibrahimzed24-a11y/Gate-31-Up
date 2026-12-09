@@ -532,3 +532,16 @@ Either something leaves deck A's signal on the master after a transition ends, w
 measuring what I think it is. Not resolved, not explained, no number from this run is used. Next run: read deck 0's playing flag,
 its gains and echoState at each bucket, and repeat the same series with the echo never armed, to see whether the steady tone is
 there without any echo at all.
+
+### The steady tone after a blend: the tap is honest, and a plain blend shows it too (9 Dec 13:40)
+
+tests/browser/auto-mix-after-blend.py, one page load, tone deck A, kick-only deck B, master tap, 0.25 s buckets:
+- Case A, control, NO transition: A plays (-22.6 dB), then A is paused by hand at 10.6 s. The tone leaves the master completely:
+  -65.99 dB at 10.78, -180 dB from 11.03 to 13.53. So the tap does report silence when the deck stops; the instrument is honest.
+- Case B, a plain outro-intro blend (no echo armed anywhere): A replays from 0 (-22.6 dB), the blend cuts A's bands (-31.06 dB from
+  15.78 to 18.53), B comes in (-23 dB), and after the blend ends the master holds a steady 1760 Hz again: -22.6 dB from 22.28 s all
+  the way to 29.78 s, flat to 0.05 dB.
+Conclusion so far: the steady tone is NOT the echo path and NOT the tap. It is on the path a transition ends on, and it shows with a
+plain outro-intro blend, so it would affect every transition type. What is not yet established is the cause: either deck A keeps
+producing audio after finish() pauses it, or something in the finish path leaves A's signal connected to the master. Next run reads,
+per bucket: decks[0].playing, decks[0].xfade.gain.value, the three band gains, engine.xf and the runner phase, in the same series.
