@@ -113,7 +113,7 @@ reversible before execution, configurable, savable and reusable. Where each one 
 | Bass swap | Real | `Kind 'main-main'` -> `shapeFor` bass swap; executed and measured (B bass held at -40 dB until the swap) |
 | Phrase-aligned transition | Real | Every candidate is phrase-aligned; the Live start now comes from `pickLiveCandidate` (earliest window ahead) |
 | Drop transition | Real | `Kind 'breakdown-drop'` (A breakdown builds, B's drop lands as the window ends) |
-| Echo-out transition | **Missing** | No `Kind`, no shape, no FX path in `seamless.ts` or `builtinShapes()` |
+| Echo-out transition | Real (synthetic material only) | `Kind 'echo-out'` + `shapeFor` curves + `Engine.echoOn/echoOff` + a candidate window; measured through the armed runner: send fed at unity, return adds 0.2-3.6 dB, tail -7.2 dB per repeat against -6.94 predicted (docs/TEST_STRATEGY.md, 9 Dec 14:05). Never heard: the sandbox has no sound device |
 | Vocal-safe transition | Partial | Vocal Out plugin exists and arms automatically when both tracks are estimated to have vocals (`vocalOutActive`); it is a layer on any shape, not a selectable type, and the vocal estimate is unmeasured on real music |
 | Energy-build transition | Partial | `Kind 'energy-swap'` matches levels rather than building energy; there is no rising-energy shape |
 | Manual transition | Partial | A "Hard cut on the beat" shape exists and the faders always work, but AUTO MIX never arms it and nothing offers it as a named choice |
@@ -127,3 +127,31 @@ Next P4 items, in this order: (1) an echo-out transition type as a `Kind` with i
 window rule, tested like the others; (2) the armed transition's type and length visible and changeable in the
 AUTO MIX row before it runs, which also covers "manual" as a named choice; (3) Live presets reusing the Studio
 preset store; (4) preview, which needs an audition path and is the largest of the four.
+
+## Live presets: verified, and unreachable (9 Dec 14:10)
+
+Queue item 3 of the P4 list above. Verified two ways, because the code says one thing and the screen another.
+
+- **Engine:** `builtinShapes()` in `src/engine/livetrans.ts` returns six shapes: "Seamless blend (16 beats)",
+  "Smooth blend (16 beats)", "Quick blend (8 beats)", "Bass swap (16 beats)", "Filter sweep (16 beats)",
+  "Hard cut on the beat (1 beat)". Each is a complete `LiveShape` with curves the runner can execute.
+- **UI (measured, not inspected):** `tests/browser/live-presets-reach.py` loads the app in headless Chrome, calls
+  `eng.init()`, and scans every button, select, option, label and heading for those six names. Result: **0 controls
+  name any of them**, and none of the six strings appears anywhere in the DOM. The LIVE view has four selects
+  (Set key, Auto-sync mode, Beat jump size x2) and none of them is about transition shapes.
+- **Why:** the only call to `arm()` in the UI is `startAutoMix` (src/components/App.tsx:426), and it passes
+  `builtinShapes()[0]` purely as a placeholder: when the `at` argument is present, `arm()` replaces the shape with
+  `shapeFor(at.kind, bars * 4)`. So the shape argument is discarded on every UI path.
+- **Studio does not fill the gap:** "OPEN IN LIVE" (src/components/StudioView.tsx:520) calls `onLoadDecks(itemA, itemB)`,
+  which in App.tsx:588 only finds the two tracks, calls `setMode('live')`, loads them and sets the status text
+  "Studio pair loaded on the decks." The designed `TransitionSpec` (curves, length, position, bass swap) is not carried
+  into Live at all, so a transition designed and previewed in Studio has to be rebuilt by hand or left to AUTO MIX.
+
+So "Savable / reusable" and "Configurable" in the table above are weaker than "Studio only": on the Live side they are
+not partial, they are absent. The six built-in shapes are engine code with no entry point.
+
+Minimal fix, next run: (1) give `arm()` an optional `shape` that wins over `shapeFor(at.kind, ...)` while keeping the
+candidate's `aSrc/bSrc/bars`; (2) add a shape select to the AUTO MIX row (default "Auto: from the position engine",
+then the six built-in shapes), disabled while a transition is armed; (3) carry the Studio spec through OPEN IN LIVE into
+that select as a seventh entry ("Studio: <name>"), which is what makes Studio's design reusable. Each needs a test that
+fails without it and a rendered screenshot of both states before it counts.
