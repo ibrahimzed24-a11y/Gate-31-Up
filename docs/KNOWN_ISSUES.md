@@ -25,6 +25,7 @@ severity, not marketing.
 | 18 | Sales copy advertises key lock and mobile support the desktop build does not have. | sales site repository | Medium |
 | 19 | Two dependency advisories; the fix is a breaking Next upgrade. | `npm audit --omit=dev` | Low |
 | 20 | Public copy of an older app while the real repository is private. | `ibrahimzed24-a11y/gate31` | Medium |
+| 21 | The Live transition runner has no caller: `arm()` is never called from `src`, so the web app cannot start an automatic transition from any control. | `src/engine/livetrans.ts:163`, `src/components/App.tsx:390` | High |
 
 ## Not a bug, but reads like one
 

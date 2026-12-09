@@ -37,7 +37,7 @@ covered by a test or a measurement.
 | 3 | Colour-coded sections and waveform intelligence | A | Partial: labels in the track map, no coloured section layer | Medium |
 | 4 | Phrase Sync and Phrase Meter | A | Partial: phrase map exists, sync aligns beats not phrases, no meter | Large |
 | 5 | Fluid Beatgrid and variable tempo | A | Partial: drift measured and flagged, grid is constant, no dynamic grid | Large |
-| 6 | Automix and phrase-aligned transitions | A | Partial: offline set ordering and rendered transitions, live path unguarded | Large |
+| 6 | Automix and phrase-aligned transitions | A | Partial: offline set ordering and rendered transitions; the live runner has no UI trigger and no guard | Large |
 | 7 | Pre-triggering | A | None | Medium |
 | 8 | Phrase looping | A | Partial: manual loops in 8 slots, not section-length phrase loops | Small |
 | 9 | Track Slicer and live edits | A | None | Medium |
@@ -206,8 +206,9 @@ covered by a test or a measurement.
 - **Gate 31:** Partial. `src/engine/autoset.ts` orders a set and writes one transition
   spec per pair; Studio and the Arranger render those through the same lane model as
   realtime; the 64-bar planner refuses unsafe pairs. But the planner is reachable only
-  from the native app, the web transition runner has no level or key model, and the
-  ordering weights were tuned without listening.
+  from the native app, the web transition runner has no level or key model **and no caller at
+  all** (`arm()` is never invoked from `src`), and the ordering weights were tuned without
+  listening.
 - **Missing:** one reachable path that both plans and plays, a live refusal that the DJ
   sees, and validated ordering weights.
 - **Difficulty:** Large.

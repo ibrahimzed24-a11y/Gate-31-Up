@@ -40,6 +40,12 @@ Inventory: 158 files and 13,259 lines under `src`, 5,712 lines of JS under `nati
   silently removes recording and drops key lock to the fallback shifter.
 - The MixPlan panel (`src/components/panels/Panels.tsx:32`) has no caller, so the
   planner's refusals never appear in the web UI.
+- `LiveTransitionRunner.arm()` has **no caller in `src`**: `src/components/App.tsx:390`
+  instantiates the runner and uses only `snapshot()` and `onProgress`, so the web app has no
+  control that starts an automatic transition at all. The runner is real code with lanes,
+  phase correction and cancellation, and nothing reaches it. Same defect class as
+  `MixPlanPanel`. Correction to the 9 December report, which described this path as real but
+  unguarded: it is unreachable and unguarded.
 
 ## 5. Missing
 
