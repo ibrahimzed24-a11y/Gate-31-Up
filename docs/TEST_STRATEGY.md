@@ -741,3 +741,26 @@ measure: whether the transition at the join is the one the set says it is (the p
 tracks overlapping, not proof of the designed curve), the second track's own content after the blend, or the exported
 WAV. No screenshot of the timeline this run: the library drawer stayed open over it in the harness, so the capture
 shows the library, not the set. Fix the harness before using a picture as evidence for this row.
+
+## 10 Dec 00:42 - P5: the set survives a reload, and the export length matches the set (SYNTHETIC, 2 x 150 s tracks at 124 bpm)
+
+`tests/browser/studio-set-persist.py` and `tests/browser/studio-set-export.py`, 390x844, real clicks, two generated
+tracks added through the arranger's own library drawer.
+
+| What | Reading |
+| --- | --- |
+| Set before reload | tracks ["SetA","SetB"], 1 transition, store `gate31.arranger.set.v1` holds 2 ids and 1 join |
+| After a full page reload | tracks ["SetA","SetB"], 1 transition, store unchanged; the status line says "Restored 2 saved track(s) from this device." |
+| Timeline total shown | 0:00 / 2:55 |
+| EXPORT SET, file parsed from the blob the app creates | 50,816,252 bytes, 24-bit, 2 channels, 48 kHz, 176.45 s of audio |
+| App's own report after exporting | "Set exported (2:56, 2 tracks, WAV 24-bit 48 kHz)." |
+
+The 1.45 s gap between 2:55 and 176.45 s is explained by the renderer, not by a defect: `renderSetWav` pads
+`padStart 0.05 + padEnd 0.75` seconds of silence for delay and reverb tails (`src/engine/arranger.ts:321`), so the set
+itself is 175.65 s and the file is 176.45 s; the timeline rounds 175.65 down to 2:55 and the export report rounds up to
+2:56. Worth knowing, not worth changing without his word: a file 0.8 s longer than the set it came from is normal for a
+render with tails, but the two numbers should agree in the UI or say why they differ.
+
+Both harnesses read the state from the DOM (track list, transition count, the persisted store) rather than trusting a
+status message alone. What is still unmeasured in P5: whether the transition at a join is the one the set shows, and
+whether editing a join changes the rendered set by the same amount.
