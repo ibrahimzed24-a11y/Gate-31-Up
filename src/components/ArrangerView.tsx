@@ -4,6 +4,7 @@ import { clampParamTimes } from '@/engine/safeparam';
 import { Tip } from './Tip';
 import { keyStyle } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
+import { shownGenre } from '../engine/genre';
 import { trackLabel, plainName } from '../engine/tags';
 import { TrustChips } from './TrustChips';
 import { phaseReport, alignText } from '../engine/phaseoffline';
@@ -283,7 +284,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             if (kept) return kept;
             const ma = items.find((i) => i.meta.id === a)!.meta, mb = items.find((i) => i.meta.id === b)!.meta;
             const fresh = { ...defaultSpec(ma, mb), masterBpm: setBpm };
-            const sid = autoChainOn() ? suggestChain(ma.genre?.name, mb.genre?.name) : null, ch = sid ? CHAINS.find((c) => c.id === sid) : undefined;
+            const sid = autoChainOn() ? suggestChain(shownGenre(ma.genre)?.name, shownGenre(mb.genre)?.name) : null, ch = sid ? CHAINS.find((c) => c.id === sid) : undefined;
             return ch ? applyChain(fresh, ch) : fresh;
         });
 

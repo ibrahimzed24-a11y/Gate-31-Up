@@ -7,6 +7,7 @@ import { checklist } from '../engine/readout';
 import { sectionBlend } from '../engine/sections';
 import { autoCuePoints } from '../engine/autocue';
 import { CHAINS, applyChain, suggestChain, autoChainOn, setAutoChain } from '../engine/chains';
+import { shownGenre } from '../engine/genre';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, TrackMeta } from '../engine/engine';
 import { barPlusOne } from '../engine/gridedit';
@@ -225,7 +226,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     const itemA = items.find((i) => i.meta.id === aId) || null;
     const itemB = items.find((i) => i.meta.id === bId) || null;
-    const sugChain = itemA && itemB ? suggestChain(itemA.meta.genre?.name, itemB.meta.genre?.name) : null;
+    const sugChain = itemA && itemB ? suggestChain(shownGenre(itemA.meta.genre)?.name, shownGenre(itemB.meta.genre)?.name) : null;
 
     const bufFor = async (it: StudioItem): Promise<AudioBuffer> => {
         if (sharedBuf) return sharedBuf(it);

@@ -1,18 +1,19 @@
 'use client';
 import React from 'react';
 import { Tip } from './Tip';
-import { familyOf, type Genre } from '../engine/genre';
+import { familyOf, shownGenre, type Genre } from '../engine/genre';
 import type { TrackMeta } from '../engine/engine';
 
 /** the key a genre filter groups by: the family when the name maps to one, else the lower-cased name */
-export const genreKey = (g?: Genre): string | null => (g ? (familyOf(g.name) ?? g.name.trim().toLowerCase()) || null : null);
+export const genreKey = (g?: Genre): string | null => { const sg = shownGenre(g); return sg ? (familyOf(sg.name) ?? sg.name.trim().toLowerCase()) || null : null; };
 export const genreLabel = (k: string) => k.replace(/\b\w/g, (c) => c.toUpperCase());
 
 /** small genre chip beside a track. Hidden when there is no genre. The popover says it is an estimate. */
 export function GenreChip({ g }: { g?: Genre }) {
-    if (!g || !g.name) return null;
-    const tip = g.source === 'tag' ? `Genre from the file tag: ${g.name}. Tracks of the same genre usually mix well.` : `Genre estimate from the audio: ${g.name} (${Math.round(g.confidence * 100)}% sure). It can be wrong. Tracks of the same genre usually mix well.`;
-    return <span className="g-genre"><Tip label={'Genre: ' + g.name} text={tip}>{genreLabel(g.name)}</Tip></span>;
+    const sg = shownGenre(g);
+    if (!sg) return null;
+    const tip = sg.source === 'tag' ? `Genre from the file tag: ${sg.name}. Tracks of the same genre usually mix well.` : `Genre estimate from the audio: ${sg.name} (${Math.round(sg.confidence * 100)}% sure). It can be wrong. Tracks of the same genre usually mix well.`;
+    return <span className="g-genre"><Tip label={'Genre: ' + sg.name} text={tip}>{genreLabel(sg.name)}</Tip></span>;
 }
 
 /** filter chips: All plus every genre present in the library. Hidden until two or more genres exist. */

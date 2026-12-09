@@ -632,6 +632,10 @@ export function App() {
             <div className="g-set-top"><span className="g-ptitle">SETTINGS</span><button type="button" className="g-x" onClick={() => setSetOpen(false)}>Close</button></div>
             <HelpersSettings />
             <LatencyPanel snap={snapshotFromContext((engine as unknown as { ctx?: AudioContext }).ctx, null)} />
+            <section className="g-set-sec"><span className="g-ptitle">CREDITS AND LICENCES</span>
+                <p className="g-mixtext">Genre labels are the uploaders&apos; tags from the Free Music Archive (fma, metadata CC BY 4.0). The genre name list is grouped by Chosic (chosic.com). The genre estimate was trained on numbers taken from Free Music Archive clips published under CC BY or CC BY-SA; every clip is credited by artist and title in the NOTICE file that ships with the app. No audio from those clips is included in Gate 31.</p>
+                <p className="g-mixtext">The full list of third-party pieces, their licence texts, and the items still under review are in NOTICE and docs/licence/provenance.json, which ship with the app.</p>
+            </section>
             <section className="g-set-sec"><span className="g-ptitle">BACKUP</span>
                 <div className="g-set-row"><span className="g-klabel" title="One JSON file with your tracks' analysis, crates and settings. Tick the box to include the audio files too (large file).">LIBRARY BACKUP</span>
                     <label className="g-hpk"><input type="checkbox" checked={bkAudio} aria-label="Include audio files in backup" onChange={(e) => setBkAudio(e.target.checked)} /><span className="g-klabel">INCLUDE AUDIO</span></label>
