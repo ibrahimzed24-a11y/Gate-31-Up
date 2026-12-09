@@ -397,7 +397,9 @@ export function App() {
     // Live transitions (shape + start point applied between the live decks)
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine); if (typeof window !== 'undefined') (window as unknown as { __g31lt: LiveTransitionRunner }).__g31lt = ltRunner.current; // debug/verification handle (read-only use)
     useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
-    useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
+    const [ltPhase, setLtPhase] = useState<'idle' | 'armed' | 'running'>('idle');
+    useEffect(() => { const r = ltRunner.current!; r.onFinish = (x) => { setXf(x); setLtPhase('idle'); }; r.onProgress = (x) => setXf(x); r.onUpdate = (m) => { setLtPhase(r.state.phase as 'idle' | 'armed' | 'running'); if (/cancelled|done/i.test(m)) setStatus(m); }; }, []);
+    const cancelAutoMix = () => { ltRunner.current!.cancel(); setMixNote(''); setStatus('Automatic transition cancelled. Deck A keeps playing and the crossfader is back where you had it.'); setLtPhase('idle'); };
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
     const [mixNote, setMixNote] = useState('');
     /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
@@ -563,6 +565,7 @@ export function App() {
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
+                {ltPhase !== 'idle' && <button type="button" className="g-btn tiny" onClick={cancelAutoMix} style={{ paddingInline: 10 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>}
                 {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>
         </section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>

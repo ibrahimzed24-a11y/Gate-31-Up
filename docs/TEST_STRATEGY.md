@@ -395,3 +395,15 @@ missing loudness match is not separated here.
 Earlier per-deck taps that read B as silent were wrong and are not used. Still unexplained: a 15 s repeating level
 ramp (-19.4 decaying to -20.6) that appears with A alone and with B alone. Caveats: synthetic, one run, one shape
 (Seamless blend), 0.5 s resolution, no real tracks.
+
+### P4: cancel an automatic transition (12:48), "reversible before execution"
+
+Before: no control in the app called LiveTransitionRunner.cancel(). Failing-first run on the old UI (tests/browser/auto-mix-cancel.py):
+no Cancel button while armed or running, and the transition ran to its end (A stopped, crossfader on B).
+Change: a Cancel button beside AUTO MIX Start while a transition is armed or running; cancel() now also stops the incoming
+deck if the runner had started it (before, an abort mid-blend would have left both tracks playing).
+After, same harness, real button, real graph:
+- cancelled while armed: phase idle, A playing, B stopped, A fader 1, B fader 0, EQ 0 dB on both, crossfader unchanged.
+- cancelled mid-blend (B playing, B bass at -40 dB, mids at -2.1 / -4.2 dB): phase idle 2.5 s later, A playing, B stopped, A fader 1, B fader 0, all EQ back to 0 dB, crossfader back at A.
+Not checked: that the B-stop line alone is what the mid-blend case needs (the old runner code was not re-run against the new
+button); one run each; no screenshot yet of the button's placement.

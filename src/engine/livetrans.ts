@@ -145,6 +145,8 @@ export class LiveTransitionRunner {
     /** what the last armed transition decided about Vocal Out (for the indicator) */
     vocalOut: { active: boolean; reason: string } = { active: false, reason: 'unsure' };
     private plan: { lanes: LaneSet; startAt: number; from: 0 | 1 } | null = null;
+    /** the incoming deck, once this runner has started it: cancel must stop it again, or an abort leaves two tracks playing */
+    private startedB: Deck | null = null;
     /** For the waveform drawing: what the running transition is doing to each deck RIGHT NOW (planned values at the current audio time).
      *  null when nothing is armed. Index = deck (0 = A, 1 = B). Cheap: safe to call every animation frame. */
     snapshot(): TransitionSnapshot | null {
@@ -212,7 +214,7 @@ export class LiveTransitionRunner {
         const lead = 0.15, fire = Math.max(0, (bStartAt - lead - now) * 1000);
         this.timers.push(setTimeout(() => {
             const t = ctx.currentTime, wait = bStartAt - t;
-            B.seek(Math.max(0, bInSrc - wait * B.rate)); B.play(false);
+            B.seek(Math.max(0, bInSrc - wait * B.rate)); B.play(false); this.startedB = B;
             if (shape.seamless && !(window as unknown as { __g31notrack?: boolean }).__g31notrack) { this.tracker?.stop(); const tr = (this.tracker = new PhaseTracker(e, A, B, () => this.state.phase === 'idle')); (window as unknown as { __trk?: PhaseTracker }).__trk = tr; this.timers.push(setTimeout(() => { void tr.start(); }, 40 + beatSec * 1000 * 1.5)); }
             this.timers.push(setTimeout(() => {
                 const before = B.phaseError(A); const r = B.syncPhase(A);
@@ -234,7 +236,7 @@ export class LiveTransitionRunner {
         e.setCrossfader(from === 0 ? 1 : 0); // hand the visible crossfader to where the automation ended (gains already there)
         const t = e.ctx.currentTime;
         for (const d of [A, B]) for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); }
-        this.state = { phase: 'idle' }; this.plan = null; this.clear(); this.onFinish(e.xf); this.onUpdate('Transition done. Deck ' + 'AB'[1 - from] + ' is playing.');
+        this.startedB = null; this.state = { phase: 'idle' }; this.plan = null; this.clear(); this.onFinish(e.xf); this.onUpdate('Transition done. Deck ' + 'AB'[1 - from] + ' is playing.');
     }
     private clear() { for (const t of this.timers) clearTimeout(t); this.timers = []; if (this.iv) clearInterval(this.iv); this.iv = null; }
     /** abort: cancels automation and puts the crossfader gains back to the fader position */
@@ -243,6 +245,7 @@ export class LiveTransitionRunner {
         if (this.state.phase === 'idle') return; const e = this.e, t = e.ctx.currentTime;
         this.clear(); if (this.vocalOut.active) { this.pl?.killAll(); this.vocalOut = { active: false, reason: 'unsure' }; }
         for (const d of e.decks) { d.xfade.gain.cancelScheduledValues(t); for (const b of BANDS) { d[b].gain.cancelScheduledValues(t); d[b].gain.setValueAtTime(d.kill[b] ? -40 : d.eq[b], t); } d.setFilter(0); }
+        const sb = this.startedB; this.startedB = null; if (sb && sb.playing) sb.pause(); // the outgoing deck keeps playing; the incoming one the runner started is stopped
         e.setCrossfader(e.xf); this.state = { phase: 'idle' }; this.plan = null; this.onFinish(e.xf); this.onUpdate('Transition cancelled.');
     }
 }
