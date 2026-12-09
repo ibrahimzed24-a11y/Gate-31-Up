@@ -472,7 +472,8 @@ export class Deck {
     preview = false;
     cueUp() { if (this.preview) { this.preview = false; this.pause(); this.anchorPos = this.cue; } }
     setRate(r: number) {
-        r = Math.max(0.5, Math.min(1.5, r)); if (this.braking) { this.rate = r; return; } // takes effect after the brake if (Math.abs(r - this.rate) < 1e-9) return; // avoid a pointless stretch reschedule (each one restarts the latency pipeline)
+        r = Math.max(0.5, Math.min(1.5, r)); if (this.braking) { this.rate = r; return; } // takes effect after the brake
+        if (Math.abs(r - this.rate) < 1e-9) return; // avoid a pointless stretch reschedule (each one restarts the latency pipeline)
         if (this.playing) this.reanchor(); this.rate = r;
         if (this.src) this.src.playbackRate.setTargetAtTime(r, this.e.ctx.currentTime, 0.03); this.applyShift(); this.updateFx();
         if (this.playing && !this.scratching) { if (this.useStretch() !== this.stActive) this.syncMode(); else if (this.stActive) { this.st.schedule({ output: this.e.ctx.currentTime, rate: r, semitones: this.stSemis() }); this.armEnd(); } }

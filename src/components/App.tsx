@@ -534,10 +534,8 @@ export function App() {
                 <MiniSlider mid={'loop' + (i + 1) + '.vol'} label={'Loop ' + (i + 1) + ' volume'} value={L?.vol ?? 0.8} onChange={(v) => { L?.setVol(v); lb(); }} />
                 <button type="button" className="g-x" disabled={!has} onClick={() => { L?.clear(); lb(); }} aria-label={'Clear loop ' + (i + 1)}>x</button>
                 <LoopBar slot={L} /></div>; })}</div></section>);
-    const autoStripNode = (<section className="g-panel g-livestrip" aria-label="Auto controls">
+    const autoStripNode = (<section className="g-panel g-livestrip" aria-label="Auto controls" style={{ columnGap: 10 }}>
             <span className="g-ptitle">AUTO</span>
-            <div className="g-sync"><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
-                <button type="button" className="g-btn tiny" onClick={startAutoMix} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button></div>
             <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key. The choice is remembered on this device.">SET KEY</span>
                 <select aria-label="Set key (live)" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
                 <button type="button" className="g-btn tiny" disabled={!setKeyUi} aria-label="Set key down a semitone (live)" onClick={() => stepSetKey(-1)}>−1</button>
@@ -554,6 +552,8 @@ export function App() {
                 {mode === 'live' && [0, 1].map((di) => { const gm = engine.ready ? engine.decks[di].meta : null; return <span key={di} className={'g-chip' + (gm?.grid ? ' on' : '')}>{'AB'[di]}: {gm ? (gm.grid ? `${gm.bpm.toFixed(1)} BPM, ${Math.round(gm.grid.overall_confidence * 100)}%` : 'analysing') : 'empty'}</span>; })}</div>
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
+            <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
+                <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button></div>
         </section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1><small className="g-ver" title="Build you are running. If this is not the newest, reload." style={{ opacity: 0.7, fontSize: 11, marginLeft: 6 }}>build {buildSha}</small></div>
