@@ -13,6 +13,31 @@ function shell(deviceId: string, label: string) {
 afterEach(() => vi.restoreAllMocks());
 
 describe('CueBus.onDeviceChange', () => {
+    it('routes the cue back to the same device when it is plugged in again, without the picker', async () => {
+        const spy = vi.spyOn(CueBus, 'outputs').mockResolvedValue([{ deviceId: 'speakers', label: 'Speakers' }]);
+        const b = shell('hp-1', 'DDJ-REV1');
+        await b.onDeviceChange();                       // unplugged: muted, remembered
+        expect(b.deviceId).toBe('');
+        const back: string[] = []; b.onDeviceBack = (m: string) => back.push(m);
+        spy.mockResolvedValue([{ deviceId: 'hp-1', label: 'DDJ-REV1' }, { deviceId: 'speakers', label: 'Speakers' }]);
+        const msg = await b.onDeviceChange();           // plugged back in
+        expect(b.deviceId).toBe('hp-1');
+        expect(b.deviceLabel).toBe('DDJ-REV1');
+        expect(b.error).toBe('');
+        expect(b.applied).toBe(2);                      // routing re-applied, so the cue sounds again
+        expect(msg).toMatch(/is back/);
+        expect(back).toEqual([msg]);
+    });
+
+    it('does not route the cue to a different device that happens to be plugged in', async () => {
+        const spy = vi.spyOn(CueBus, 'outputs').mockResolvedValue([{ deviceId: 'speakers', label: 'Speakers' }]);
+        const b = shell('hp-1', 'DDJ-REV1');
+        await b.onDeviceChange();
+        spy.mockResolvedValue([{ deviceId: 'usb-headset', label: 'USB Headset' }]);
+        expect(await b.onDeviceChange()).toBe('');
+        expect(b.deviceId).toBe('');
+    });
+
     it('mutes and reports when the chosen output disappears', async () => {
         vi.spyOn(CueBus, 'outputs').mockResolvedValue([{ deviceId: 'speakers', label: 'Speakers' }]);
         const b = shell('hp-1', 'DDJ-REV1');

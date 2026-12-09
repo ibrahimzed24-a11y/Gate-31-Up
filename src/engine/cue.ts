@@ -70,6 +70,8 @@ export class CueBus {
     }
     /** called when the chosen output disappears, so the panel can say so in the same words */
     onDeviceLost: ((msg: string) => void) | null = null;
+    /** called when the device that disappeared is plugged back in and the cue is routed to it again */
+    onDeviceBack: ((msg: string) => void) | null = null;
     private watching = false;
     /** the browser tells us when an output is plugged in or pulled out; the cue must never fall back to the speakers */
     watchDevices() {
@@ -77,12 +79,24 @@ export class CueBus {
         this.watching = true;
         navigator.mediaDevices.addEventListener('devicechange', () => { void this.onDeviceChange(); });
     }
-    /** an unplugged cue device is muted and reported, never silently left playing somewhere else */
+    /** the device that disappeared, kept so it can be routed again when it comes back */
+    lostId = ''; lostLabel = '';
+    /** an unplugged cue device is muted and reported, never silently left playing somewhere else;
+     *  when the same device comes back the cue returns to it without the DJ choosing an output again */
     async onDeviceChange(): Promise<string> {
-        if (!this.deviceId) return '';
+        if (!this.deviceId && !this.lostId) return ''; // nothing chosen and nothing to route back
         const outs = await CueBus.outputs();
+        if (!this.deviceId && this.lostId && outs.some((d) => d.deviceId === this.lostId)) {
+            this.deviceId = this.lostId; this.deviceLabel = this.lostLabel; this.lostId = ''; this.lostLabel = '';
+            this.error = ''; this.apply(); this.save();
+            const back = `Your cue output (${this.deviceLabel || 'it'}) is back, and the cue is routed to it again.`;
+            this.onDeviceBack?.(back);
+            return back;
+        }
+        if (!this.deviceId) return '';
         if (outs.some((d) => d.deviceId === this.deviceId)) return '';
         const lost = this.deviceLabel || 'your cue output';
+        this.lostId = this.deviceId; this.lostLabel = this.deviceLabel;
         this.deviceId = ''; this.deviceLabel = ''; this.apply(); // muted: apply() only opens the cue when a device is set
         this.error = `Your cue output (${lost}) was disconnected. The cue is muted until you choose an output again.`;
         this.onDeviceLost?.(this.error);
