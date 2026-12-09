@@ -135,7 +135,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     items: StudioItem[];
     demoBufs: Record<string, AudioBuffer>;
     setStatus: (s: string) => void;
-    onLoadDecks: (a: StudioItem, b: StudioItem) => void;
+    onLoadDecks: (a: StudioItem, b: StudioItem, spec?: TransitionSpec) => void;
     onImport?: (files: FileList) => void;
     /** the Auto assistants panel (set key, auto-sync, Auto-DJ), owned by App */
     assistants?: ReactNode;
@@ -445,7 +445,8 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
     };
     const playSetRef = useRef(playSet); playSetRef.current = playSet;
     // OPEN IN LIVE hands the sound to the live decks: the set preview must not keep running underneath them
-    const openLive = (a: StudioItem, b: StudioItem) => { cancelBuilds(); stopSet(); setStatus('Set preview stopped. The pair is on the live decks.'); onLoadDecks(a, b); };
+    // the pair goes to the decks WITH the transition being edited, so the shape he designed is what Live arms
+    const openLive = (a: StudioItem, b: StudioItem) => { cancelBuilds(); stopSet(); setStatus('Set preview stopped. The pair is on the live decks.'); onLoadDecks(a, b, openJ !== null && joins[openJ] ? joins[openJ] : undefined); };
     // pre-load every track of the set into a stretch worklet while nothing plays, so the first click does not pay for the resample and copy
     useEffect(() => {
         let dead = false;

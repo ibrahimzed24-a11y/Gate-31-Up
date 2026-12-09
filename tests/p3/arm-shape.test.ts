@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { armShape, builtinShapes } from '../../src/engine/livetrans';
+import { armShape, builtinShapes, liveShapeFromSpec } from '../../src/engine/livetrans';
+import { defaultCurves } from '../../src/engine/studio';
 import { shapeFor } from '../../src/engine/seamless';
 
 // Live presets must be usable at a Position Engine candidate's start point: the candidate supplies aSrc/bSrc,
@@ -29,5 +30,28 @@ describe('arming a candidate with an explicitly chosen shape', () => {
         const preset = builtinShapes().find((s) => s.name === 'Seamless blend (16 beats)')!;
         const sh = armShape({ ...cand, shape: preset });
         expect(sh.seamless!.swapBeat).toBe(preset.seamless!.swapBeat);
+    });
+});
+
+// Step 3: the transition designed in Studio is handed to Live by OPEN IN LIVE and must arm unchanged.
+describe('a Studio transition becomes a Live shape', () => {
+    const spec = { kindTitle: 'Mashup', lengthBeats: 32, slideBeats: 0, curves: { ...defaultCurves(32), filter: [{ beat: 0, v: 0 }, { beat: 32, v: 0.9 }] }, bassSwapBeat: 16 };
+    it('keeps the curves, the length and the bass hand-off', () => {
+        const sh = liveShapeFromSpec(spec);
+        expect(sh.lengthBeats).toBe(32);
+        expect(sh.curves.filter).toEqual(spec.curves.filter);
+        expect(sh.seamless).toEqual({ swapBeat: 16 });
+        expect(sh.name).toBe('Studio: Mashup');
+        expect(sh.builtin).toBe(false);
+    });
+    it('names itself by its size when the spec has no kind title', () => {
+        expect(liveShapeFromSpec({ ...spec, kindTitle: undefined }).name).toBe('Studio: 8 bars');
+        expect(liveShapeFromSpec({ ...spec, kindTitle: undefined, lengthBeats: 6 }).name).toBe('Studio: 6 beats');
+    });
+    it('arms through a candidate without being replaced by the kind default', () => {
+        const sh = armShape({ aSrc: 63.87, bSrc: 0.5, bars: 4, kind: 'main-main', shape: liveShapeFromSpec(spec) });
+        expect(sh.lengthBeats).toBe(32);
+        expect(sh.curves.filter).toEqual(spec.curves.filter);
+        expect(sh.name).toBe('Studio: Mashup');
     });
 });

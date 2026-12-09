@@ -27,7 +27,7 @@ import { Tip } from './Tip';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
-import { deckMix, builtinShapes, type TransitionSnapshot } from '../engine/livetrans';
+import { deckMix, builtinShapes, liveShapeFromSpec, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
 import { LiveTransitionRunner } from '../engine/livetrans';
 import { plannerGate, armThroughGate, pickLiveCandidate } from '../engine/livegate';
 import { buildAnalysisObject } from '../engine/core/analysisobject';
@@ -402,8 +402,12 @@ export function App() {
     const [armedInfo, setArmedInfo] = useState('');
     useEffect(() => { const r = ltRunner.current!; r.onFinish = (x) => { setXf(x); setLtPhase('idle'); setArmedInfo(''); }; r.onProgress = (x) => setXf(x); r.onUpdate = (m) => { setLtPhase(r.state.phase as 'idle' | 'armed' | 'running'); if (/cancelled|done/i.test(m)) setStatus(m); }; }, []);
     const cancelAutoMix = () => { ltRunner.current!.cancel(); setMixNote(''); setArmedInfo(''); setStatus('Automatic transition cancelled. Deck A keeps playing and the crossfader is back where you had it.'); setLtPhase('idle'); };
-    /** which transition shape AUTO MIX arms: 'auto' = the Position Engine's own kind for the window it picks, otherwise a built-in Live preset */
+    /** which transition shape AUTO MIX arms: 'auto' = the Position Engine's own kind for the window it picks, otherwise a built-in Live preset
+     *  or the transition designed in Studio and handed over by OPEN IN LIVE */
     const [liveShapeName, setLiveShapeName] = useState('auto');
+    /** the Studio transition carried over by OPEN IN LIVE, offered in the shape list next to the built-in presets */
+    const [studioShape, setStudioShape] = useState<LiveShape | null>(null);
+    const liveShapes = studioShape ? [studioShape, ...builtinShapes()] : builtinShapes();
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
     const [mixNote, setMixNote] = useState('');
     /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
@@ -425,7 +429,7 @@ export function App() {
                 () => {
                     const pick = pickLiveCandidate(A.meta!, B.meta!, A.pos(), 1.5, autoCuePoints(A.meta!)?.points);
                     if (!pick.ok) return pick.reason;
-                    const chosen = liveShapeName === 'auto' ? undefined : builtinShapes().find((sh) => sh.name === liveShapeName);
+                    const chosen = liveShapeName === 'auto' ? undefined : liveShapes.find((sh) => sh.name === liveShapeName);
                     if (liveShapeName !== 'auto' && !chosen) return `That transition shape is no longer available. Choose another one.`;
                     const r = ltRunner.current!.arm(chosen ?? builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind, shape: chosen });
                     if (!r) { armedWhy = pick.why; setArmedInfo(`${chosen ? chosen.name : pick.cand.title}, ${pick.cand.bars} bars, from ${pick.cand.aSec.toFixed(0)} s on A`); }
@@ -579,7 +583,7 @@ export function App() {
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
                 <select aria-label="Transition shape (live)" value={liveShapeName} disabled={ltPhase !== 'idle'} title="Which shape AUTO MIX arms. Auto uses the transition the position engine picked for the window; a preset overrides it and keeps the same start point." onChange={(e) => setLiveShapeName(e.target.value)} style={{ maxWidth: 124, minWidth: 0, flex: '0 1 auto', fontSize: 11, paddingBlock: 2 }}>
                     <option value="auto">Auto</option>
-                    {builtinShapes().map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
+                    {liveShapes.map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
                 </select>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
                 <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>
@@ -593,7 +597,14 @@ export function App() {
         {(busy || status) && <div className="g-status" role="status">{busy || status}</div>}
         {mode === 'studio' && autoStripNode}
         <div style={mode === 'studio' ? undefined : { display: 'none' }} data-studio-host><ArrangerView onGridEdit={saveMeta} loops={loopsNode} active={mode === 'studio'} engine={engine} items={items} demoBufs={demoBufs} setStatus={setStatus} addRequest={studioAdd} onAddHandled={() => setStudioAdd(null)} onImport={(f) => void importFiles(f)}
-            onLoadDecks={(a, b) => { const ia = items.find((x) => x.meta.id === a.meta.id), ib = items.find((x) => x.meta.id === b.meta.id); setMode('live'); if (ia) void loadTo(ia, 0); if (ib) void loadTo(ib, 1); setStatus('Studio pair loaded on the decks.'); }}
+            onLoadDecks={(a, b, spec) => { const ia = items.find((x) => x.meta.id === a.meta.id), ib = items.find((x) => x.meta.id === b.meta.id); setMode('live');
+                const loads = [ia ? loadTo(ia, 0) : Promise.resolve(), ib ? loadTo(ib, 1) : Promise.resolve()];
+                const sh = spec ? liveShapeFromSpec(spec) : null;
+                if (sh) { setStudioShape(sh); setLiveShapeName(sh.name); }
+                // the deck loads write their own status lines, so the hand-over message goes last
+                void Promise.all(loads).then(() => setStatus(sh
+                    ? `Studio pair loaded on the decks with the transition you designed: ${sh.name}. It is selected in AUTO MIX.`
+                    : 'Studio pair loaded on the decks.')); }}
             assistants={<>
                 <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key">SET KEY</span>
                     <select aria-label="Set key" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>

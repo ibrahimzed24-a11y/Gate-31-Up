@@ -104,6 +104,23 @@ export function deckMix(d: Deck): DeckMix {
     return { gain: d.xfade.gain.value * d.vol.gain.value, eqDb: { low: d.low.gain.value, mid: d.mid.gain.value, high: d.high.gain.value }, filterHz: d.filt.type === 'allpass' ? null : d.filt.frequency.value };
 }
 
+/** A transition designed in Studio, as a Live shape: same curves, same length, same bass hand-off and automation lanes,
+ *  so the transition he designed and previewed is the one that arms on the decks. */
+export function liveShapeFromSpec(spec: { kindTitle?: string; lengthBeats: number; slideBeats?: number; curves: TransitionCurves; bassSwapBeat?: number; lanes?: AutomationLane[] }): LiveShape {
+    const L = Math.max(1, Math.round(spec.lengthBeats));
+    const size = L % 4 === 0 ? `${L / 4} bars` : `${L} beats`;
+    return {
+        name: `Studio: ${spec.kindTitle || size}`,
+        lengthBeats: L,
+        slideBeats: spec.slideBeats ?? 0,
+        curves: spec.curves,
+        lanes: spec.lanes,
+        builtin: false,
+        fxIgnored: false,
+        seamless: spec.bassSwapBeat !== undefined ? { swapBeat: spec.bassSwapBeat } : undefined,
+    };
+}
+
 export type ArmAt = { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number; shape?: LiveShape }
 /** The shape an armed candidate will use: the caller's own shape when one is given (a Live preset, or a Studio spec),
  *  otherwise the kind's default drawn over the candidate's length. The candidate always supplies the start points. */
