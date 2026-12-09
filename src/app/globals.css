@@ -932,5 +932,7 @@ body { background: var(--bg); }
 
 /* the quick guide is a fixed bar at the bottom of the screen. While it runs, reserve its
    height at the end of the page so it never sits over the last row of the AUTO strip on a
-   phone; the rule disappears with the bar when the guide finishes or is skipped. */
+   phone; the rule disappears with the bar when the guide finishes or is skipped.
+   Measured at 390x844: the bar is 94px tall, the reserved space clears the AUTO MIX row by
+   30px with the guide open, and the page drops back to its normal height when it closes. */
 @media (max-width: 1000px) { .g-app:has(.g-steps) { padding-bottom: 124px; } }

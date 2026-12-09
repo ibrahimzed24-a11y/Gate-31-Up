@@ -113,7 +113,15 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     if (top.bpm >= 82 && top.bpm <= 92) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= FAST_OCTAVE_MIN * top.score); if (d) top = d; }
     const alts = new Set<number>(); [top.bpm, top.bpm / 2, top.bpm * 2, ...cands.slice(1, 4).map((c) => c.bpm)].forEach((b) => { if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10); });
     grid.tempo.candidates_bpm = [...alts];
-    const rf = refineBpm(env, top.bpm, localKick); let rb = rf.bpm; let { beats, strength } = track(env, rb);
+    let rf = refineBpm(env, top.bpm, localKick); let rb = rf.bpm;
+    // half-time check: if the kick sits on every second beat only, the pulse we locked onto is the double.
+    // The kick band is used, not the full envelope, so off-beat hats and bass do not count as kicks.
+    { const q = 60 * FPS / rb, at = (t: number) => { const i = Math.floor(t), f = t - i; return (localKick[i] ?? 0) * (1 - f) + (localKick[i + 1] ?? 0) * f; };
+        let e0 = 0, n0 = 0, e1 = 0, n1 = 0;
+        for (let t = rf.phase, b = 0; t < localKick.length - 1; t += q, b++) { const v = at(t); if (b % 2 === 0) { e0 += v; n0++; } else { e1 += v; n1++; } }
+        const m0 = e0 / (n0 || 1), m1 = e1 / (n1 || 1);
+        if (rb / 2 >= 60 && m0 > 0 && m1 < 0.62 * m0) { const h = refineBpm(env, rb / 2, localKick); if (Math.abs(h.bpm / (rb / 2) - 1) < 0.03) rf = h; rb = h.bpm; } }
+    let { beats, strength } = track(env, rb);
     // steady check: lay a constant grid at the comb-fitted tempo and see how many grid beats sit on a real onset peak. A steady track (most machine-made dance music) then gets one straight grid, which cannot drift; a track that does not fit keeps the tracker's beats.
     let beatsF0: number[] | null = null;
     // slide fix: the comb tempo is only exact to about 0.01 BPM, which is a few frames over a long track. Fit a line through how far the strong onsets sit from the grid (by beat number) and fold it into the tempo and phase. Applied only when the line is clearly there (many hits, small slope) and cuts the spread.
