@@ -101,3 +101,29 @@ Three structural gaps explain almost all of it:
 
 Nothing in the benchmark changes the P0 ordering. It adds one cheap P1 item (export
 structure and energy) that unblocks more of the matrix than any new algorithm.
+
+## P4 against SOP 6.6 (9 Dec 13:14)
+
+SOP 6.6 asks for eight transition types and says every transition must be previewable, editable,
+reversible before execution, configurable, savable and reusable. Where each one stands today:
+
+| SOP requirement | State | Evidence |
+| --- | --- | --- |
+| Smooth blend | Real | `builtinShapes()` "Smooth blend (16 beats)" and "Quick blend (8 beats)"; the live runner executes them |
+| Bass swap | Real | `Kind 'main-main'` -> `shapeFor` bass swap; executed and measured (B bass held at -40 dB until the swap) |
+| Phrase-aligned transition | Real | Every candidate is phrase-aligned; the Live start now comes from `pickLiveCandidate` (earliest window ahead) |
+| Drop transition | Real | `Kind 'breakdown-drop'` (A breakdown builds, B's drop lands as the window ends) |
+| Echo-out transition | **Missing** | No `Kind`, no shape, no FX path in `seamless.ts` or `builtinShapes()` |
+| Vocal-safe transition | Partial | Vocal Out plugin exists and arms automatically when both tracks are estimated to have vocals (`vocalOutActive`); it is a layer on any shape, not a selectable type, and the vocal estimate is unmeasured on real music |
+| Energy-build transition | Partial | `Kind 'energy-swap'` matches levels rather than building energy; there is no rising-energy shape |
+| Manual transition | Partial | A "Hard cut on the beat" shape exists and the faders always work, but AUTO MIX never arms it and nothing offers it as a named choice |
+| Previewable | Partial | Studio previews a spec offline; Live cannot audition an armed blend without committing to it (Cancel makes it reversible, not previewable) |
+| Editable | Studio only | Studio edits `TransitionSpec` fields and curves; the Live path has no editor |
+| Reversible before execution | Real | Cancel control, verified armed and mid-blend, A keeps playing, B stopped |
+| Configurable | Partial | Shapes carry curves and length; Live exposes no control over them |
+| Savable / reusable | Studio only | `savePreset` / `loadPresets` on `TransitionPreset`; Live has no presets |
+
+Next P4 items, in this order: (1) an echo-out transition type as a `Kind` with its own curves and a candidate
+window rule, tested like the others; (2) the armed transition's type and length visible and changeable in the
+AUTO MIX row before it runs, which also covers "manual" as a named choice; (3) Live presets reusing the Studio
+preset store; (4) preview, which needs an audition path and is the largest of the four.
