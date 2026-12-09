@@ -68,11 +68,12 @@ js = r"""
   for (let k = 0; k < 100 && lt.state.phase !== 'idle'; k++) await sleep(200);
   const tDone = eng.ctx.currentTime;
   const stateDone = { phase: lt.state.phase, aPlaying: d0.playing, bPlaying: d1.playing, xf: eng.xf, aGains: { xf: +d0.xfade.gain.value.toFixed(2), low: +d0.low.gain.value.toFixed(1), mid: +d0.mid.gain.value.toFixed(1) } };
-  await sleep(3500);
+  const probe = [];
+  for (let k = 0; k < 14; k++) { probe.push([+eng.ctx.currentTime.toFixed(2), d0.playing ? 1 : 0, d1.playing ? 1 : 0, +eng.xf.toFixed(2), +d0.xfade.gain.value.toFixed(3), +d0.low.gain.value.toFixed(1), +d0.mid.gain.value.toFixed(1), +d0.high.gain.value.toFixed(1), lt.state.phase]); await sleep(250); }
   const afterBlend = await new Promise((r) => { tap.port.onmessage = (e) => r(e.data); tap.port.postMessage(1); });
   const got = { afterA, afterBlend };
   const ser = (arr) => arr.map((r) => [+r[0].toFixed(2), +(20 * Math.log10(r[2] + 1e-9)).toFixed(2)]);
-  const levelOut = { beatSec: +beatSec.toFixed(4), aSrc: +aSrc.toFixed(2), stateArmed, tPauseA: +tPauseA.toFixed(2), tDone: +tDone.toFixed(2), stateDone, afterA: ser(got.afterA), afterBlend: ser(got.afterBlend) };
+  const levelOut = { beatSec: +beatSec.toFixed(4), aSrc: +aSrc.toFixed(2), stateArmed, tPauseA: +tPauseA.toFixed(2), tDone: +tDone.toFixed(2), stateDone, afterA: ser(got.afterA), afterBlend: ser(got.afterBlend), probe };
   if (d0.playing) d0.toggle(); if (d1.playing) d1.toggle();
   return JSON.stringify({ demo: { rows, info, alert: a1, status: s1 }, dropped: { rows2, info2, stopped, playing, levelOut } });
 })()

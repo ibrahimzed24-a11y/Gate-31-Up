@@ -545,3 +545,20 @@ Conclusion so far: the steady tone is NOT the echo path and NOT the tap. It is o
 plain outro-intro blend, so it would affect every transition type. What is not yet established is the cause: either deck A keeps
 producing audio after finish() pauses it, or something in the finish path leaves A's signal connected to the master. Next run reads,
 per bucket: decks[0].playing, decks[0].xfade.gain.value, the three band gains, engine.xf and the runner phase, in the same series.
+
+### CORRECTION (9 Dec 13:42): the steady tone was my harness, not the app
+
+The two entries above say a steady 1760 Hz tone survives a transition and might be deck A's signal left on the master. That reading is
+WITHDRAWN. The probe run settled it the other way:
+- After the blend ended: decks[0].playing false, decks[0].xfade.gain 0.000, all three band gains 0.0 dB, engine.xf 1, runner idle, and
+  the tone still read -22.6 dB. Deck A could not have been the source.
+- Then the deck identities: eng.decks.map(d => d.meta.name) returned ['DrumsA', 'DrumsA'] - BOTH DECKS HELD THE TONE FILE. The
+  harness clicked the two Load buttons by row index and loaded the same track into both decks, so after the blend the tone on the
+  master was deck B, correctly playing its own file.
+- Control for the tap: with no transition at all, pausing deck A by hand took the master from -22.6 dB to -180 dB within one bucket.
+  The tap reports silence when the deck stops.
+So: no defect found, no fix made, and the earlier "could affect every transition" framing is wrong. What did go wrong is the same class
+of mistake as the earlier B-silent taps: a harness whose deck assignment was never checked. The check that would have caught it in one
+line is eng.decks.map(d => d.meta.name) at the top of every browser harness; it is now in auto-mix-which-deck.py.
+Still open from the echo work: the echo-out tail measured through an armed transition. That needs a harness with A = tone, B = a
+distinct track with no energy at the measurement frequency, and the deck names asserted before measuring.
