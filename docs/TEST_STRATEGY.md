@@ -109,6 +109,15 @@ What that rules out: a pure-sine artefact, and any diagnosis that blames the tes
 not say which part of the stretch is at fault (grain size, transient handling, or the tonality setting), and it does
 not transfer to the vendor module's internals, which we do not modify.
 
+### Bass accuracy: the table below is SUSPENDED, do not quote it
+
+A corrected null test (two incommensurate tones, 110 Hz plus 137.3 Hz, zero shift, rate 1) shows the stretch node
+returns its input **sample for sample**: lag 0, peak difference 0.00000 over a full second, first divergent sample
+none. A bit-identical pass-through cannot be 5 cents sharp, so the 5-7 cent reading at zero shift came from the
+measurement window (reaching into the silence before the scheduled start, or crossing a tap chunk boundary), not from
+the engine. Every number in the table below inherits that flaw and is withdrawn until each point is measured inside a
+window proven clean: null test first, then the shift, and any point whose null test is not bit-identical is discarded.
+
 ### Bass accuracy, at a resolution that can decide it
 
 4 s of exact samples, parabolic interpolation on the peak (not the bin), Hann window. Resolution is stated with
