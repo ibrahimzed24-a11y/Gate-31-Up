@@ -105,7 +105,7 @@ export class Engine {
     loops: LoopSlot[] = [];
     xf = 0.5;
     ready = false;
-    keyLock = true; shifterOk = false; stretchOk = false; stretchFn: ((ctx: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<any>) | null = null; limiterOk = false; post!: GainNode; comp!: DynamicsCompressorNode;
+    keyLock = true; shifterOk = false; stretchOk = false; stretchState: 'pending' | 'ok' | 'failed' = 'pending'; stretchFn: ((ctx: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<any>) | null = null; limiterOk = false; post!: GainNode; comp!: DynamicsCompressorNode;
     jogScale = 0.001; // seconds of audio per jog tick while scratching (adjustable in the MIDI panel)
     // 'hq' = Signalsmith Stretch (high quality), 'classic' = the built-in basic shifter (kept for A/B listening)
     forceEngine: 'hq' | 'classic' = 'hq';
@@ -186,7 +186,7 @@ export class Engine {
         setInterval(() => { for (const l of this.loops) if (l.match && l.playing) { try { l.refresh(); } catch { /* node not ready */ } } try { this.rideDrift(); } catch { /* no decks yet */ } }, 250);
         const blob = URL.createObjectURL(new Blob([SHIFTER_SRC + RECORDER_SRC], { type: 'application/javascript' }));
         this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } this.setupRecorder(); for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; this.setupRecorder(); });
-        void import(/* webpackIgnore: true */ STRETCH_URL as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
+        void import(/* webpackIgnore: true */ STRETCH_URL as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); this.stretchState = this.stretchOk ? 'ok' : 'failed'; for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; this.stretchState = 'failed'; });
         this.setCrossfader(this.xf);
         this.ready = true;
         try {
