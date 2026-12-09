@@ -562,3 +562,15 @@ of mistake as the earlier B-silent taps: a harness whose deck assignment was nev
 line is eng.decks.map(d => d.meta.name) at the top of every browser harness; it is now in auto-mix-which-deck.py.
 Still open from the echo work: the echo-out tail measured through an armed transition. That needs a harness with A = tone, B = a
 distinct track with no energy at the measurement frequency, and the deck names asserted before measuring.
+
+### Clean run, correct decks: no steady tone, and the echo tail is below B's kick splatter (9 Dec 13:45)
+
+tests/browser/auto-mix-echo-tail2.py, deck names asserted before anything is measured (`names: ['ToneA','KickB']`, namesOk true),
+echo-out blend armed through the runner (16 beats), master tap, 1760 Hz column, 0.25 s buckets:
+- -22.6 dB dry, -31.06 dB while A's bands are cut (echo only), -19.0 dB once B is in, then the blend ends at 21.59 s.
+- After the end (A paused, send 0, B playing): -51 dB plateau for ~3 s, then a noisy decay to -109 dB by 24.6 s, fluctuating with the
+  kick (the kick's sharp attack splatters broadband, so it lands in the 1760 Hz band).
+No steady tone at A's dry level anywhere after the blend. The withdrawn finding above is now fully explained by the deck mix-up, and
+this run is the clean control for it.
+Still not measured: the echo tail through an armed transition, because B's kick splatter sits in the same band at -50 dB and masks it.
+The next harness needs B to be a low sine (no broadband attack) or the measurement to move to a band where B has no energy at all.
