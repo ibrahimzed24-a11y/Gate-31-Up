@@ -54,4 +54,20 @@ describe('key shift accuracy, rendered through the shipped shifter', () => {
         expect(Math.abs(flat.c)).toBeLessThan(20);                                             // the DFT reads the real note
         for (const r of rows) expect(Math.abs(r.hz / (440 * Math.pow(2, r.s / 12)) - 1)).toBeLessThan(0.03); // never a wrong octave
     });
+
+    // The error is not a fixed offset: it is frequency dependent and flips sign, which is the signature of a grain
+    // period that does not follow the pitch. Measured at four input tones, same shifts. At 880 Hz it is inside the
+    // requirement; at 110 Hz, which is bass, it reaches a whole semitone.
+    it('documents that the error grows as the note gets lower', () => {
+        const at = (f0: number, s: number) => {
+            const p = Math.pow(2, s / 12);
+            const out = renderProcessor('gate-shifter', [sine(f0, 0.6, 0.5)], { p: new Float32Array([p]) });
+            return cents(dftPeakHz(out[0].subarray(8192, 8192 + 8192), 50, 2000), f0 * p);
+        };
+        const low = [-6, -3, 3, 6].map((s) => Math.abs(at(110, s)));
+        const high = [-6, -3, 3, 6].map((s) => Math.abs(at(880, s)));
+        console.log(`[KEYSHIFT] 110 Hz worst ${Math.max(...low).toFixed(1)}c | 880 Hz worst ${Math.max(...high).toFixed(1)}c`);
+        expect(Math.max(...high)).toBeLessThan(10);      // high notes are fine
+        expect(Math.max(...low)).toBeGreaterThan(40);    // bass is where it falls apart: up to a semitone at 110 Hz
+    });
 });
