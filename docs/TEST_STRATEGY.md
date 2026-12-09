@@ -105,6 +105,10 @@ resolution), so the result does not depend on the analyser's 1.46 Hz bins:
 
 The error survives harmonics and gets worse as the note drops, so it is the stretch itself, not the test signal.
 
+What that rules out: a pure-sine artefact, and any diagnosis that blames the test signal or the measurement. It does
+not say which part of the stretch is at fault (grain size, transient handling, or the tonality setting), and it does
+not transfer to the vendor module's internals, which we do not modify.
+
 ### Bass accuracy, at a resolution that can decide it
 
 4 s of exact samples, parabolic interpolation on the peak (not the bin), Hann window. Resolution is stated with
