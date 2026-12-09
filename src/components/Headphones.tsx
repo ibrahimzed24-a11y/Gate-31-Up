@@ -12,7 +12,7 @@ export function Headphones({ engine, setStatus }: { engine: Engine; setStatus: (
     const say = (t: string) => { setMsg(t); setStatus(t); };
     const bus = () => { engine.init(); return getCue(engine); };
     useEffect(() => { setOk(cueSupported()); try { const s = JSON.parse(localStorage.getItem('gate31.cue') || '{}'); if (typeof s.mix === 'number') setMix(s.mix); if (typeof s.volume === 'number') setVol(s.volume); if (s.deviceId) setDev({ deviceId: s.deviceId, label: s.deviceLabel || '' }); } catch { /* */ } }, []);
-    const use = async (d: { deviceId: string; label: string }) => { const b = bus(); const err = await b.setDevice(d.deviceId, d.label); if (err) { say(err); return false; } setDev(d); setOpen(false); say(b.multi ? `${d.label || 'Controller'}: main plays on outputs 1-2 and your headphones on outputs 3-4. Press CUE A or CUE B to listen.` : `Headphones: ${d.label || 'output chosen'}. Press CUE A or CUE B to listen.`); return true; };
+    const use = async (d: { deviceId: string; label: string }) => { const b = bus(); const err = await b.setDevice(d.deviceId, d.label); if (err) { say(err); return false; } b.onDeviceLost = (m) => { setDev(null); say(m); }; b.watchDevices(); setDev(d); setOpen(false); say(b.multi ? `${d.label || 'Controller'}: main plays on outputs 1-2 and your headphones on outputs 3-4. Press CUE A or CUE B to listen.` : `Headphones: ${d.label || 'output chosen'}. Press CUE A or CUE B to listen.`); return true; };
     const choose = async () => {
         setMsg('');
         let picked: { deviceId: string; label: string } | null = null;

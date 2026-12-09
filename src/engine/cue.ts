@@ -68,6 +68,26 @@ export class CueBus {
         } catch (err) { this.error = String((err as Error)?.message || err); return this.plain(err); }
         this.deviceId = id; this.deviceLabel = label || id; this.error = ''; this.apply(); this.save(); return '';
     }
+    /** called when the chosen output disappears, so the panel can say so in the same words */
+    onDeviceLost: ((msg: string) => void) | null = null;
+    private watching = false;
+    /** the browser tells us when an output is plugged in or pulled out; the cue must never fall back to the speakers */
+    watchDevices() {
+        if (this.watching || typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) return;
+        this.watching = true;
+        navigator.mediaDevices.addEventListener('devicechange', () => { void this.onDeviceChange(); });
+    }
+    /** an unplugged cue device is muted and reported, never silently left playing somewhere else */
+    async onDeviceChange(): Promise<string> {
+        if (!this.deviceId) return '';
+        const outs = await CueBus.outputs();
+        if (outs.some((d) => d.deviceId === this.deviceId)) return '';
+        const lost = this.deviceLabel || 'your cue output';
+        this.deviceId = ''; this.deviceLabel = ''; this.apply(); // muted: apply() only opens the cue when a device is set
+        this.error = `Your cue output (${lost}) was disconnected. The cue is muted until you choose an output again.`;
+        this.onDeviceLost?.(this.error);
+        return this.error;
+    }
     /** browser output picker (Chrome 110+), else null so the caller falls back to enumerateDevices */
     static async pick(): Promise<{ deviceId: string; label: string } | null> {
         const md = navigator.mediaDevices as MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
