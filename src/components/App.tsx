@@ -432,7 +432,13 @@ export function App() {
                     const chosen = liveShapeName === 'auto' ? undefined : liveShapes.find((sh) => sh.name === liveShapeName);
                     if (liveShapeName !== 'auto' && !chosen) return `That transition shape is no longer available. Choose another one.`;
                     const r = ltRunner.current!.arm(chosen ?? builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind, shape: chosen });
-                    if (!r) { armedWhy = pick.why; setArmedInfo(`${chosen ? chosen.name : pick.cand.title}, ${pick.cand.bars} bars, from ${pick.cand.aSec.toFixed(0)} s on A`); }
+                    if (!r) {
+                        // the length that will actually run: a chosen shape brings its own, so the line must not print the candidate's
+                        const L = chosen ? chosen.lengthBeats : pick.cand.bars * 4;
+                        const len = L % 4 === 0 ? `${L / 4} bars` : `${L} beats`;
+                        armedWhy = pick.why;
+                        setArmedInfo(`${chosen ? chosen.name : pick.cand.title}, ${len}, from ${pick.cand.aSec.toFixed(0)} s on A`);
+                    }
                     return r;
                 },
             );
