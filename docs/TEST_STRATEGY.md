@@ -52,6 +52,20 @@ Browser scripts under `tests/browser/` are manual: they are not run by CI.
 | Parity | same fixture through both engines while two exist | every commit |
 | Visual | Live and Studio screens at 390 and 1280 | nightly |
 
+### Where the rendered-audio row lives
+
+`tests/render/harness.ts` runs the worklet source the app actually loads (`SHIFTER_SRC` in
+`src/engine/engine.ts`) in a sandbox with the two globals an AudioWorkletGlobalScope gives it,
+pushes fixtures through it in 128-frame quanta, and measures the output. `tests/render/render.test.ts`
+asserts the limiter ceiling (0.944, -0.5 dBFS), unity gain below the ceiling, the 127-sample
+lookahead delay, the shifter's pitch ratio at 1 and at +2 semitones, and the deck's dB-to-amplitude
+trim. `tests/render/planner-refusal.test.ts` asserts that the AUTO MIX refusal is a rendered
+measurement, printing the dip it refused on.
+
+Coverage boundary, stated so it is not overread: this renders the DSP the audio thread runs, not the
+Web Audio node graph. The graph (fades, EQ node values, master chain order) is covered by the
+planner's own offline render tests in `src/engine/mix/render.test.ts`.
+
 ## Rule
 
 A feature is not done because a control exists or a test name exists. It is done when a
