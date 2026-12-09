@@ -466,3 +466,25 @@ Real app, tests/browser/auto-mix-cancel-shot.py: idle row text "AUTO MIXStartCan
 text "AUTO MIXStartCancelMain to main swap, 16 bars, from 64 s on A" with Cancel enabled at opacity 1. Row grew 368 -> 432 px wide,
 height unchanged at 26 px, no clipping at 1440 (screenshots /downloads/automix-armed-idle.png and automix-armed-running.png).
 Unit tests unchanged by this (UI only); full suite re-run below.
+
+## P4 echo-out, piece 1: the send/return exists and the tail is measured (9 Dec 13:24)
+
+Built: `Engine.echoOn(deck, beatSec, { division, feedback, wet })` / `echoOff(deck)` in src/engine/engine.ts. Deck's post-fader
+output -> send gain -> delay (beat/2 by default) -> feedback loop -> wet gain -> master bus, on a path of its own, so pausing the
+deck or cancelling its gain automation does not stop the repeats. `echoOff` closes the SEND and leaves the loop ringing; the return
+is muted once the tail is 60 dB down, so nothing stays open on the master. `echoParams` (pure) holds the maths: half-beat default,
+feedback capped at 0.85 so the tail always decays, 10 ms delay floor.
+
+Unit: tests/p3/echo-params.test.ts, 5 tests, pass (division, feedback cap, delay floor, missing beat, wet clamp).
+
+Measurement, through the real app (tests/browser/auto-mix-echo.py): a 30 s drum track carrying a steady 1760 Hz tone on deck A,
+124 bpm, tap on `eng.post` (master -> compressor -> post), 0.25 s buckets of RMS and of the 1760 Hz quadrature amplitude.
+- Echo off, dry only: tone column steady at -22.6 dB.
+- echoOn at 5.94 s (delay 0.2419 s = half a beat, feedback 0.45, wet 0.7): tone column rises to -19.3 dB (+3.3 dB, the return
+  adding an uncorrelated copy).
+- A paused at 8.45 s, send closed, nothing else touched: the tone column reads -22.10, -28.67, -35.84, -43.04, -50.27, -57.38,
+  -64.49, -71.61, -81.99 dB at 0.25 s steps, i.e. -6.9 dB per 0.242 s repeat against the -6.94 dB that 20*log10(0.45) predicts.
+  Silence at 10.93 s, 2.48 s after the deck was paused; the computed tail to -60 dB is 2.09 s.
+- Chain measured: master output tap, so it includes the limiter and compressor on the master; one run, one tone, synthetic material.
+Still open for echo-out: the dry cut (a `Kind 'echo-out'` whose curves cut A's dry signal while the send opens), reachable from
+AUTO MIX, and a tail measurement at more than one feedback value.

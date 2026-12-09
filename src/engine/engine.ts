@@ -215,6 +215,51 @@ export class Engine {
         this.decks[1].xfade.gain.setTargetAtTime(Math.sin(x * Math.PI / 2), t, 0.01);
     }
     setMaster(v: number) { if (this.ready) this.master.gain.value = v; }
+
+    // ---- Echo-out send (SOP 6.6 "echo-out"): a beat-locked delay fed from one deck's post-fader output, returned to the
+    // master bus on its own path. The send has its own gain so the line can be closed while the tail rings on.
+    private echoes: (EchoSend | null)[] = [null, null];
+
+    /** Start (or retune) the echo send for deck `di`. Returns null when the audio engine is not up. */
+    echoOn(di: 0 | 1, beatSec: number, opts?: { division?: number; feedback?: number; wet?: number }): EchoSend | null {
+        if (!this.ready) return null;
+        const c = this.ctx, t = c.currentTime, pr = echoParams(beatSec, opts);
+        let e = this.echoes[di];
+        if (!e) {
+            const send = c.createGain(), delay = c.createDelay(4), fb = c.createGain(), wet = c.createGain();
+            send.gain.value = 0; fb.gain.value = 0; wet.gain.value = 0;
+            this.decks[di].xfade.connect(send); // post-fader: the echo follows the fader and the crossfader
+            send.connect(delay); delay.connect(fb); fb.connect(delay); // the repeats
+            delay.connect(wet); wet.connect(this.master); // the return, separate from the deck's own path
+            e = { send, delay, fb, wet, deck: di, params: { ...pr, send: 0 } }; this.echoes[di] = e;
+        }
+        e.params = { ...pr, send: 1 };
+        e.delay.delayTime.cancelScheduledValues(t); e.delay.delayTime.setValueAtTime(pr.delaySec, t);
+        e.fb.gain.cancelScheduledValues(t); e.fb.gain.setValueAtTime(pr.feedback, t);
+        e.wet.gain.cancelScheduledValues(t); e.wet.gain.setTargetAtTime(pr.wet, t, 0.02);
+        e.send.gain.cancelScheduledValues(t); e.send.gain.setTargetAtTime(1, t, 0.01);
+        return e;
+    }
+
+    /** Close the send. The repeats keep ringing in the loop and fade at the feedback rate (that is the tail); the return
+     *  is muted once the tail is 60 dB down, so nothing is left open on the master. Returns the tail length in seconds. */
+    echoOff(di: 0 | 1, tailSeconds?: number): number {
+        const e = this.echoes[di]; if (!e || !this.ready) return 0;
+        const t = this.ctx.currentTime, p = e.params;
+        const repeats = p.feedback > 0 ? Math.log(0.001) / Math.log(p.feedback) : 0;
+        const tail = Math.max(0, tailSeconds ?? repeats * p.delaySec);
+        e.send.gain.cancelScheduledValues(t); e.send.gain.setTargetAtTime(0, t, 0.005);
+        e.params = { ...p, send: 0 };
+        e.wet.gain.cancelScheduledValues(t); e.wet.gain.setValueAtTime(p.wet, t); e.wet.gain.setTargetAtTime(0, t + tail, 0.05);
+        e.fb.gain.cancelScheduledValues(t); e.fb.gain.setTargetAtTime(0, t + tail, 0.05);
+        return tail;
+    }
+
+    /** The parameters last set on the echo send, for the UI and for tests (not the ramping values). */
+    echoState(di: 0 | 1): { delaySec: number; feedback: number; wet: number; send: number } | null {
+        const e = this.echoes[di]; if (!e) return null;
+        return { ...e.params };
+    }
     level(): number {
         if (!this.ready) return 0;
         const a = new Float32Array(this.analyser.fftSize); this.analyser.getFloatTimeDomainData(a);
@@ -329,6 +374,22 @@ export class Engine {
         }
         return st.status;
     }
+}
+
+/** The echo send for one deck: the send into the line, the delay, its feedback and the return level.
+ *  `send` exists so the line can be closed without killing the tail: the repeats ring on in the loop and fade at
+ *  the feedback rate, which is what an echo-out sounds like. */
+export interface EchoSend { send: GainNode; delay: DelayNode; fb: GainNode; wet: GainNode; deck: 0 | 1; params: { delaySec: number; feedback: number; wet: number; send: number } }
+
+/** Delay, feedback and return level for an echo at `beatSec` per beat. Pure so it can be tested without audio.
+ *  The repeat lands on a musical division of the beat (default a half beat), the feedback stays under 0.85 so the tail
+ *  always decays, and the delay is never shorter than 10 ms (a delay of 0 is a comb filter, not an echo). */
+export function echoParams(beatSec: number, opts?: { division?: number; feedback?: number; wet?: number }): { delaySec: number; feedback: number; wet: number } {
+    const div = Math.max(1, Math.min(8, opts?.division ?? 2));
+    const delaySec = Math.max(0.01, (beatSec > 0 ? beatSec : 0.5) / div);
+    const feedback = Math.max(0, Math.min(0.85, opts?.feedback ?? 0.45));
+    const wet = Math.max(0, Math.min(1, opts?.wet ?? 0.7));
+    return { delaySec, feedback, wet };
 }
 
 export class Deck {
