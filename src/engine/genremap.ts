@@ -12,8 +12,8 @@ export interface GenreSettings {
     /** suggested effect plugins for this genre (information shown in the pick reasons) */
     effects: string[];
 }
-const K = (outroIntro: number, mainMain: number, breakdownDrop: number, cueCut: number, energySwap: number, mashup: number): Record<Kind, number> =>
-    ({ 'outro-intro': outroIntro, 'main-main': mainMain, 'breakdown-drop': breakdownDrop, 'cue-cut': cueCut, 'energy-swap': energySwap, mashup });
+const K = (outroIntro: number, mainMain: number, breakdownDrop: number, cueCut: number, energySwap: number, mashup: number, echoOut = 0.95): Record<Kind, number> =>
+    ({ 'outro-intro': outroIntro, 'main-main': mainMain, 'breakdown-drop': breakdownDrop, 'cue-cut': cueCut, 'energy-swap': energySwap, mashup, 'echo-out': echoOut });
 
 export const GENRE_MAP: Record<Family, GenreSettings> = {
     'house': { kinds: K(1.1, 1.1, 1.0, 0.8, 1.0, 0.9), maxBars: 32, effects: ['Bass Swap', 'Filter Sweep', 'Echo Out'] },

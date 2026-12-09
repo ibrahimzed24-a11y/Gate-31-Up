@@ -168,6 +168,8 @@ export function candidatesFor(a: TrackMeta, b: TrackMeta, cuesA?: number[]): Can
     const pa = A.phrases, pb = B.phrases;
     // 1. outro over intro
     { const o = pa.find((p, i) => p.section === 'outro' && i > 0); const startBar = o ? o.bar : Math.max(0, Math.floor((A.bars.length - 16) / PHRASE_BARS) * PHRASE_BARS); const bars = Math.min(16, A.bars.length - startBar); if (bars >= 8) add('outro-intro', 'Classic outro mix', 'Filter Sweep', bars, startBar, 0, 1, ['A outro over B intro']); }
+    // 1b. echo out: same window as the outro mix, but A leaves through the echo instead of a fader
+    { const o = pa.find((p, i) => p.section === 'outro' && i > 0); const startBar = o ? o.bar : Math.max(0, Math.floor((A.bars.length - 16) / PHRASE_BARS) * PHRASE_BARS); const bars = Math.min(16, A.bars.length - startBar); if (bars >= 8) add('echo-out', 'Echo out', 'Echo Out', bars, startBar, 0, 0.93, ['A leaves through its echo, B lands on the beat']); }
     // 2. main to main: late in A (its last full phrases, so the DJ does not skip half of A), early in B (its first main phrases, so B still has its whole body to play)
     { const ma = pa.filter((p) => (p.section === 'main' || p.section === 'drop') && p.bar + 16 <= A.bars.length - 8).slice(-3), mb = pb.filter((p) => (p.section === 'main' || p.section === 'drop') && p.bar + 32 <= B.bars.length).slice(0, 3);
       for (const x of ma) for (const y of mb) add('main-main', 'Main to main swap', 'Bass Swap', 16, x.bar, y.bar, 0.96, ['A near its end, B near its start, both in their main part']); }

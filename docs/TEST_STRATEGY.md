@@ -488,3 +488,22 @@ Measurement, through the real app (tests/browser/auto-mix-echo.py): a 30 s drum 
 - Chain measured: master output tap, so it includes the limiter and compressor on the master; one run, one tone, synthetic material.
 Still open for echo-out: the dry cut (a `Kind 'echo-out'` whose curves cut A's dry signal while the send opens), reachable from
 AUTO MIX, and a tail measurement at more than one feedback value.
+
+## P4 echo-out, piece 2: the transition type itself (9 Dec 13:30)
+
+`Kind 'echo-out'` now exists in seamless.ts, with a candidate window in position.ts (A's last full phrase, the same window the
+outro mix uses), and `LiveTransitionRunner.arm` opens the send at the blend start and closes it at the blend end when the kind is
+echo-out. Cancel and finish both close the send on both decks, so an aborted echo-out cannot leave a return open.
+
+Curves: A's low, mid and high bands leave at beat L/2 - 2 and B arrives at beat L/2, so two beats of the blend are A's echo alone.
+tests/p3/echo-kind.test.ts asserts exactly that from the curve data (first beat where eqLow > 0.5 is before the first beat where
+xfade > 0.5, gap >= 2 beats), that the candidate sits on a phrase boundary, and that the bass hand-off stays inside the blend.
+
+Wiring, through the real app (tests/browser/auto-mix-echo-kind.py, two 40 s drum tracks, A playing, blend armed through the runner
+with an echo-out candidate):
+- armed: phase armed, `echoState(0)` null (the send is created when the blend starts, not before).
+- running: phase running, A and B both playing, `echoState(0)` = { delay 0.2419 s, feedback 0.45, wet 0.7, send 1 }; B's low and mid
+  are at -40 dB, so the incoming deck is still held back while A's bands are already leaving.
+- cancelled: phase idle, A playing, B stopped, `echoState(0).send` 0.
+Not measured: the audible tail driven by the armed transition (piece 1 measured the tail from a direct call), and the shape's own
+sound by ear. AUTO MIX will pick this window when it is the earliest ahead, which depends on the pair.

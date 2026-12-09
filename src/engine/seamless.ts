@@ -1,6 +1,6 @@
 import type { TrackMeta } from './engine';
 import type { TransitionCurves } from './studio';
-export type Kind = 'outro-intro' | 'main-main' | 'breakdown-drop' | 'cue-cut' | 'energy-swap' | 'mashup';
+export type Kind = 'outro-intro' | 'main-main' | 'breakdown-drop' | 'cue-cut' | 'energy-swap' | 'mashup' | 'echo-out';
 // Seamless blend helpers: bar-aligned starts, so the incoming track's bars and phrases land on the outgoing track's bar lines.
 // Downbeats come from the measured beat grid (beat_in_bar 1) when it is confident. Otherwise from the constant grid anchored on the first beat.
 export const LOW_KILL_DB = -40;
@@ -45,6 +45,11 @@ export function shapeFor(kind: Kind, lengthBeats: number, swapAt?: number): { cu
         // A builds with a rising filter, B is held back and lands in the last 4 beats
         const hold = Math.max(1, L - 4);
         c = { xfade: step(L - 2, 2), eqLow: step(L - 2, 1), eqMid: mk((u) => ss(Math.pow(u, 2.2))), eqHigh: mk((u) => ss(Math.pow(u, 2.2))), filter: mk((_u, i) => (i <= hold ? 0.8 * (i / hold) : 0)) };
+    } else if (kind === 'echo-out') {
+        // A's bands leave two beats before B arrives, and the echo send is open across that gap, so for those two beats the
+        // only thing left of A is its repeats. Then B lands on the beat. (The send itself lives in the engine, not in curves.)
+        const cut = Math.max(2, Math.round(L / 2) - 2), inAt = Math.max(cut + 1, Math.round(L / 2));
+        c = { xfade: step(inAt, 1), eqLow: step(cut, 1), eqMid: step(cut, 1), eqHigh: step(cut, 1), filter: flat };
     } else if (kind === 'cue-cut') {
         // a near-instant cut in the middle, nothing else moves
         const m = L / 2; c = { xfade: step(m, 1), eqLow: step(m, 1), eqMid: step(m, 1), eqHigh: step(m, 1), filter: flat };
