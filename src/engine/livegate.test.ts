@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { plannerGate, armThroughGate } from './livegate';
+import { plannerGate, armThroughGate, KEY_VETO_DISTANCE } from './livegate';
 import type { AnalysisObject } from './core/analysisobject';
 
 const A = {} as AnalysisObject, B = {} as AnalysisObject;
+const withKey = (camelot: string): AnalysisObject => ({ key: { value: { key: camelot, camelot }, confidence: 0.9 } } as unknown as AnalysisObject);
 const x = new Float32Array(8);
 
 describe('plannerGate', () => {
@@ -52,5 +53,24 @@ describe('armThroughGate', () => {
     it('reports the runner error instead of arming silently', () => {
         const arm = vi.fn(() => 'Deck A must be playing: it is the track you mix out of.');
         expect(armThroughGate(() => ({ ok: true }), arm)).toMatch(/must be playing/);
+    });
+});
+
+describe('harmonic protection on the live path', () => {
+    it('refuses a tritone pair and names both keys in plain words', () => {
+        const g = plannerGate(withKey('8A'), withKey('2A'), x, x, () => ({ ok: true }));
+        expect(g.ok).toBe(false);
+        if (!g.ok) { expect(g.reason).toMatch(/8A/); expect(g.reason).toMatch(/2A/); expect(g.reason).toMatch(/tritone/); }
+    });
+    it('allows the relationships a DJ actually mixes: same key, a fifth, the relative major or minor', () => {
+        for (const [a, b] of [['8A', '8A'], ['8A', '9A'], ['8A', '7A'], ['8A', '8B']] as const) expect(plannerGate(withKey(a), withKey(b), x, x, () => ({ ok: true })).ok).toBe(true);
+    });
+    it('refuses at the documented distance and not one step earlier', () => {
+        expect(plannerGate(withKey('8A'), withKey('10A'), x, x, () => ({ ok: true })).ok).toBe(true);   // distance 2
+        expect(plannerGate(withKey('8A'), withKey('11A'), x, x, () => ({ ok: true })).ok).toBe(false);  // distance 3
+        expect(KEY_VETO_DISTANCE).toBe(3);
+    });
+    it('does not veto when either key is unknown: it cannot judge what it did not measure', () => {
+        expect(plannerGate(withKey('8A'), A, x, x, () => ({ ok: true })).ok).toBe(true);
     });
 });
