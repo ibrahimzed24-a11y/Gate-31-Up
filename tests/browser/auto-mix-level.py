@@ -34,12 +34,13 @@ js = r"""
   const wav = (pcm) => { const h = new DataView(new ArrayBuffer(44)); const w = (o, s) => { for (let i = 0; i < s.length; i++) h.setUint8(o + i, s.charCodeAt(i)); };
     w(0,'RIFF'); h.setUint32(4,36+pcm.byteLength,true); w(8,'WAVE'); w(12,'fmt '); h.setUint32(16,16,true); h.setUint16(20,1,true); h.setUint16(22,1,true); h.setUint32(24,SR,true); h.setUint32(28,SR*2,true); h.setUint16(32,2,true); h.setUint16(34,16,true); w(36,'data'); h.setUint32(40,pcm.byteLength,true);
     return [h.buffer, pcm.buffer]; };
-  const drums = (secs, bpm, name) => { const n = Math.round(SR * secs), x = new Float32Array(n), beat = 60 / bpm; let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296 - 0.5;
+  const drums = (secs, bpm, name, kind) => { const n = Math.round(SR * secs), x = new Float32Array(n), beat = 60 / bpm; let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296 - 0.5;
     for (let b = 0; b * beat < secs - 0.3; b++) { const s0 = Math.round(b * beat * SR);
       for (let i = 0; i < SR * 0.25 && s0 + i < n; i++) { const t = i / SR; x[s0 + i] += 0.8 * Math.sin(2 * Math.PI * (50 * t + 70 * (1 - Math.exp(-40 * t)) / 40)) * Math.exp(-t * 14); }
       const h0 = s0 + Math.round(beat * 0.5 * SR); for (let i = 0; i < SR * 0.05 && h0 + i < n; i++) x[h0 + i] += 0.3 * rnd() * Math.exp(-i / (SR * 0.012)); }
+    if (kind === 'B') { x.fill(0); for (let b = 0; b * beat < secs - 0.3; b++) { const s0 = Math.round(b * beat * SR); for (let i = 0; i < SR * 0.3 && s0 + i < n; i++) { const t = i / SR; x[s0 + i] += 0.7 * Math.sin(2 * Math.PI * (45 * t + 40 * (1 - Math.exp(-60 * t)) / 60)) * Math.exp(-t * 9); } if (b % 2 === 1) for (let i = 0; i < SR * 0.12 && s0 + i < n; i++) x[s0 + i] += 0.35 * rnd() * Math.exp(-i / (SR * 0.04)); const h1 = s0 + Math.round(beat * 0.5 * SR); for (let i = 0; i < SR * 0.03 && h1 + i < n; i++) x[h1 + i] += 0.2 * rnd() * Math.exp(-i / (SR * 0.006)); } }
     const p = new Int16Array(n); for (let i = 0; i < n; i++) p[i] = Math.round(Math.max(-1, Math.min(1, x[i])) * 28000); return new File(wav(p), name, { type: 'audio/wav' }); };
-  const dt = new DataTransfer(); dt.items.add(drums(150, 124, 'DrumsA.wav')); dt.items.add(drums(150, 124, 'DrumsB.wav'));
+  const dt = new DataTransfer(); dt.items.add(drums(150, 124, 'DrumsA.wav')); dt.items.add(drums(150, 124, 'DrumsB.wav', 'B'));
   const rowsBefore = document.querySelectorAll('.g-track').length;
   document.querySelector('.g-app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   for (let i = 0; i < 240 && document.querySelectorAll('.g-track').length < rowsBefore + 2; i++) await sleep(500);
@@ -49,16 +50,17 @@ js = r"""
   const info2 = eng.decks.map((d) => d.meta ? { name: d.meta.name, bpm: d.meta.bpm, camelot: d.meta.camelot, beats: d.meta.grid ? d.meta.grid.beat_events.length : 0, gridFailed: !!d.meta.gridFailed, drumSpans: d.meta.grid && d.meta.grid.drum_spans ? d.meta.grid.drum_spans : null, dur: d.meta.duration } : null);
   const press = async () => { [...document.querySelectorAll('button')].find((b) => (b.title || '').startsWith('Arm an automatic transition')).click(); await sleep(1500); return { alert: alert(), status: status() }; };
   const stopped = { skipped: true };
-  const code = "class LvTap extends AudioWorkletProcessor { constructor(){super(); this.a=0; this.n=0; this.t=[]; this.port.onmessage=()=>{ this.port.postMessage(this.t); };} process(inputs){ const ch=inputs[0]&&inputs[0][0]; if(ch){ for(let i=0;i<ch.length;i++){ this.a+=ch[i]*ch[i]; this.n++; if(this.n>=22050){ this.t.push(Math.sqrt(this.a/this.n)); this.a=0; this.n=0; } } } return true } } registerProcessor('lvtap', LvTap)";
+  const code = "class LvTap extends AudioWorkletProcessor { constructor(){super(); this.a=0; this.n=0; this.t=[]; this.m=[]; this.port.onmessage=(e)=>{ if(e.data==='mark'){ this.m.push(this.t.length); } else { this.port.postMessage({t:this.t,m:this.m}); } };} process(inputs){ const ch=inputs[0]&&inputs[0][0]; if(ch){ for(let i=0;i<ch.length;i++){ this.a+=ch[i]*ch[i]; this.n++; if(this.n>=22050){ this.t.push(Math.sqrt(this.a/this.n)); this.a=0; this.n=0; } } } return true } } registerProcessor('lvtap', LvTap)";
   await eng.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
   const tap = new AudioWorkletNode(eng.ctx, 'lvtap'); const quiet = eng.ctx.createGain(); quiet.gain.value = 0.0001; eng.post.connect(tap); tap.connect(quiet); quiet.connect(eng.ctx.destination);
   eng.decks[0].play(); await sleep(6000);
   const tArm = performance.now();
+  tap.port.postMessage('mark');
   const playing = await press();
   await sleep(24000);
-  const series = await new Promise((r) => { tap.port.onmessage = (e) => r(e.data); tap.port.postMessage(1); });
+  const got = await new Promise((r) => { tap.port.onmessage = (e) => r(e.data); tap.port.postMessage(1); }); const series = got.t, armIdx = got.m[0];
   const dbs = series.map((v) => +(20 * Math.log10(v + 1e-9)).toFixed(2));
-  const levelOut = { halfSecondRmsDb: dbs, deckBplaying: eng.decks[1].playing };
+  const levelOut = { armIdx, halfSecondRmsDb: dbs, deckBplaying: eng.decks[1].playing };
   eng.decks[0].toggle(); if (eng.decks[1].playing) eng.decks[1].toggle();
   return JSON.stringify({ demo: { rows, info, alert: a1, status: s1 }, dropped: { rows2, info2, stopped, playing, levelOut } });
 })()

@@ -317,3 +317,15 @@ resolution. The recording is not aligned to the transition: I did not stamp wher
 are inside it. A repeating 15 s ramp (-19.4 rising to -20.6) appears four times and is not explained.
 This does NOT close the row. Needed: different material on each deck, the transition's start marked in the series, and a
 real-track pair. The row stays open.
+
+### P4: aligned level run with different material on each deck (12:32): inconclusive
+
+Same harness, deck B now a different synthetic track (sub-bass kick, snare on 2 and 4, short hats) against deck A's
+kick and hat, both 124 BPM. The arm moment is marked in the tap (index 12 of 107 values, 0.5 s each).
+
+Result: the RMS series after the mark is identical to the same-material run to 0.01 dB (flat at -20.60 to -20.62 dB
+with the same -19.39 ramp repeating every 15 s). Different material on B should change the level once B is mixed in. It
+did not. So this run cannot show that B was ever audible at the master, and no dip claim can rest on it. Either the
+transition had not started within 24 s of arming, or the tap is not hearing what is mixed, or B is not reaching the master.
+Not isolated. Next: per-deck taps and the runner's own snapshot of its lane values during the run, to see whether the
+armed transition runs and where B's signal goes. The row stays open and this number must not be quoted as a pass.
