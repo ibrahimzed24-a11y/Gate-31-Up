@@ -351,3 +351,22 @@ the runner says B is playing and its gain is 1, and deck A reads a constant -18.
 readings contradict the runner state, so either the tap points are not where I think in the graph or B really emits
 silence. Not isolated. No level or dip claim is made. If B truly is silent that is a P4 bug and the next run produces the
 failing test; if it is the tap point it is a harness error.
+
+### P4: the lane values actually applied to the decks' audio params during the run (12:38)
+
+Read from the real AudioParams (`gain.value`) every 1.5 s after arming, Seamless blend (16 beats), dB for EQ bands:
+
+| progress | A fader | A low / mid / high | B fader | B low / mid / high |
+| --- | --- | --- | --- | --- |
+| armed | 1 | 0 / 0 / 0 | 0 | 0 / 0 / 0 |
+| 0.19 | 1 | 0 / -0.2 / -0.2 | 1 | -40 / -12.6 / -12.6 |
+| 0.39 | 1 | 0 / -1.5 / -1.5 | 1 | -40 / -5.4 / -5.4 |
+| 0.60 | 1 | -40 / -5.2 / -5.2 | 1 | 0 / -1.6 / -1.6 |
+| 0.80 | 1 | -40 / -12.3 / -12.3 | 1 | 0 / -0.2 / -0.2 |
+| 1.00 | 0 | -40 / -40 / -40 | 1 | 0 / 0 / 0 |
+
+This is the specified shape: B's bass is held at -40 dB until the bass swap at beat 8 (progress 0.5) while A's bass
+leaves at the same moment, mids and highs cross at equal power, A ends fully cut. So the parameter chain is correct and B
+is not muted by a gain left at 0. What is still not shown is the audio itself: my per-deck taps read B as silent, which
+disagrees with these gains, so the taps are suspect and I do not use them. Master-level dip through the blend, with B's
+presence verified in the output, remains unmeasured. No dip claim made.
