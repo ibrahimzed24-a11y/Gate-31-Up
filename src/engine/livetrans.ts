@@ -104,6 +104,15 @@ export function deckMix(d: Deck): DeckMix {
     return { gain: d.xfade.gain.value * d.vol.gain.value, eqDb: { low: d.low.gain.value, mid: d.mid.gain.value, high: d.high.gain.value }, filterHz: d.filt.type === 'allpass' ? null : d.filt.frequency.value };
 }
 
+export type ArmAt = { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number; shape?: LiveShape }
+/** The shape an armed candidate will use: the caller's own shape when one is given (a Live preset, or a Studio spec),
+ *  otherwise the kind's default drawn over the candidate's length. The candidate always supplies the start points. */
+export function armShape(at: ArmAt): LiveShape {
+    if (at.shape) return { ...at.shape, curves: at.shape.curves, builtin: false };
+    const L = Math.max(4, Math.round(at.bars * 4)), sh = shapeFor(at.kind, L);
+    return { name: `Suggested ${at.bars}-bar blend`, lengthBeats: L, slideBeats: 0, curves: sh.curves, builtin: false, fxIgnored: false, seamless: { swapBeat: at.bassSwapBeat ?? sh.bassSwapBeat } };
+}
+
 // ---------- runner ----------
 export type RunState = { phase: 'idle' } | { phase: 'armed' | 'running'; from: 0 | 1; startAt: number; endAt: number; name: string };
 type Band = 'low' | 'mid' | 'high';
@@ -162,8 +171,8 @@ export class LiveTransitionRunner {
     /** validate everything first; returns an error string (nothing armed) or '' when armed */
     /** `at` = a Position Engine candidate (candidatesFor): aSrc/bSrc are source seconds on A's and B's bar lines. When given, the shape is built from shapeFor(kind, bars * 4),
      *  A starts blending at aSrc, B starts from bSrc, and the bass hand-off sits at bassSwapBeat (default from shapeFor). `shape` and `startChoice` are then ignored. */
-    arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1, at?: { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number }, opts?: { vocalOut?: 'auto' | 'on' | 'off' }): string {
-        if (at) { const L = Math.max(4, Math.round(at.bars * 4)), sh = shapeFor(at.kind, L); shape = { name: `Suggested ${at.bars}-bar blend`, lengthBeats: L, slideBeats: 0, curves: sh.curves, builtin: false, fxIgnored: false, seamless: { swapBeat: at.bassSwapBeat ?? sh.bassSwapBeat } }; }
+    arm(shape: LiveShape, startChoice: StartChoice, from: 0 | 1, at?: ArmAt, opts?: { vocalOut?: 'auto' | 'on' | 'off' }): string {
+        if (at) shape = armShape(at);
         const e = this.e; if (!e.ready) return 'Start the audio engine first (load a track).';
         if (this.state.phase !== 'idle') return 'A transition is already armed. Cancel it first.';
         const A = e.decks[from], B = e.decks[1 - from] as Deck;

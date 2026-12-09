@@ -155,3 +155,21 @@ candidate's `aSrc/bSrc/bars`; (2) add a shape select to the AUTO MIX row (defaul
 then the six built-in shapes), disabled while a transition is armed; (3) carry the Studio spec through OPEN IN LIVE into
 that select as a seventh entry ("Studio: <name>"), which is what makes Studio's design reusable. Each needs a test that
 fails without it and a rendered screenshot of both states before it counts.
+
+**Status (9 Dec 14:18):** steps 1 and 2 are done and verified end to end at mobile width (390x844).
+- `armShape(at)` in `src/engine/livetrans.ts` returns the caller's own `LiveShape` when `at.shape` is given and the kind
+  default otherwise; `arm()` now goes through it. Tests: `tests/p3/arm-shape.test.ts` (3: a preset keeps its curves,
+  length and bass swap; the fallback still builds from the kind).
+- The AUTO MIX row has a "Transition shape (live)" select: "Auto" (the engine's pick, default, unchanged) plus the six
+  built-in shapes, disabled while a transition is armed. Measured with `tests/browser/live-shape-select.py` (real clicks,
+  real import, 180 s tracks so the 64-bar planner accepts the pair): choosing "Filter sweep" arms shape
+  "Filter sweep (16 beats)" while the window still comes from the position engine ("Mashup, 16 bars from 78 s on deck A,
+  bar 41"), the select is disabled while armed (`disabledArmed: true`), and the armed line reads
+  "Filter sweep (16 beats), 16 bars, from 78 s on A". Screenshots: /downloads/live-shape-idle-row.png and
+  /downloads/live-shape-armed-row.png (row clip, both states), plus the full-page pair live-shape-idle.png /
+  live-shape-armed.png.
+- One visual caveat, not caused by the select: the floating round badge at the bottom-left of the viewport sits over the
+  left edge of whatever is at that spot, so at this scroll position it covers the "AUTO MIX" label's first letter in the
+  idle shot and the first characters of the armed info line. The select, Start and Cancel are clear of it in both states.
+- Step 3 (carry the Studio spec through OPEN IN LIVE into that select) is NOT done: Studio's spec state is internal to
+  StudioView, so it needs the spec lifted into App first.

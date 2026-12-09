@@ -402,6 +402,8 @@ export function App() {
     const [armedInfo, setArmedInfo] = useState('');
     useEffect(() => { const r = ltRunner.current!; r.onFinish = (x) => { setXf(x); setLtPhase('idle'); setArmedInfo(''); }; r.onProgress = (x) => setXf(x); r.onUpdate = (m) => { setLtPhase(r.state.phase as 'idle' | 'armed' | 'running'); if (/cancelled|done/i.test(m)) setStatus(m); }; }, []);
     const cancelAutoMix = () => { ltRunner.current!.cancel(); setMixNote(''); setArmedInfo(''); setStatus('Automatic transition cancelled. Deck A keeps playing and the crossfader is back where you had it.'); setLtPhase('idle'); };
+    /** which transition shape AUTO MIX arms: 'auto' = the Position Engine's own kind for the window it picks, otherwise a built-in Live preset */
+    const [liveShapeName, setLiveShapeName] = useState('auto');
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
     const [mixNote, setMixNote] = useState('');
     /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
@@ -423,8 +425,10 @@ export function App() {
                 () => {
                     const pick = pickLiveCandidate(A.meta!, B.meta!, A.pos(), 1.5, autoCuePoints(A.meta!)?.points);
                     if (!pick.ok) return pick.reason;
-                    const r = ltRunner.current!.arm(builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind });
-                    if (!r) { armedWhy = pick.why; setArmedInfo(`${pick.cand.title}, ${pick.cand.bars} bars, from ${pick.cand.aSec.toFixed(0)} s on A`); }
+                    const chosen = liveShapeName === 'auto' ? undefined : builtinShapes().find((sh) => sh.name === liveShapeName);
+                    if (liveShapeName !== 'auto' && !chosen) return `That transition shape is no longer available. Choose another one.`;
+                    const r = ltRunner.current!.arm(chosen ?? builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind, shape: chosen });
+                    if (!r) { armedWhy = pick.why; setArmedInfo(`${chosen ? chosen.name : pick.cand.title}, ${pick.cand.bars} bars, from ${pick.cand.aSec.toFixed(0)} s on A`); }
                     return r;
                 },
             );
@@ -573,6 +577,10 @@ export function App() {
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
+                <select aria-label="Transition shape (live)" value={liveShapeName} disabled={ltPhase !== 'idle'} title="Which shape AUTO MIX arms. Auto uses the transition the position engine picked for the window; a preset overrides it and keeps the same start point." onChange={(e) => setLiveShapeName(e.target.value)} style={{ maxWidth: 124, minWidth: 0, flex: '0 1 auto', fontSize: 11, paddingBlock: 2 }}>
+                    <option value="auto">Auto</option>
+                    {builtinShapes().map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
+                </select>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
                 <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>
                 {armedInfo && <span className="g-armed" title={`Armed: ${armedInfo}. It starts at that point on deck A; Cancel stops it before or during the blend.`} style={{ fontSize: 11, opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{armedInfo}</span>}
