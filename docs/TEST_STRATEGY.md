@@ -583,3 +583,19 @@ attack still splatters enough at 1760 Hz to sit at that level, so the echo tail 
 -18 dB per octave; three octaves above the corner is not enough.
 Next attempt must not rely on filtering B: either B is a low sine amplitude-modulated at the beat (sidebands at 110 +/- 2 Hz only, no
 broadband attack), or the tail is read in a band where B provably has nothing, with B's own spectrum measured first as the control.
+
+### Echo tail through the armed transition, clean harness (9 Dec 13:50)
+
+tests/browser/auto-mix-echo-tail3.py: A = drums carrying a 1760 Hz tone, B = 110 Hz sine amplitude-modulated at the beat (detected
+123.98 bpm, grid ok), deck names asserted (['ToneA','SineB'], namesOk true).
+- Control, B alone: 1760 Hz column -80.2 dB (it has nothing in that band). The instrument and the material are now clean.
+- Blend: -22.6 dB dry, -31.07 dB while A's bands are cut and only the echo is left (13.24-15.74), -19.0 dB with B in (16.24-18.49),
+  blend ends at 23.87 s.
+- After the end (A paused, send 0, B playing): -70.88, -72.53, -78.22, -82.02 dB at 0.25 s steps, then -80 to -86 dB, which is B's
+  own floor. So no echo tail is visible after the blend at anything above -70 dB, about 40 dB below the blend's own level.
+That contradicts the direct-call measurement in piece 1 (tail from -19 to -80 dB over 2 s), so one of the two paths is not doing what
+I think. Candidate explanation, not yet tested: the shape cuts A's bands two beats before B arrives, so by the time the send closes the
+delay line has been fed silence for seconds and has little left to repeat; in piece 1 the send was closed while A was still playing at
+full level. If that is the cause, the echo-out shape needs its send closed when the bands cut, not at the blend end.
+One run, synthetic material. Next: repeat with the send closed at the band cut (a one-line change in the shape or the runner) and see
+whether the tail appears at the level piece 1 measured.

@@ -49,7 +49,7 @@ js = r"""
   const idx = (nm) => rows2.findIndex((x) => x && x.includes(nm));
   const loadInfo = { rows2, buttonsA: byText('Load A').length, buttonsB: byText('Load B').length, iA: idx('ToneA'), iB: idx('SineB') };
   if (loadInfo.iA < 0 || loadInfo.iB < 0 || loadInfo.buttonsA < 2) return JSON.stringify({ demo: { rows: [], info: [], alert: '', status: '' }, dropped: { rows2, info2: [], stopped: 0, playing: 0, levelOut: { loadInfo } } });
-  for (let k = 0; k < 40; k++) { byText('Load A')[idx('ToneA')].click(); await sleep(1200); byText('Load B')[idx('KickB')].click(); await sleep(1200); if (eng.decks.every((d) => d.meta && d.meta.grid && d.meta.grid.beat_events.length) || eng.decks.every((d) => d.meta && d.meta.gridFailed)) break; await sleep(1500); }
+  for (let k = 0; k < 40; k++) { byText('Load A')[idx('ToneA')].click(); await sleep(1200); byText('Load B')[idx('SineB')].click(); await sleep(1200); if (eng.decks.every((d) => d.meta && d.meta.grid && d.meta.grid.beat_events.length) || eng.decks.every((d) => d.meta && d.meta.gridFailed)) break; await sleep(1500); }
   const info2 = eng.decks.map((d) => d.meta ? { name: d.meta.name, bpm: d.meta.bpm, camelot: d.meta.camelot, beats: d.meta.grid ? d.meta.grid.beat_events.length : 0, gridFailed: !!d.meta.gridFailed, drumSpans: d.meta.grid && d.meta.grid.drum_spans ? d.meta.grid.drum_spans : null, dur: d.meta.duration } : null);
   const stopped = { skipped: true }, playing = { skipped: true };
   const d0 = eng.decks[0], d1 = eng.decks[1], lt = window.__g31lt;
@@ -77,6 +77,7 @@ js = r"""
   const stateDone = { phase: lt.state.phase, aPlaying: d0.playing, bPlaying: d1.playing, echo: eng.echoState(0) };
   await sleep(3500);
   const got = await tapNow();
+  const ser = (arr) => arr.map((r) => [+r[0].toFixed(2), +(20 * Math.log10(r[2] + 1e-9)).toFixed(2)]);
   const levelOut = { beatSec: +beatSec.toFixed(4), aSrc: +aSrc.toFixed(2), names, namesOk, stateArmed, tDone: +tDone.toFixed(2), stateDone, bAlone: ser(bAlone), series: ser(got) };
   if (d0.playing) d0.toggle(); if (d1.playing) d1.toggle();
   return JSON.stringify({ demo: { rows, info, alert: a1, status: s1 }, dropped: { rows2, info2, stopped, playing, levelOut } });
