@@ -722,3 +722,22 @@ audition's own output has not been compared across kinds.
 A saved preset carries its length, its curves and its bass hand-off beat; the unit test
 `tests/p3/live-presets-save.test.ts` asserts the round trip through the Studio store, including that saving the same
 name twice replaces rather than duplicates.
+
+## 9 Dec 22:53 - P5 first measurement: PLAY THE WHOLE SET on a two-track set (SYNTHETIC, 150 s tracks, 124 bpm)
+
+`tests/browser/studio-play-set.py`, 390x844, real clicks. Two generated tracks dropped in, both added through the
+arranger's own LIBRARY drawer, which builds the set and one transition between them.
+
+| What | Reading |
+| --- | --- |
+| Set built through the UI | two tracks in the timeline ("Drag to re-order SetA/SetB"), 1 transition between them |
+| Play-set control | present, labelled "Play the whole set from the start, with transitions and effects" |
+| Master before playing | -180 dB |
+| Master while playing, 0.5 s steps | -180 at 0.5 s, then -24.7 dB at 1.0 s, rising through -14 / -11.7 / -10.6 dB around 2.0-2.5 s (the blend), decaying to -24.7 dB by 10.5 s and holding there to 12 s |
+| Stop | button present while playing, master back to -180 dB, control back to "Play the whole set" |
+
+So the set path does put continuous audio on the master across a join, and Stop ends it cleanly. What this does not
+measure: whether the transition at the join is the one the set says it is (the peak near 2 s is consistent with both
+tracks overlapping, not proof of the designed curve), the second track's own content after the blend, or the exported
+WAV. No screenshot of the timeline this run: the library drawer stayed open over it in the harness, so the capture
+shows the library, not the set. Fix the harness before using a picture as evidence for this row.
