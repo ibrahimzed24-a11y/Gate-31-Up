@@ -574,3 +574,12 @@ No steady tone at A's dry level anywhere after the blend. The withdrawn finding 
 this run is the clean control for it.
 Still not measured: the echo tail through an armed transition, because B's kick splatter sits in the same band at -50 dB and masks it.
 The next harness needs B to be a low sine (no broadband attack) or the measurement to move to a band where B has no energy at all.
+
+### Echo tail, low-passed B: still masked at -51 dB (9 Dec 13:47)
+
+Same harness, B is now the kick low-passed at about 210 Hz (one pole, coefficient 0.03) so it has no hats at all. Deck names asserted:
+['ToneA','KickB']. After the blend ends the 1760 Hz column sits at -50 to -53 dB for about 3 s and then falls to -110 dB. The kick's
+attack still splatters enough at 1760 Hz to sit at that level, so the echo tail cannot be separated from it. A one-pole filter is only
+-18 dB per octave; three octaves above the corner is not enough.
+Next attempt must not rely on filtering B: either B is a low sine amplitude-modulated at the beat (sidebands at 110 +/- 2 Hz only, no
+broadband attack), or the tail is read in a band where B provably has nothing, with B's own spectrum measured first as the control.
