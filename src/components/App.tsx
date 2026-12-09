@@ -500,7 +500,7 @@ export function App() {
     const toggleRec = () => {
         engine.init();
         if (!engine.recording) {
-            if (engine.startRec()) { setRecOn(true); setRecT(0); setStatus('Recording the master output. Press REC again to stop and save the WAV.'); } else setStatus('Recording is not available in this browser (needs AudioWorklet).');
+            if (engine.startRec()) { setRecOn(true); setRecT(0); setStatus('Recording the master output. Press REC again to stop and save the WAV.'); } else setStatus(engine.recUnavailable() || 'Recording could not start.');
         } else {
             const r = engine.stopRec(); setRecOn(false);
             if (r) { perf.recordings++; const u = URL.createObjectURL(r.blob); const l = document.createElement('a'); l.href = u; l.download = 'gate31-mix-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); setStatus(`Mix saved (${fmt(r.seconds)}, WAV 16-bit).`); }

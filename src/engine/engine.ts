@@ -123,13 +123,23 @@ export class Engine {
     }
     // ---- mix recording (WAV of the master output, saved on this device) ----
     private recNode: AudioWorkletNode | null = null; private recChunks: { l: Float32Array; r: Float32Array }[] = []; recording = false; private recStart = 0;
+    /** why the recorder could not be built, so a failed worklet load is reported instead of leaving REC dead */
+    recError = '';
+    /** the recorder is its own worklet: a shifter that failed to load must not take recording down with it */
     private setupRecorder() {
-        if (this.recNode || !this.shifterOk) return;
+        if (this.recNode) return;
         try {
             const n = new AudioWorkletNode(this.ctx, 'gate-recorder', { numberOfInputs: 1, numberOfOutputs: 0 });
             n.port.onmessage = (e) => { if (this.recording) this.recChunks.push({ l: e.data.l, r: e.data.r }); };
-            this.post.connect(n); this.recNode = n;
-        } catch { this.recNode = null; }
+            this.post.connect(n); this.recNode = n; this.recError = '';
+        } catch { this.recNode = null; this.recError = 'the audio worklet that records the master output did not load'; }
+    }
+    /** why recording is unavailable, in a sentence for the UI; '' when it is available */
+    recUnavailable(): string {
+        if (this.recNode) return '';
+        if (this.recError) return `Recording is off: ${this.recError}. Playback, analysis and the decks are unaffected.`;
+        if (!this.ctx || !this.ctx.audioWorklet) return 'Recording is not available in this browser (needs AudioWorklet).';
+        return 'Recording is still starting up. Try again in a moment.';
     }
     startRec(): boolean {
         if (!this.ready || !this.recNode || this.recording) return false;
@@ -174,7 +184,7 @@ export class Engine {
         // loops with SYNC on keep following the master tempo (not only when SYNC is pressed): re-checked a few times a second
         setInterval(() => { for (const l of this.loops) if (l.match && l.playing) { try { l.refresh(); } catch { /* node not ready */ } } }, 250);
         const blob = URL.createObjectURL(new Blob([SHIFTER_SRC + RECORDER_SRC], { type: 'application/javascript' }));
-        this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } this.setupRecorder(); for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
+        this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } this.setupRecorder(); for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; this.setupRecorder(); });
         void import(/* webpackIgnore: true */ STRETCH_URL as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
         this.setCrossfader(this.xf);
         this.ready = true;
