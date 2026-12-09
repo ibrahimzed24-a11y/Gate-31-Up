@@ -30,3 +30,14 @@ severity, not marketing.
 
 Auto cues and phrase cues simply do not appear when the grid is not trusted. That is
 deliberate and honest, but the screen does not say why, so it reads as broken.
+
+## Decisions taken on his behalf by the lead (open to his change)
+
+These are calls the lead made so the work could keep moving. Each is one line to reverse, and each is
+recorded here rather than in code comments alone so it can be raised with him as a question.
+
+| Decision | What it settles | Where it lives |
+| --- | --- | --- |
+| Harmonic veto at 3 steps | The live path refuses a pair whose keys are 3 or more Camelot steps apart instead of warning about it. | `KEY_VETO_DISTANCE`, `src/engine/livegate.ts` |
+| No cap on the key-shift range | The HQ key-shift range stays as it is while the low-frequency offset is unmeasured; the row stays open instead of shipping a limit nobody has a number for. | `docs/TEST_STRATEGY.md`, "Measuring the HQ (Signalsmith) stretch path" |
+| Earliest window, not best-scored | Pressing AUTO MIX Start in a live set uses the earliest phrase-aligned window ahead of the playhead that the planner gate accepts, not the highest-scored one, which can be minutes away. The window and its reasons are still shown, and a refusal sentence still appears when none qualifies. | `pickLiveCandidate`, `src/engine/livegate.ts` |

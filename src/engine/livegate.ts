@@ -49,14 +49,17 @@ export function armThroughGate(gate: () => GateResult, arm: () => string): strin
 }
 
 export type LivePick = { ok: true; cand: Candidate; why: string } | { ok: false; reason: string };
-/** The Live start comes from the Position Engine, not from the next bar line: the best-scored phrase-aligned window that
+/** The Live start comes from the Position Engine, not from the next bar line: the earliest phrase-aligned window that
  *  still lies ahead of deck A's playhead. When there is none the answer is a refusal in words, never a quiet fall back to
  *  "next bar", which would mix at an arbitrary place in the music. */
 export function pickLiveCandidate(a: TrackMeta, b: TrackMeta, posSec: number, leadSec = 1.5, cuesA?: number[]): LivePick {
     const all = candidatesFor(a, b, cuesA);
     if (!all.length) return { ok: false, reason: 'No phrase-aligned mixing window can be planned for this pair: both tracks need a trusted bar grid. Fix the grid in the editor, or mix by hand.' };
-    const ahead = all.filter((c) => c.aSec >= posSec + leadSec); // candidatesFor is sorted best first, so the first one ahead is the best one ahead
+    const ahead = all.filter((c) => c.aSec >= posSec + leadSec);
     if (!ahead.length) return { ok: false, reason: `Every phrase-aligned mixing window found for this pair starts before deck A's playhead (${posSec.toFixed(0)} s). Seek deck A earlier, or load a different pair.` };
-    const c = ahead[0];
-    return { ok: true, cand: c, why: `${c.title}, ${c.bars} bars from ${c.aSec.toFixed(0)} s on deck A (bar ${c.aBar + 1}, a phrase start): ${c.reasons.join(', ')}.` };
+    // Earliest window ahead, not the best-scored one: a person pressing Start on a live mix expects the blend soon, and the
+    // planner gate has already refused the pairs it will not mix. Equal start times go to the higher score.
+    const c = [...ahead].sort((x, y) => x.aSec - y.aSec || y.score - x.score)[0];
+    const later = ahead.length > 1 ? ` (the best-scored window ahead starts at ${[...ahead].sort((x, y) => y.score - x.score)[0].aSec.toFixed(0)} s, too far off for a live start)` : '';
+    return { ok: true, cand: c, why: `${c.title}, ${c.bars} bars from ${c.aSec.toFixed(0)} s on deck A (bar ${c.aBar + 1}, a phrase start), the earliest window ahead of the playhead, score ${c.score}${later}: ${c.reasons.join(', ')}.` };
 }

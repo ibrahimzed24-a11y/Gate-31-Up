@@ -436,3 +436,15 @@ Cancel is now always in the AUTO MIX row and carries `disabled` plus 0.45 opacit
 transition is armed or running. Two screenshots from the real app, same row, 1440 wide: /downloads/automix-cancel-idle.png (Cancel grey,
 Start normal) and /downloads/automix-cancel-running.png (both normal). Harness reads the attribute and the computed opacity in both
 states: idle {disabled: true, opacity: 0.45}, armed {disabled: false, opacity: 1}.
+
+### P4 correction: the Live start is the EARLIEST window ahead (13:09), decided by the lead
+
+The first version took the best-scored candidate ahead of the playhead; on the 150 s test tracks that window sat 110 s into A,
+so pressing Start armed a blend about 106 s away. The lead's decision (recorded in docs/KNOWN_ISSUES.md, "Decisions taken on his
+behalf by the lead"): the earliest phrase-aligned window ahead that the planner gate already accepts, same refusals, no new score
+floor invented (the planner has no per-candidate score floor today; its acceptance is the pair gate plus the candidate's own honesty
+notes, which are shown in the status line). Ties on start time go to the higher score.
+Failing first: with the old `ahead[0]` (top score) line restored, the new test fails - it picked 201.29 s where the earliest window
+is 15.48 s. After the change: 6 tests in tests/p3/live-candidate.test.ts pass, and the reason string says "the earliest window ahead
+of the playhead" plus the start of the best-scored window when that one is later.
+Not re-run through the browser after this change; the harness run that produced bar 57 was the top-scored version.
