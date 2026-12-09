@@ -915,3 +915,17 @@ body { background: var(--bg); }
 .g-panel { padding: 8px 10px; margin: 6px 0; border-radius: 12px; background: var(--inset); box-shadow: inset 2px 2px 4px var(--sh), inset -2px -2px 4px var(--hi); font-size: 12px; }
 .g-pdl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0; }
 .g-pdl dt { font-weight: 700; color: var(--ink2); } .g-pdl dd { margin: 0; color: var(--ink); }
+
+/* AUTO strip, wide layout: a deliberate grid instead of a centred orphan row.
+   Six groups at their normal size need ~1348px of content plus gaps, which does not
+   fit one row at 1440, and shrinking them is not allowed, so from 1000px up they sit
+   in an explicit three-column grid (3 + 3) and only become one row at 1500px+ where
+   the six groups plus 14px gaps fit. Under 1000px the original stacked flex form stays. */
+@media (min-width: 1000px) {
+  .g-livestrip { display: grid; grid-template-columns: repeat(3, max-content); justify-content: center; align-content: center; gap: 10px 22px; padding: 10px 14px !important; }
+  .g-livestrip > .g-ptitle { grid-column: 1 / -1; }
+  .g-livestrip .g-sync { justify-content: flex-start; }
+}
+@media (min-width: 1500px) {
+  .g-livestrip { grid-template-columns: repeat(6, max-content); gap: 6px 14px; padding: 8px 14px !important; }
+}
