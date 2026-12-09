@@ -104,3 +104,18 @@ resolution), so the result does not depend on the analyser's 1.46 Hz bins:
 | 55 Hz  | +6 st | - | +23.6 cents |
 
 The error survives harmonics and gets worse as the note drops, so it is the stretch itself, not the test signal.
+
+### Bass accuracy, at a resolution that can decide it
+
+4 s of exact samples, parabolic interpolation on the peak (not the bin), Hann window. Resolution is stated with
+each figure; "margin" is how far the reading sits from the 10-cent requirement in units of that resolution.
+
+| input | shift | error | resolution | margin |
+| --- | --- | --- | --- | --- |
+| 110 Hz | -6 st | 22.2 cents | 5.6 cents | 2.2x, decisive: outside |
+| 110 Hz | -3 st | 24.3 cents | 4.7 cents | 3.0x, decisive: outside |
+| 110 Hz | +3 st | 17.3 cents | 3.3 cents | 2.2x, decisive: outside |
+| 110 Hz | +6 st | 12.3 cents | 2.8 cents | 0.8x, not decisive: at or just past the line |
+| 440 Hz | +6 st | 1.7 cents | 0.7 cents | 12x inside |
+
+Script: tests/browser/hq-bass-measure.py
