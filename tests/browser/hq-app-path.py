@@ -1,14 +1,10 @@
-# Key-shift accuracy measured through the app's own graph (decode -> engine -> output), not by driving the
-# vendor node by hand. Needs: npx next dev on :3000, chrome --headless=new --remote-debugging-port=9223,
-# then: python3 tests/browser/hq-app-path.py "1,2,3"  (semitones, mapped to Camelot keys for a track in 8A).
-# A generated 110 Hz + 137.3 Hz track is decoded, analysed, loaded on deck A, the set key is applied, deck A plays,
-# and the master output is tapped with a worklet that posts whole quanta. The control row (no set key) must read
-# 0.00 cents before any shifted row is believed. Results: docs/TEST_STRATEGY.md.
 import importlib.util, json, sys, time, urllib.request
 A_ROOTS=[8,3,10,5,0,7,2,9,4,11,6,1]
 shifts=[int(x) for x in sys.argv[1].split(",")]
+F0=float(sys.argv[2]) if len(sys.argv)>2 else 110.0
+WIN=float(sys.argv[3]) if len(sys.argv)>3 else 5.4
 keys=[f"{A_ROOTS.index((9+s)%12)+1}A" for s in shifts]
-CFG=json.dumps({"keys":keys})
+CFG=json.dumps({"keys":keys,"f0":F0,"win":WIN})
 spec = importlib.util.spec_from_file_location('lanes','/home/sandbox/wt-key/tests/browser/lanes-acceptance.py')
 lanes = importlib.util.module_from_spec(spec); spec.loader.exec_module(lanes)
 CDPClient = lanes.CDPClient
@@ -36,10 +32,10 @@ js = r"""
   if (!eng || !eng.init) return JSON.stringify({ err: 'no engine on window.__g31', keys: Object.keys(g) });
   eng.init();
   await new Promise((r) => setTimeout(r, 400));
-  const SR = eng.ctx.sampleRate, f0 = 110;   // measure at the context's own rate, not an assumed one
+  const SR = eng.ctx.sampleRate, f0 = CFG.f0, WIN = CFG.win;   // measure at the context's own rate, not an assumed one
   // a two-tone test track: 110 Hz plus an incommensurate 137.3 Hz, 20 s, 16-bit WAV
-  const N = SR * 20, pcm = new Int16Array(N);
-  for (let i = 0; i < N; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(32767 * (0.30 * Math.sin(2 * Math.PI * f0 * i / SR) + 0.20 * Math.sin(2 * Math.PI * 137.3 * i / SR + 0.7)))));
+  const N = SR * 40, pcm = new Int16Array(N);
+  for (let i = 0; i < N; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(32767 * (0.30 * Math.sin(2 * Math.PI * f0 * i / SR) + 0.20 * Math.sin(2 * Math.PI * f0 * 1.2481 * i / SR + 0.7)))));
   const hdr = new DataView(new ArrayBuffer(44));
   const w = (o, s) => { for (let i = 0; i < s.length; i++) hdr.setUint8(o + i, s.charCodeAt(i)); };
   w(0, 'RIFF'); hdr.setUint32(4, 36 + pcm.byteLength, true); w(8, 'WAVE'); w(12, 'fmt ');
@@ -88,8 +84,8 @@ js = r"""
     d.load(buf, meta);
     d.setRate(1);
     d.play();
-    await new Promise((r) => setTimeout(r, 8000));
-    const w = windowOf(5.4);
+    await new Promise((r) => setTimeout(r, Math.ceil((WIN + 3) * 1000)));
+    const w = windowOf(WIN);
     if (d.playing) d.toggle();
     if (!w) return { err: 'no window' };
     const target = f0 * Math.pow(2, (eng.decks[0].keySemis ? eng.decks[0].keySemis() : 0) / 12);

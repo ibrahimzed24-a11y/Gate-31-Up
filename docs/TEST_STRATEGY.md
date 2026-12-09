@@ -174,5 +174,28 @@ chain is pitch-transparent when it is not shifting. Every shifted row below is t
 
 Read: at 110 Hz the shift is exact only at zero, close at one semitone, and 17 to 30 cents out from two semitones
 on. The error grows with the size of the shift and flips sign with its direction. Script: tests/browser/hq-app-path.py.
-Not yet measured: 55 Hz, 220 Hz, and the intermediate semitones; and the stage that owns the error (this is a chain
-measurement, so the next step is to isolate the stretch stage now that the control is clean).
+### The same chain at 55 Hz and 220 Hz (one octave either side)
+
+Same harness, same clean control at each frequency (0.00 cents, 0.00 Hz error), longer analysis window at 55 Hz.
+`python3 tests/browser/hq-app-path.py "<shifts>" <f0> <window_seconds>`.
+
+| f0 | shift | measured | error | resolution | margin |
+| --- | --- | --- | --- | --- | --- |
+| 55 Hz | +1 st | 58.8371 Hz | +16.75 cents | 1.48 cents | 11x outside |
+| 55 Hz | +2 st | 62.4555 Hz | +20.08 cents | 1.40 cents | 14x outside |
+| 55 Hz | +3 st | 66.6573 Hz | +32.80 cents | 1.32 cents | 25x outside |
+| 220 Hz | +1 st | 234.0973 Hz | +7.53 cents | 1.37 cents | 5.5x outside |
+| 220 Hz | +2 st | 248.0999 Hz | +8.10 cents | 1.30 cents | 6.2x outside |
+| 220 Hz | +3 st | 262.7573 Hz | +7.47 cents | 1.22 cents | 6.1x outside |
+
+Read: the error is not a constant offset, it falls as pitch rises. Up one semitone it is 16.8 cents at 55 Hz, 17.1 at
+110 Hz, 7.5 at 220 Hz. Up three semitones it is 32.8, 30.5, 7.5. So 220 Hz sits just inside the 10-cent line and both
+lower octaves sit far outside it; the 10-cent crossing for upward shifts lies between 110 Hz and 220 Hz. The direction
+of the error also flips with the sign of the shift, which rules out a plain tuning offset.
+
+Hypothesis, not a finding: an error that scales roughly with 1/f and grows with shift size points at a fixed-time
+artifact in the shift stage (grain or crossfade boundary, fractional-delay quantisation), not at the resampling ratio
+itself. Isolating the stage means measuring the stretch output before the shifter, which is the next step on this row.
+
+Still not measured: the intermediate semitones between the three probes, and the stage that owns the error (every
+figure above is a measurement of the whole chain, not a diagnosis of one component).
