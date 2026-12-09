@@ -2,7 +2,6 @@
 # Needs: npx next dev on :3000, chrome --headless=new --remote-debugging-port=9223, then: python3 tests/browser/hq-bass-measure.py
 # It taps the stretch node with a tiny worklet and analyses 4 s of samples (resolution ~3-6 cents at 110 Hz),
 # which is how the bass figures in docs/TEST_STRATEGY.md were produced. Results: see that file.
-# The socket timeout has to be raised past the client's 60 s default for a full sweep; the eval blocks until it finishes.
 import importlib.util, json, time, urllib.request
 spec = importlib.util.spec_from_file_location('lanes','/home/sandbox/wt-key/tests/browser/lanes-acceptance.py')
 lanes = importlib.util.module_from_spec(spec); spec.loader.exec_module(lanes)
@@ -45,16 +44,16 @@ js = r"""
     return fb + 0.02 * (0.5 * (a - c2) / (a - 2 * b + c2 || 1));
   };
   const rows = [];
-  for (const [f0, s] of [[110,-6],[110,-3],[110,3],[110,6],[440,6]]) {
+  for (const s of [-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6]) { const f0 = 110;
     const L = new Float32Array(SR * 7), R = new Float32Array(SR * 7);
     for (let i = 0; i < L.length; i++) { L[i] = 0.5 * Math.sin(2 * Math.PI * f0 * i / SR); R[i] = L[i]; }
     await st.dropBuffers(); await st.addBuffers([L, R], [L.buffer, R.buffer]);
     chunks = [];
     st.schedule({ output: ctx.currentTime + 0.05, active: true, input: 0, rate: 1, semitones: s, tonalityHz: 14000, loopStart: 0, loopEnd: 0 });
-    await new Promise((r) => setTimeout(r, 5200));
+    await new Promise((r) => setTimeout(r, 5600));
     const n = chunks.reduce((a, ch) => a + ch.length, 0);
     const buf = new Float32Array(n); let o = 0; for (const ch of chunks) { buf.set(ch, o); o += ch.length; }
-    const seg = buf.subarray(Math.floor(n * 0.15), Math.floor(n * 0.15) + Math.min(4 * SR, Math.floor(n * 0.85)));
+    const seg = buf.subarray(Math.floor(n * 0.15), Math.floor(n * 0.15) + Math.min(Math.floor(5.2 * SR), Math.floor(n * 0.9)));
     const target = f0 * Math.pow(2, s / 12);
     const hz = dft(seg, target * 0.9, target * 1.1);
     const resHz = 1 / (seg.length / SR), resC = 1200 * Math.log2(1 + resHz / target);
