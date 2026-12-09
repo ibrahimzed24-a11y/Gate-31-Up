@@ -29,7 +29,7 @@ import { timeline, prewarmStretch } from '../engine/studio';
 import * as T32 from '../engine/transition32';
 import * as HM from '../engine/harmony';
 import { leadSeconds, builtLate } from '../engine/seeklead';
-import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, SetPlan } from '../engine/arranger';
+import { planSet, buildSet, renderSetWav, loadSet, saveSet, clearSet, exportLine, SetPlan } from '../engine/arranger';
 import { StudioView, StudioItem, resampleCurves } from './StudioView';
 import { Bands, computeBands, drawBandColumn, transitionBandGains } from '../engine/bands';
 
@@ -474,7 +474,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             const u = URL.createObjectURL(r.blob); const l = document.createElement('a');
             l.href = u; l.download = 'gate31-set-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click();
             setTimeout(() => URL.revokeObjectURL(u), 5000);
-            setStatus(`Set exported (${fmt(r.seconds)}, ${tracks.length} tracks, WAV 24-bit 48 kHz).`);
+            setStatus(exportLine(plan ? plan.duration : r.seconds, r.seconds, tracks.length));
         } catch { setStatus('Set export failed in this browser.'); }
         setExportPct(null);
     };

@@ -339,6 +339,16 @@ export async function renderSetWav(
     return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer };
 }
 
+const fmtClock = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
+/** What the set export reports. The number is the set's own length, the same one the timeline shows, and the tail the
+ *  file carries for delay and reverb rings is named rather than added silently (that tail is padStart + padEnd in
+ *  renderSetWav). Without this the timeline said 2:55 and the export said 2:56 for the same set. */
+export function exportLine(setSeconds: number, fileSeconds: number, tracks: number): string {
+    const tail = Math.max(0, fileSeconds - setSeconds);
+    const tailTxt = tail >= 0.05 ? `, plus ${tail.toFixed(2)} s of tail for effects` : '';
+    return `Set exported (${fmtClock(setSeconds)} of set, ${tracks} tracks, WAV 24-bit 48 kHz${tailTxt}).`;
+}
+
 // ---- set persistence (this device) -------------------------------------------
 
 export interface ArrangerSet { name: string; trackIds: string[]; joins: TransitionSpec[] }
