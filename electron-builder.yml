@@ -16,6 +16,8 @@ extraResources:
     to: LICENSE
   - from: NOTICE
     to: NOTICE
+  - from: docs/licence/provenance.json
+    to: licenses/provenance.json
   - from: public/vendor/SignalsmithStretch.LICENSE.txt
     to: licenses/SignalsmithStretch.LICENSE.txt
   - from: node_modules/@fontsource-variable/montserrat/LICENSE
