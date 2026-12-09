@@ -281,6 +281,7 @@ scales with pitch and the 55 and 110 Hz rows were re-validated or kept only wher
 | 110 Hz | +6.20 | +10.78 | +10.30 | < 0.01 cents (rerun agrees to 0.01) |
 | 220 Hz | +3.55 | +7.18 | +6.66 | < 0.01 cents |
 
-Cents, signed, clean single tone, 44100 Hz. Error scales about 1/f: about 6x the zero-shift error is the same 0.8 Hz at
-every pitch. 220 Hz is inside 10 cents at all three rows; 110 Hz is 0.3 to 0.8 cents above; 55 Hz is 14 to 22. One run
+Cents, signed, clean single tone, 44100 Hz. Error scales about 1/f. The zero-shift offset is nearly constant in Hz (0.39, 0.45, 0.45 Hz at
+110, 220, 55 Hz); the +1 st offset is 0.73, 0.97, 0.75 Hz at 110, 220, 55. A roughly fixed offset in Hz is a
+hypothesis for the cause, not a finding. 220 Hz is inside 10 cents at all three rows; 110 Hz is 0.3 to 0.8 cents above; 55 Hz is 14 to 22. One run
 each at 55 and 220. Not measured: music, config changes, what the constant offset in Hz is.
