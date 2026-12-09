@@ -392,6 +392,8 @@ export function App() {
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
+    /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
+    const [mixNote, setMixNote] = useState('');
     /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
      *  and its refusal is shown where the control is. A refused pair never arms. */
     const startAutoMix = () => {
@@ -409,7 +411,8 @@ export function App() {
                 ),
                 () => ltRunner.current!.arm(builtinShapes()[0], { kind: 'bars', bars: 0 }, 0),
             );
-            setStatus(msg || 'Automatic transition armed: the planner accepted this pair. It starts on the next bar.');
+            setMixNote(msg);
+            setStatus(msg ? '' : 'Automatic transition armed: the planner accepted this pair. It starts on the next bar.');
             setTick((t) => t + 1);
         }, 0);
     };
@@ -553,7 +556,8 @@ export function App() {
             <div className="g-sync"><span className="g-klabel" title="Keeps the pitch the same when the tempo changes">KEY LOCK</span>
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
-                <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button></div>
+                <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
+                {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>
         </section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1><small className="g-ver" title="Build you are running. If this is not the newest, reload." style={{ opacity: 0.7, fontSize: 11, marginLeft: 6 }}>build {buildSha}</small></div>
