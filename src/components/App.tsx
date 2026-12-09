@@ -27,7 +27,7 @@ import { Tip } from './Tip';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
-import { deckMix, builtinShapes, liveShapeFromSpec, armShape, auditionSpec, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
+import { deckMix, builtinShapes, liveShapeFromSpec, armShape, auditionSpec, livePlan, KIND_TITLES, type Kind, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
 import { buildMix } from '../engine/studio';
 import { LiveTransitionRunner } from '../engine/livetrans';
 import { plannerGate, armThroughGate, pickLiveCandidate } from '../engine/livegate';
@@ -430,8 +430,8 @@ export function App() {
                 () => {
                     const pick = pickLiveCandidate(A.meta!, B.meta!, A.pos(), 1.5, autoCuePoints(A.meta!)?.points);
                     if (!pick.ok) return pick.reason;
-                    const chosen = liveShapeName === 'auto' ? undefined : liveShapes.find((sh) => sh.name === liveShapeName);
-                    const shape = armShape({ aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind, shape: chosen });
+                    const plan = livePlan(liveShapeName, pick.cand, liveShapes, liveBars);
+                    const shape = armShape({ aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: plan.bars, kind: plan.kind, shape: plan.shape });
                     const spec = auditionSpec(A.meta!, B.meta!, shape, pick.cand.aSec, pick.cand.bSec);
                     const ctx = engine.ctx, bus = ctx.createGain(), fader = A.vol.gain.value;
                     bus.connect(engine.master);
@@ -441,7 +441,7 @@ export function App() {
                         .then((h) => {
                             auditionRef.current = { stop: () => h.stop(), restore, timer: setTimeout(() => stopAudition('Audition finished. The decks are back and nothing is armed.'), Math.max(1000, (h.duration - 1.2) * 1000 + 300)) };
                             setAuditioning(true);
-                            setStatus(`Auditioning ${shape.name}: ${shape.lengthBeats} beats from ${pick.cand.aSec.toFixed(0)} s on A. The decks are muted and nothing is armed.`);
+                            setStatus(`Auditioning ${shape.name}, from ${pick.cand.aSec.toFixed(0)} s on A. The decks are muted and nothing is armed.`);
                         })
                         .catch(() => { restore(); setStatus('Could not render the audition in this browser.'); });
                     return '';
@@ -457,6 +457,8 @@ export function App() {
     /** the Studio transition carried over by OPEN IN LIVE, offered in the shape list next to the built-in presets */
     const [studioShape, setStudioShape] = useState<LiveShape | null>(null);
     const liveShapes = studioShape ? [studioShape, ...builtinShapes()] : builtinShapes();
+    /** how long the transition should be, in bars: 0 = whatever the position engine picked for the window */
+    const [liveBars, setLiveBars] = useState(0);
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
     const [mixNote, setMixNote] = useState('');
     /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
@@ -478,16 +480,17 @@ export function App() {
                 () => {
                     const pick = pickLiveCandidate(A.meta!, B.meta!, A.pos(), 1.5, autoCuePoints(A.meta!)?.points);
                     if (!pick.ok) return pick.reason;
-                    const chosen = liveShapeName === 'auto' ? undefined : liveShapes.find((sh) => sh.name === liveShapeName);
-                    if (liveShapeName !== 'auto' && !chosen) return `That transition shape is no longer available. Choose another one.`;
-                    const r = ltRunner.current!.arm(chosen ?? builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind, shape: chosen });
+                    const plan = livePlan(liveShapeName, pick.cand, liveShapes, liveBars);
+                    if (liveShapeName !== 'auto' && !liveShapeName.startsWith('kind:') && !plan.shape) return `That transition shape is no longer available. Choose another one.`;
+                    const r = ltRunner.current!.arm(plan.shape ?? builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: plan.bars, kind: plan.kind, shape: plan.shape });
                     if (!r) {
                         // the length that will actually run: a chosen shape brings its own, so the line must not print the candidate's
                         // a chosen shape's name already carries its size ("Filter sweep (16 beats)", "Studio: 16 bars"), so it is not repeated
-                        const L = pick.cand.bars * 4;
+                        const L = plan.bars * 4;
                         const len = L % 4 === 0 ? `${L / 4} bars` : `${L} beats`;
                         armedWhy = pick.why;
-                        setArmedInfo(chosen ? `${chosen.name}, from ${pick.cand.aSec.toFixed(0)} s on A` : `${pick.cand.title}, ${len}, from ${pick.cand.aSec.toFixed(0)} s on A`);
+                        setArmedInfo(plan.shape ? `${plan.shape.name}, from ${pick.cand.aSec.toFixed(0)} s on A`
+                            : `${liveShapeName === 'auto' ? pick.cand.title : plan.label}, ${len}, from ${pick.cand.aSec.toFixed(0)} s on A`);
                     }
                     return r;
                 },
@@ -639,7 +642,16 @@ export function App() {
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
                 <select aria-label="Transition shape (live)" value={liveShapeName} disabled={ltPhase !== 'idle'} title="Which shape AUTO MIX arms. Auto uses the transition the position engine picked for the window; a preset overrides it and keeps the same start point." onChange={(e) => setLiveShapeName(e.target.value)} style={{ maxWidth: 124, minWidth: 0, flex: '0 1 auto', fontSize: 11, paddingBlock: 2 }}>
                     <option value="auto">Auto</option>
-                    {liveShapes.map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
+                    <optgroup label="Transition type">
+                        {(Object.keys(KIND_TITLES) as Kind[]).map((k) => <option key={k} value={'kind:' + k} title={`${KIND_TITLES[k]}: force this transition type at the window the planner picks`}>{KIND_TITLES[k]}</option>)}
+                    </optgroup>
+                    <optgroup label="Shape">
+                        {liveShapes.map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
+                    </optgroup>
+                </select>
+                <select aria-label="Transition length (live)" value={liveBars} disabled={ltPhase !== 'idle'} title="How long the armed transition runs. Auto keeps the length the position engine picked for the window; a fixed length overrides it and the start point stays the same." onChange={(e) => setLiveBars(Number(e.target.value))} style={{ maxWidth: 104, minWidth: 0, flex: '0 1 auto', fontSize: 11, paddingBlock: 2 }}>
+                    <option value={0}>Auto length</option>
+                    {[4, 8, 16, 32].map((b) => <option key={b} value={b}>{b} bars</option>)}
                 </select>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
                 <button type="button" className="g-btn tiny" onClick={previewAutoMix} disabled={ltPhase !== 'idle'} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Hear the transition without arming it: the same blend is rendered offline and played with the decks muted. Nothing is armed, the crossfader does not move and deck B does not start.">{auditioning ? 'Stop' : 'Preview'}</button>

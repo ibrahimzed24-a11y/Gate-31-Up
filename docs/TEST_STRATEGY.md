@@ -670,3 +670,29 @@ bass hand-off should do), the send closes in the same bucket as the low cut, and
 Open design question, not changed: the send opens at the blend start (beat 0) and closes at the band cut (beat 14 of 32), so A is
 doubled by its own echo for the first 6.8 s of a 15.5 s blend before the gap. If the intent is only the ring-out, the send should open
 near the cut. That is a taste call for the user, with the window measured above.
+
+## 9 Dec 22:2x - P4: the AUTO MIX row names the type and the length (SYNTHETIC, 150 s tracks, 124 bpm, 44.1 kHz)
+
+`tests/browser/live-plan-choices.py`, 390x844, real clicks, chain `ToneA` + `SineB`, decks loaded through their own rows.
+
+| What | Reading |
+| --- | --- |
+| Options in the type select | 7 under "Transition type" (Main to main swap, Classic outro mix, Breakdown into drop, Cut at a cue, Energy swap, Mashup, Echo out) + 6 under "Shape", plus Auto |
+| Options in the length select | Auto length, 4, 8, 16, 32 bars |
+| Row at 390 px | width 354 px, scrollWidth 354 px: no overflow, no clipped label |
+| Forced type `kind:cue-cut` | armed line "Cut at a cue, 16 bars, from 64 s on A", phase armed |
+| Auto type, 8 bars | armed line "Main to main swap, 8 bars, from 64 s on A" (the engine's own kind, the chosen length) |
+| Cancel after arming | armed line cleared, phase idle |
+| Audition with a forced type | status "Auditioning Echo out, 16 bars, from 64 s on A", A fader 0.000, phase idle during the audition, fader 0.900 and phase idle after Stop |
+
+Two corrections made in this pass, both caught by the measurements above rather than by eye:
+
+- `armShape` named every forced type "Suggested N-bar blend", so the audition and the armed line could not say which
+  transition was about to run. It now names the kind ("Echo out, 16 bars"). Failing-first test in
+  `tests/p3/arm-shape.test.ts`.
+- The audition status printed the name and the beat count ("Suggested 16-bar blend: 64 beats"), which repeats the
+  size the name already carries. It now reads "Auditioning <name>, from 64 s on A."
+
+Not measured here: whether the rendered audition audio differs per kind. The path is the same `armShape` ->
+`auditionSpec` -> `buildMix` chain the armed runner uses, and the kind's curves are asserted in the unit test, but the
+audition's own output has not been compared across kinds.

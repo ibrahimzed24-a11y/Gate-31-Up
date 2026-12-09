@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { armShape, builtinShapes, liveShapeFromSpec, auditionSpec } from '../../src/engine/livetrans';
+import { armShape, builtinShapes, liveShapeFromSpec, auditionSpec, livePlan } from '../../src/engine/livetrans';
 import { defaultCurves } from '../../src/engine/studio';
 import { shapeFor } from '../../src/engine/seamless';
 
@@ -24,7 +24,8 @@ describe('arming a candidate with an explicitly chosen shape', () => {
         const sh = armShape(cand);
         expect(sh.lengthBeats).toBe(16);
         expect(sh.seamless!.swapBeat).toBe(shapeFor('main-main', 16).bassSwapBeat);
-        expect(sh.name).toBe('Suggested 4-bar blend');
+        // the name has to say which transition it is: the audition and the armed line both print it
+        expect(sh.name).toBe('Main to main swap, 4 bars');
     });
     it('a built-in seamless preset keeps its own bass swap beat', () => {
         const preset = builtinShapes().find((s) => s.name === 'Seamless blend (16 beats)')!;
@@ -71,5 +72,41 @@ describe('an audition spec for the Live plan', () => {
         expect(spec.bInBeat).toBeCloseTo((0.5 - 0.305) / (60 / 124), 6);
         expect(spec.bassSwapBeat).toBe(8);
         expect(spec.name).toContain('Audition');
+    });
+});
+
+// The two choices in the AUTO MIX row (which shape or type, and how long) have to combine into one plan,
+// and the engine's own pick has to survive when the user leaves both on Auto.
+describe('the Live plan from the row choices', () => {
+    const pick = { kind: 'mashup' as const, bars: 16 };
+    const shapes = builtinShapes();
+    it('Auto keeps the engine pick', () => {
+        const p = livePlan('auto', pick, shapes, 0);
+        expect(p.kind).toBe('mashup'); expect(p.bars).toBe(16); expect(p.shape).toBeUndefined();
+    });
+    it('a named type replaces the kind and keeps the pick length', () => {
+        const p = livePlan('kind:echo-out', pick, shapes, 0);
+        expect(p.kind).toBe('echo-out'); expect(p.bars).toBe(16); expect(p.shape).toBeUndefined(); expect(p.label).toBe('Echo out');
+    });
+    it('a named shape replaces the shape, not the kind', () => {
+        const p = livePlan('Filter sweep (16 beats)', pick, shapes, 0);
+        expect(p.kind).toBe('mashup'); expect(p.shape!.name).toBe('Filter sweep (16 beats)');
+    });
+    it('a length override wins over the pick, and zero means Auto', () => {
+        expect(livePlan('auto', pick, shapes, 8).bars).toBe(8);
+        expect(livePlan('auto', pick, shapes, 0).bars).toBe(16);
+    });
+});
+
+// A forced type has to arm the curves that type owns, not the engine's default for the window.
+describe('a forced transition type', () => {
+    it('arms the curves shapeFor gives that type, and says which type it is', () => {
+        const plan = livePlan('kind:echo-out', { kind: 'mashup', bars: 16 }, builtinShapes(), 0);
+        const sh = armShape({ aSrc: 64, bSrc: 0, bars: plan.bars, kind: plan.kind });
+        const own = shapeFor('echo-out', 64);
+        expect(sh.name).toBe('Echo out, 16 bars');
+        expect(sh.seamless!.swapBeat).toBe(own.bassSwapBeat);
+        expect(sh.curves.gain).toEqual(own.curves.gain);
+        expect(sh.curves.filter).toEqual(own.curves.filter);
     });
 });

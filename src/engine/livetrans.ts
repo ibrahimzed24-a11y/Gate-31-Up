@@ -11,6 +11,7 @@ import './lanes/index';
 import { vocalOutActive } from './vocalout';
 import { PhaseTracker } from './phasetrack';
 import { downbeats, snapDownbeat, incomingStart, shapeFor, LOW_KILL_DB, type Kind } from './seamless';
+export type { Kind };
 import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset, defaultSpec, type TransitionSpec } from './studio';
 
 export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; lanes?: AutomationLane[]; builtin: boolean; fxIgnored: boolean; /** bar-aligned start; lows hand over at swapBeat in a 1/16-note step; mids/highs cross by EQ (constant power) with both channel faders open */ seamless?: { swapBeat: number } }
@@ -139,13 +140,28 @@ export function auditionSpec(a: TrackMeta, b: TrackMeta, shape: LiveShape, aSrc:
     };
 }
 
+/** the words the position engine uses for each transition type, so the Live row names them the same way */
+export const KIND_TITLES: Record<Kind, string> = {
+    'main-main': 'Main to main swap', 'outro-intro': 'Classic outro mix', 'breakdown-drop': 'Breakdown into drop',
+    'cue-cut': 'Cut at a cue', 'energy-swap': 'Energy swap', mashup: 'Mashup', 'echo-out': 'Echo out',
+};
+export type LivePlan = { kind: Kind; bars: number; shape?: LiveShape; label: string };
+/** What the AUTO MIX row's choices mean together: "kind:<x>" forces the transition type, a shape name forces the shape,
+ *  anything else ("auto") keeps what the position engine picked. A bars override of 0 means the pick's own length. */
+export function livePlan(sel: string, pick: { kind: Kind; bars: number }, shapes: LiveShape[], barsOverride = 0): LivePlan {
+    const bars = barsOverride > 0 ? Math.max(1, Math.round(barsOverride)) : pick.bars;
+    if (sel.startsWith('kind:')) { const kind = sel.slice(5) as Kind; return { kind, bars, label: KIND_TITLES[kind] ?? kind }; }
+    const sh = shapes.find((s) => s.name === sel);
+    return { kind: pick.kind, bars, shape: sh, label: sh ? sh.name : KIND_TITLES[pick.kind] ?? pick.kind };
+}
+
 export type ArmAt = { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number; shape?: LiveShape }
 /** The shape an armed candidate will use: the caller's own shape when one is given (a Live preset, or a Studio spec),
  *  otherwise the kind's default drawn over the candidate's length. The candidate always supplies the start points. */
 export function armShape(at: ArmAt): LiveShape {
     if (at.shape) return { ...at.shape, curves: at.shape.curves, builtin: false };
     const L = Math.max(4, Math.round(at.bars * 4)), sh = shapeFor(at.kind, L);
-    return { name: `Suggested ${at.bars}-bar blend`, lengthBeats: L, slideBeats: 0, curves: sh.curves, builtin: false, fxIgnored: false, seamless: { swapBeat: at.bassSwapBeat ?? sh.bassSwapBeat } };
+    return { name: `${KIND_TITLES[at.kind]}, ${at.bars} bars`, lengthBeats: L, slideBeats: 0, curves: sh.curves, builtin: false, fxIgnored: false, seamless: { swapBeat: at.bassSwapBeat ?? sh.bassSwapBeat } };
 }
 
 // ---------- runner ----------

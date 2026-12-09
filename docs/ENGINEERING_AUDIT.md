@@ -116,17 +116,17 @@ reversible before execution, configurable, savable and reusable. Where each one 
 | Echo-out transition | Real (synthetic material only) | `Kind 'echo-out'` + `shapeFor` curves + `Engine.echoOn/echoOff` + a candidate window; measured through the armed runner: send fed at unity, return adds 0.2-3.6 dB, tail -7.2 dB per repeat against -6.94 predicted (docs/TEST_STRATEGY.md, 9 Dec 14:05). Never heard: the sandbox has no sound device |
 | Vocal-safe transition | Partial | Vocal Out plugin exists and arms automatically when both tracks are estimated to have vocals (`vocalOutActive`); it is a layer on any shape, not a selectable type, and the vocal estimate is unmeasured on real music |
 | Energy-build transition | Partial | `Kind 'energy-swap'` matches levels rather than building energy; there is no rising-energy shape |
-| Manual transition | Partial | A "Hard cut on the beat" shape exists and the faders always work, but AUTO MIX never arms it and nothing offers it as a named choice |
-| Previewable | Partial | Studio previews a spec offline; Live cannot audition an armed blend without committing to it (Cancel makes it reversible, not previewable) |
-| Editable | Studio only | Studio edits `TransitionSpec` fields and curves; the Live path has no editor |
+| Manual transition | Real as a named choice | AUTO MIX's shape list offers "Hard cut on the beat" and every other built-in by name (`tests/browser/live-plan-choices.py` reads the option list at 390 px); the faders still work by hand for a truly manual mix |
+| Previewable | Real (synthetic material only) | Live Preview renders the same blend offline through `buildMix` and plays it on the master with both decks muted: measured master -19.6/-24.7/-23.8/-13.7/-24.7 dB, A's fader driven to 0.000, phase still idle, xf still 0.50, restored to 0.900 on Stop (docs/TEST_STRATEGY.md, 9 Dec 21:52) |
+| Editable | Partial | Live now chooses the transition type and the length in the AUTO MIX row before arming (`livePlan`); the curves themselves are still editable only in Studio |
 | Reversible before execution | Real | Cancel control, verified armed and mid-blend, A keeps playing, B stopped |
-| Configurable | Partial | Shapes carry curves and length; Live exposes no control over them |
+| Configurable | Partial | Live exposes type (7 kinds + 6 shapes) and length (Auto/4/8/16/32 bars); per-curve editing is Studio-only |
 | Savable / reusable | Studio only | `savePreset` / `loadPresets` on `TransitionPreset`; Live has no presets |
 
-Next P4 items, in this order: (1) an echo-out transition type as a `Kind` with its own curves and a candidate
-window rule, tested like the others; (2) the armed transition's type and length visible and changeable in the
-AUTO MIX row before it runs, which also covers "manual" as a named choice; (3) Live presets reusing the Studio
-preset store; (4) preview, which needs an audition path and is the largest of the four.
+Items 1, 2 and 4 of the original P4 list are done: echo-out as a `Kind`, the type and length as choices in the
+AUTO MIX row, and the Live audition. What is left: (a) Live presets reusing the Studio preset store, so a blend
+built once can be named and reused; (b) per-curve editing in Live, which the "Editable" row still marks Partial;
+(c) an energy-build shape, which is a new `Kind`, not a control.
 
 ## Live presets: verified, and unreachable (9 Dec 14:10)
 
