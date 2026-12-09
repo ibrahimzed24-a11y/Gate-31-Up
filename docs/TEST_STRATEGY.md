@@ -305,3 +305,15 @@ Wording defect found and fixed (tests/p3/refusal-wording.test.ts, fails on the o
 Not measured here: that the armed transition, once it runs for its 64 bars, keeps the output level within 3 dB. The
 planner's level model is unit tested (src/engine/mix/mix.test.ts, SYNTHETIC band model); the executed path in the live
 graph needs about 130 s of real-time playback per run and has not been measured.
+
+### P4: master level while an armed transition runs (12:30), a weak result
+
+Harness: tests/browser/auto-mix-level.py. Chain: both decks -> master -> tap, RMS per 0.5 s, deck A playing, AUTO MIX armed
+through the real button, 56 s recorded (112 values). Two imported 150 s drum tracks, SYNTHETIC, the SAME material on both
+decks, which is the easy case for a level model (two coherent copies cannot cancel the way two different tracks can).
+
+Result: RMS stayed between -19.09 and -20.62 dB for the whole recording, a 1.5 dB range, so no 3 dB dip at 0.5 s
+resolution. The recording is not aligned to the transition: I did not stamp where it begins, so I cannot say which values
+are inside it. A repeating 15 s ramp (-19.4 rising to -20.6) appears four times and is not explained.
+This does NOT close the row. Needed: different material on each deck, the transition's start marked in the series, and a
+real-track pair. The row stays open.
