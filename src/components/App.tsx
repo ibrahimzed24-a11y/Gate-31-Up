@@ -25,8 +25,10 @@ import { Tip } from './Tip';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
-import { deckMix, type TransitionSnapshot } from '../engine/livetrans';
+import { deckMix, builtinShapes, type TransitionSnapshot } from '../engine/livetrans';
 import { LiveTransitionRunner } from '../engine/livetrans';
+import { plannerGate, armThroughGate } from '../engine/livegate';
+import { buildAnalysisObject } from '../engine/core/analysisobject';
 
 const engine = new Engine();
 if (typeof window !== 'undefined') (window as unknown as { __g31: Engine }).__g31 = engine; // debug/verification handle (read-only use)
@@ -390,6 +392,27 @@ export function App() {
     const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
     useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
+    /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
+     *  and its refusal is shown where the control is. A refused pair never arms. */
+    const startAutoMix = () => {
+        const [A, B] = engine.decks;
+        if (!engine.ready || !A.meta || !B.meta) { setStatus('Load a track on both decks first.'); return; }
+        setStatus('Planning this pair: the 64-bar planner is checking level, grid and key.');
+        setTimeout(() => {
+            const sr = (engine as unknown as { ctx?: { sampleRate?: number } }).ctx?.sampleRate || 44100;
+            const msg = armThroughGate(
+                () => plannerGate(
+                    A.meta ? buildAnalysisObject(A.meta, sr) : null,
+                    B.meta ? buildAnalysisObject(B.meta, sr) : null,
+                    A.buffer ? A.buffer.getChannelData(0) : null,
+                    B.buffer ? B.buffer.getChannelData(0) : null,
+                ),
+                () => ltRunner.current!.arm(builtinShapes()[0], { kind: 'bars', bars: 0 }, 0),
+            );
+            setStatus(msg || 'Automatic transition armed: the planner accepted this pair. It starts on the next bar.');
+            setTick((t) => t + 1);
+        }, 0);
+    };
     /** the user touched deck transport: auto-DJ stands down instead of fighting them */
     const manualTransport = useCallback(() => { /* nothing to stand down: no Auto-DJ */ }, []);
     const sortedRef = useRef<Item[]>([]);
@@ -513,6 +536,8 @@ export function App() {
                 <LoopBar slot={L} /></div>; })}</div></section>);
     const autoStripNode = (<section className="g-panel g-livestrip" aria-label="Auto controls">
             <span className="g-ptitle">AUTO</span>
+            <div className="g-sync"><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
+                <button type="button" className="g-btn tiny" onClick={startAutoMix} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button></div>
             <div className="g-sync"><span className="g-klabel" title="Every track plays shifted to this key (pitch shift without tempo change, through the HQ engine). Off = tracks keep their own key. The choice is remembered on this device.">SET KEY</span>
                 <select aria-label="Set key (live)" value={setKeyUi} onChange={(e) => applySetKey(e.target.value)}><option value="">Off</option>{CAMELOT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
                 <button type="button" className="g-btn tiny" disabled={!setKeyUi} aria-label="Set key down a semitone (live)" onClick={() => stepSetKey(-1)}>−1</button>
