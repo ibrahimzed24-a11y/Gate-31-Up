@@ -1,4 +1,5 @@
 import type { TrackMeta } from './engine';
+import { mapTrack, PHRASE_BARS } from './position';
 // ---- Auto cue points ----
 // Real analysis only. Method, in order:
 // 1. If a confident measured beat grid exists: per-bar average of the measured loudness profile (meta.hi),
@@ -8,6 +9,23 @@ import type { TrackMeta } from './engine';
 // 3. If neither the grid nor the BPM is confident: null, and the caller says so honestly instead of guessing.
 export interface AutoCues { points: number[]; how: 'sections' | 'grid16'; }
 export function autoCuePoints(m: TrackMeta): AutoCues | null {
+    // 0. Structure first: the phrase map already knows where the drop, breakdown and build start, which is where a DJ
+    //    puts a cue. Energy steps are only the fallback, because a step can be a fill or a filter sweep, not a section.
+    const mp = mapTrack(m);
+    if (mp && mp.phrases.length >= 2 && mp.bars.length > 1) {
+        const pts: number[] = [mp.bars[0]];
+        let lastSection = '', lastBar = -1;
+        for (const p of mp.phrases) {
+            if (p.section !== 'drop' && p.section !== 'breakdown' && p.section !== 'build') continue;
+            // a drop that runs over two phrases is one section: do not spend a cue on its second half
+            if (p.section === lastSection && p.bar - lastBar <= PHRASE_BARS) continue;
+            const t = mp.bars[p.bar];
+            if (t === undefined || pts.some((x) => Math.abs(x - t) < 0.5)) continue;
+            pts.push(t); lastSection = p.section; lastBar = p.bar;
+            if (pts.length >= 4) break;
+        }
+        if (pts.length >= 2) return { points: pts, how: 'sections' };
+    }
     const g = m.grid;
     if (g && g.overall_confidence >= 0.6 && g.beat_events.length >= 32) {
         const starts: number[] = [];

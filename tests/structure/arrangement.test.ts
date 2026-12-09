@@ -78,3 +78,23 @@ describe('structure from audio, SYNTHETIC arrangement', () => {
         }, 60000);
     }
 });
+
+describe('auto cues come from the structure, not from energy steps (SYNTHETIC audio)', () => {
+    it('puts a cue on the start of each build, drop and breakdown', () => {
+        const { x, truth, barS } = render(128, PLAN);
+        const m = meta(x);
+        const cues = autoCuePoints(m)!;
+        const map = mapTrack(m)!;
+        // a section that runs over two phrases starts once, at its first phrase
+        const sectionStarts = map.phrases.filter((p, i) => (p.section === 'drop' || p.section === 'breakdown' || p.section === 'build') && map.phrases[i - 1]?.section !== p.section).map((p) => p.bar);
+        const cueBars = cues.points.map((t) => Math.round(t / barS));
+        console.log(`[SYNTHETIC audio] cues at bars ${cueBars.join(', ')}; section starts at bars ${sectionStarts.join(', ')}`);
+        // the first cue is the first downbeat, the rest are section starts: every one of them must be one
+        expect(cues.points[0]).toBeCloseTo(map.bars[0], 3);   // the first downbeat, not 0.000
+        for (const b of cueBars.slice(1)) expect(sectionStarts).toContain(b);
+        // and each true section start that a DJ would cue has a cue within one bar
+        // the four cues are the first downbeat plus the first three sections; each of those must be covered
+        for (const s of sectionStarts.slice(0, 3)) expect(cueBars.some((b) => Math.abs(b - s) <= 1)).toBe(true);
+        expect(truth.length).toBe(6);
+    });
+});

@@ -234,6 +234,7 @@ body { background: var(--bg); }
 
 /* ---- sort chips (pick up to two: 1 = primary, 2 = tie-breaker) ---- */
 .g-sortchips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.g-sec { font-size: 11px; opacity: 0.75; margin-right: 6px; }
 .g-chip { border: 0; background: var(--bg); color: var(--ink); font: inherit; font-size: 12px; min-height: 28px; padding: 2px 10px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 3px 3px 7px var(--sh), -3px -3px 7px var(--hi); }
 .g-chip.on { color: var(--accent); font-weight: 700; box-shadow: inset 2px 2px 5px var(--sh), inset -2px -2px 5px var(--hi); }
 .g-chip .g-ord { font-style: normal; font-size: 10px; font-weight: 700; min-width: 15px; height: 15px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent); color: var(--onacc); }
