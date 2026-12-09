@@ -121,11 +121,11 @@ reversible before execution, configurable, savable and reusable. Where each one 
 | Editable | Partial | Live now chooses the transition type and the length in the AUTO MIX row before arming (`livePlan`); the curves themselves are still editable only in Studio |
 | Reversible before execution | Real | Cancel control, verified armed and mid-blend, A keeps playing, B stopped |
 | Configurable | Partial | Live exposes type (7 kinds + 6 shapes) and length (Auto/4/8/16/32 bars); per-curve editing is Studio-only |
-| Savable / reusable | Studio only | `savePreset` / `loadPresets` on `TransitionPreset`; Live has no presets |
+| Savable / reusable | Real (both sides, one store) | Studio's `savePreset` / `loadPresets` and now Live's Save... (`saveLiveShape` -> the same `gate31.studio.presets.v1` store), listed in Live under "Saved on this device" and picked up after a reload (`tests/browser/live-preset-save.py`); deleting is still Studio-only |
 
-Items 1, 2 and 4 of the original P4 list are done: echo-out as a `Kind`, the type and length as choices in the
-AUTO MIX row, and the Live audition. What is left: (a) Live presets reusing the Studio preset store, so a blend
-built once can be named and reused; (b) per-curve editing in Live, which the "Editable" row still marks Partial;
+All four items of the original P4 list are done: echo-out as a `Kind`, the type and length as choices in the
+AUTO MIX row, the Live audition, and Live presets reusing the Studio store. What is left in P4: (a) per-curve
+editing in Live, which the "Editable" row still marks Partial; (b) deleting a saved preset from Live (Studio can);
 (c) an energy-build shape, which is a new `Kind`, not a control.
 
 ## Live presets: verified, and unreachable (9 Dec 14:10)

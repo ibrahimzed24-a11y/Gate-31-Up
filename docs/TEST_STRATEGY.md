@@ -705,3 +705,20 @@ Three corrections made in this pass, all caught by measurement rather than by ey
 Not measured here: whether the rendered audition audio differs per kind. The path is the same `armShape` ->
 `auditionSpec` -> `buildMix` chain the armed runner uses, and the kind's curves are asserted in the unit test, but the
 audition's own output has not been compared across kinds.
+
+## 9 Dec 22:48 - P4: Live presets saved to the Studio store (SYNTHETIC, 150 s tracks, 124 bpm, 44.1 kHz, 390x844)
+
+`tests/browser/live-preset-save.py`, real clicks, `window.prompt` stubbed to answer "Echo test".
+
+| What | Reading |
+| --- | --- |
+| Length select while a named shape is chosen | disabled (`lenDisabledForShape` true): a shape carries its own length, so the control stands down instead of being silently ignored |
+| Save... on a forced type | status "\"Echo test\" saved to your transitions on this device, and selected here. Studio lists it in its Preset list too." |
+| The store itself | `gate31.studio.presets.v1` holds one entry, name "Echo test", lengthBeats 64 |
+| The list after saving | groups Transition type (7) / Saved on this device ("Echo test") / Shape (6 built-ins) |
+| Arming the saved preset | armed line "Echo test, from 64 s on A", phase armed |
+| After a full page reload | the option is still listed under "Saved on this device" and still in the store: the preset survives a reload |
+
+A saved preset carries its length, its curves and its bass hand-off beat; the unit test
+`tests/p3/live-presets-save.test.ts` asserts the round trip through the Studio store, including that saving the same
+name twice replaces rather than duplicates.

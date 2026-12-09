@@ -12,7 +12,7 @@ import { vocalOutActive } from './vocalout';
 import { PhaseTracker } from './phasetrack';
 import { downbeats, snapDownbeat, incomingStart, shapeFor, LOW_KILL_DB, type Kind } from './seamless';
 export type { Kind };
-import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset, defaultSpec, type TransitionSpec } from './studio';
+import { evalCurve, defaultCurves, linearBeats, flatBeats, xfadeGains, eqDb, filterHzA, filterHzB, type CurvePoint, type TransitionCurves, type TransitionPreset, defaultSpec, type TransitionSpec, loadPresets, savePreset } from './studio';
 
 export interface LiveShape { name: string; lengthBeats: number; slideBeats: number; curves: TransitionCurves; lanes?: AutomationLane[]; builtin: boolean; fxIgnored: boolean; /** bar-aligned start; lows hand over at swapBeat in a 1/16-note step; mids/highs cross by EQ (constant power) with both channel faders open */ seamless?: { swapBeat: number } }
 
@@ -154,6 +154,19 @@ export function livePlan(sel: string, pick: { kind: Kind; bars: number }, shapes
     const sh = shapes.find((s) => s.name === sel);
     return { kind: pick.kind, bars, shape: sh, label: sh ? sh.name : KIND_TITLES[pick.kind] ?? pick.kind };
 }
+
+/** Save what the Live row would arm into the same preset store Studio uses, so a blend built in Live can be picked
+ *  again from either side. The length, the curves and the bass hand-off beat all travel with it. */
+export function saveLiveShape(sh: LiveShape, name: string): TransitionPreset {
+    const p: TransitionPreset = {
+        name, lengthBeats: sh.lengthBeats, slideBeats: sh.slideBeats,
+        curves: JSON.parse(JSON.stringify(sh.curves)) as TransitionCurves,
+        ...(sh.seamless ? { bassSwapBeat: sh.seamless.swapBeat } : {}),
+    };
+    savePreset(p); return p;
+}
+/** every transition saved on this device, ready to be listed next to the built-in shapes in Live */
+export function livePresetShapes(): LiveShape[] { return loadPresets().map(shapeFromPreset); }
 
 export type ArmAt = { aSrc: number; bSrc: number; bars: number; kind: Kind; bassSwapBeat?: number; shape?: LiveShape }
 /** The shape an armed candidate will use: the caller's own shape when one is given (a Live preset, or a Studio spec),

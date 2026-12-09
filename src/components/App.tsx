@@ -27,7 +27,7 @@ import { Tip } from './Tip';
 import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
-import { deckMix, builtinShapes, liveShapeFromSpec, armShape, auditionSpec, livePlan, KIND_TITLES, type Kind, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
+import { deckMix, builtinShapes, liveShapeFromSpec, armShape, auditionSpec, livePlan, KIND_TITLES, saveLiveShape, livePresetShapes, type Kind, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
 import { buildMix } from '../engine/studio';
 import { LiveTransitionRunner } from '../engine/livetrans';
 import { plannerGate, armThroughGate, pickLiveCandidate } from '../engine/livegate';
@@ -456,7 +456,26 @@ export function App() {
     const [liveShapeName, setLiveShapeName] = useState('auto');
     /** the Studio transition carried over by OPEN IN LIVE, offered in the shape list next to the built-in presets */
     const [studioShape, setStudioShape] = useState<LiveShape | null>(null);
-    const liveShapes = studioShape ? [studioShape, ...builtinShapes()] : builtinShapes();
+    /** transitions saved on this device (Studio's store), listed next to the built-in shapes */
+    const [savedShapes, setSavedShapes] = useState<LiveShape[]>(() => livePresetShapes());
+    const liveShapes = [...(studioShape ? [studioShape] : []), ...savedShapes, ...builtinShapes()];
+    const savedNames = new Set(savedShapes.map((sh) => sh.name));
+    /** true when the length select applies: a named shape brings its own length, so the control is disabled then */
+    const lengthApplies = liveShapeName === 'auto' || liveShapeName.startsWith('kind:');
+    /** Save what the row would arm as a preset in the same store Studio uses. */
+    const saveLivePlan = () => {
+        const shape = liveShapeName.startsWith('kind:')
+            ? armShape({ aSrc: 0, bSrc: 0, bars: liveBars || 16, kind: liveShapeName.slice(5) as Kind })
+            : liveShapes.find((sh) => sh.name === liveShapeName);
+        if (!shape) { setStatus('Pick a transition type or shape first: Auto depends on the window the planner picks, so there is nothing fixed to save.'); return; }
+        const suggested = `${shape.name}${shape.name.includes(' bars') || /beats?\)/.test(shape.name) ? '' : `, ${Math.round(shape.lengthBeats / 4)} bars`}`;
+        const name = (typeof prompt === 'function' ? prompt('Name for this transition:', suggested) : suggested)?.trim();
+        if (!name) return;
+        saveLiveShape(shape, name);
+        setSavedShapes(livePresetShapes());
+        setLiveShapeName(name);
+        setStatus(`"${name}" saved to your transitions on this device, and selected here. Studio lists it in its Preset list too.`);
+    };
     /** how long the transition should be, in bars: 0 = whatever the position engine picked for the window */
     const [liveBars, setLiveBars] = useState(0);
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
@@ -646,11 +665,14 @@ export function App() {
                     <optgroup label="Transition type">
                         {(Object.keys(KIND_TITLES) as Kind[]).map((k) => <option key={k} value={'kind:' + k} title={`${KIND_TITLES[k]}: force this transition type at the window the planner picks`}>{KIND_TITLES[k]}</option>)}
                     </optgroup>
+                    <optgroup label="Saved on this device">
+                        {liveShapes.filter((sh) => sh === studioShape || savedNames.has(sh.name)).map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name}</option>)}
+                    </optgroup>
                     <optgroup label="Shape">
-                        {liveShapes.map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
+                        {builtinShapes().map((sh) => <option key={sh.name} value={sh.name} title={sh.name}>{sh.name.replace(/\s*\(\d+ beats?\)/, '')}</option>)}
                     </optgroup>
                 </select>
-                <select aria-label="Transition length (live)" value={liveBars} disabled={ltPhase !== 'idle'} title="How long the armed transition runs. Auto keeps the length the position engine picked for the window; a fixed length overrides it and the start point stays the same." onChange={(e) => setLiveBars(Number(e.target.value))} style={{ minWidth: 0, flex: '1 1 0', fontSize: 11, paddingBlock: 2 }}>
+                <select aria-label="Transition length (live)" value={liveBars} disabled={ltPhase !== 'idle' || !lengthApplies} title={lengthApplies ? 'How long the armed transition runs. Auto keeps the length the position engine picked for the window; a fixed length overrides it and the start point stays the same.' : 'A saved or built-in shape brings its own length, so this is fixed while one is chosen.'} onChange={(e) => setLiveBars(Number(e.target.value))} style={{ minWidth: 0, flex: '1 1 0', fontSize: 11, paddingBlock: 2 }}>
                     <option value={0}>Auto length</option>
                     {[4, 8, 16, 32].map((b) => <option key={b} value={b}>{b} bars</option>)}
                 </select>
@@ -658,6 +680,7 @@ export function App() {
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
                 <button type="button" className="g-btn tiny" onClick={previewAutoMix} disabled={ltPhase !== 'idle'} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Hear the transition without arming it: the same blend is rendered offline and played with the decks muted. Nothing is armed, the crossfader does not move and deck B does not start.">{auditioning ? 'Stop' : 'Preview'}</button>
                 <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>
+                <button type="button" className="g-btn tiny" onClick={saveLivePlan} disabled={ltPhase !== 'idle' || !lengthApplies && !liveShapeName.startsWith('kind:')} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Save the transition the row describes as a preset on this device, so it can be picked again in Live or in Studio. Pick a type or a shape first: Auto depends on the window the planner picks.">Save…</button>
                 {armedInfo && <span className="g-armed" title={`Armed: ${armedInfo}. It starts at that point on deck A; Cancel stops it before or during the blend.`} style={{ fontSize: 11, opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{armedInfo}</span>}
                 {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>
         </section>);
