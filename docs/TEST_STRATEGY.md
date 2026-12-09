@@ -407,3 +407,32 @@ After, same harness, real button, real graph:
 - cancelled mid-blend (B playing, B bass at -40 dB, mids at -2.1 / -4.2 dB): phase idle 2.5 s later, A playing, B stopped, A fader 1, B fader 0, all EQ back to 0 dB, crossfader back at A.
 Not checked: that the B-stop line alone is what the mid-blend case needs (the old runner code was not re-run against the new
 button); one run each; no screenshot yet of the button's placement.
+
+### P4: the Live AUTO MIX start comes from the Position Engine (13:05), "(ii)"
+
+Before: startAutoMix armed `builtinShapes()[0]` with a next-bar start (`{ kind: 'bars', bars: 0 }`), so the blend began at whatever
+bar line came next, not at a phrase boundary of A and not at a window the Position Engine had scored.
+Change: `pickLiveCandidate(a, b, posSec, leadSec, cuesA)` in src/engine/livegate.ts takes `candidatesFor(a, b, cuesA)` (already sorted
+best first) and returns the first candidate whose `aSec` is at least 1.5 s ahead of A's playhead, with the reason string the status
+line shows; when none is ahead it refuses in a sentence ("Every phrase-aligned mixing window found for this pair starts before deck
+A's playhead ... Seek deck A earlier"), and when no grid exists it refuses with "trusted bar grid". No next-bar fallback.
+App.tsx arms with `arm(shape, startChoice, 0, { aSrc, bSrc, bars, kind })`, which is the candidate path the runner already had.
+
+Failing-first: tests/p3/live-candidate.test.ts asserts the chosen `aBar % 8 === 0`, that it is a phrase of A's map, that it is
+>= pos + 1.5 s, and that it is NOT the next bar line (`not.toBeCloseTo(ceil(pos/barS)*barS)`); the old next-bar start fails that last
+assertion. SYNTHETIC tracks, 124 bpm, hand-written bar energies (same construction as tests/position.test.ts). Not real music.
+
+Through the real app (tests/browser/auto-mix-cancel.py, two dropped 150 s drum tracks, deck A playing): the status line read
+"Automatic transition armed: the planner accepted this pair. Classic outro mix, 16 bars from 110 s on deck A (bar 57, a phrase start):
+A outro over B intro, ... tempo gap 0.0%, key 5 steps apart, ...". Bar 57 is a phrase start (56 % 8 == 0), and the announced start
+(110.32 s) is where the runner armed.
+Two things this run does not prove: (1) the next bar line in that run happened to be bar 57 as well, so the browser run alone does not
+separate "phrase boundary" from "next bar" - the unit test does that; (2) the top-scored window is 110 s into a 150 s track, so pressing
+Start early arms a blend that begins ~106 s later. That is the rule as specified (top-scored, not earliest), and it is a product question.
+
+### P4: the Cancel control reads as disabled when nothing is armed (13:05)
+
+Cancel is now always in the AUTO MIX row and carries `disabled` plus 0.45 opacity while the runner is idle; it is enabled while a
+transition is armed or running. Two screenshots from the real app, same row, 1440 wide: /downloads/automix-cancel-idle.png (Cancel grey,
+Start normal) and /downloads/automix-cancel-running.png (both normal). Harness reads the attribute and the computed opacity in both
+states: idle {disabled: true, opacity: 0.45}, armed {disabled: false, opacity: 1}.

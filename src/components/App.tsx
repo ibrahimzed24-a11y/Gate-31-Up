@@ -29,7 +29,7 @@ import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
 import { deckMix, builtinShapes, type TransitionSnapshot } from '../engine/livetrans';
 import { LiveTransitionRunner } from '../engine/livetrans';
-import { plannerGate, armThroughGate } from '../engine/livegate';
+import { plannerGate, armThroughGate, pickLiveCandidate } from '../engine/livegate';
 import { buildAnalysisObject } from '../engine/core/analysisobject';
 import { structureLine } from '../engine/structureview';
 
@@ -408,6 +408,7 @@ export function App() {
         const [A, B] = engine.decks;
         if (!engine.ready || !A.meta || !B.meta) { setStatus('Load a track on both decks first.'); return; }
         setStatus('Planning this pair: the 64-bar planner is checking level, grid and key.');
+        let armedWhy = '';
         setTimeout(() => {
             const sr = (engine as unknown as { ctx?: { sampleRate?: number } }).ctx?.sampleRate || 44100;
             const msg = armThroughGate(
@@ -417,10 +418,16 @@ export function App() {
                     A.buffer ? A.buffer.getChannelData(0) : null,
                     B.buffer ? B.buffer.getChannelData(0) : null,
                 ),
-                () => ltRunner.current!.arm(builtinShapes()[0], { kind: 'bars', bars: 0 }, 0),
+                () => {
+                    const pick = pickLiveCandidate(A.meta!, B.meta!, A.pos(), 1.5, autoCuePoints(A.meta!)?.points);
+                    if (!pick.ok) return pick.reason;
+                    const r = ltRunner.current!.arm(builtinShapes()[0], { kind: 'bars', bars: 0 }, 0, { aSrc: pick.cand.aSec, bSrc: pick.cand.bSec, bars: pick.cand.bars, kind: pick.cand.kind });
+                    if (!r) armedWhy = pick.why;
+                    return r;
+                },
             );
             setMixNote(msg);
-            setStatus(msg ? '' : 'Automatic transition armed: the planner accepted this pair. It starts on the next bar.');
+            setStatus(msg ? '' : `Automatic transition armed: the planner accepted this pair. ${armedWhy}`);
             setTick((t) => t + 1);
         }, 0);
     };
@@ -565,7 +572,7 @@ export function App() {
                 <button type="button" role="switch" aria-checked={keyOn} aria-label="Key lock (live)" className={'g-switch' + (keyOn ? ' on' : '')} onClick={() => { engine.init(); engine.setKeyLock(!keyOn); setKeyOn(!keyOn); }}><i /></button></div>
             <div className="g-sync" style={{ columnGap: 6 }}><span className="g-klabel" title="Plan and start an automatic transition between the two decks. The 64-bar planner checks level, grid and key first and refuses a pair it cannot mix safely.">AUTO MIX</span>
                 <button type="button" className="g-btn tiny" onClick={startAutoMix} style={{ paddingInline: 10 }} title="Arm an automatic transition on the next bar. A refused pair does not arm, and the planner says why here.">Start</button>
-                {ltPhase !== 'idle' && <button type="button" className="g-btn tiny" onClick={cancelAutoMix} style={{ paddingInline: 10 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>}
+                <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>
                 {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>
         </section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>

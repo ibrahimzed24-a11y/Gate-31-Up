@@ -51,18 +51,36 @@ js = r"""
   const press = async () => { [...document.querySelectorAll('button')].find((b) => (b.title || '').startsWith('Arm an automatic transition')).click(); await sleep(1500); return { alert: alert(), status: status() }; };
   const lt = window.__g31lt;
   eng.decks[0].play(); await sleep(3000);
-  [...document.querySelectorAll('button')].find((b) => (b.title || '').startsWith('Arm an automatic transition')).click();
-  for (let k = 0; k < 60 && lt.state.phase !== 'running'; k++) await sleep(250); await sleep(1500);
-  const row = [...document.querySelectorAll('.g-sync')].find((e) => e.textContent.includes('AUTO MIX')); row.scrollIntoView({ block: 'center' }); await sleep(400); const r = row.getBoundingClientRect();
-  const cb = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel' && (b.title||'').startsWith('Cancel the armed')); const cr = cb ? cb.getBoundingClientRect() : null;
-  const stopped = 1, playing = 1, levelOut = { phase: lt.state.phase, row: { x: r.x, y: r.y, w: r.width, h: r.height }, cancel: cr && { x: cr.x, y: cr.y, w: cr.width, h: cr.height }, rowText: row.textContent, vw: innerWidth };
+  const row = [...document.querySelectorAll('.g-sync')].find((e) => e.textContent.includes('AUTO MIX')); row.scrollIntoView({ block: 'center' }); await sleep(400);
+  const cb = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel' && (b.title||'').startsWith('Cancel the armed'));
+  const r = row.getBoundingClientRect(), b = cb();
+  const stopped = 1, playing = 1, levelOut = { phase: lt.state.phase, idleState: b ? { disabled: b.disabled, opacity: getComputedStyle(b).opacity } : null, row: { x: r.x, y: r.y, w: r.width, h: r.height }, cancel: b ? (() => { const q = b.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; })() : null };
   return JSON.stringify({ demo: { rows, info, alert: a1, status: s1 }, dropped: { rows2, info2, stopped, playing, levelOut } });
 })()
-""" 
+"""
 res = json.loads(json.loads(json.dumps(c.eval_async(js))))
 print(json.dumps(res['dropped']['levelOut']))
 import base64
-r = res['dropped']['levelOut']['row']
-shot = c.call('Page.captureScreenshot', {'format': 'png', 'clip': {'x': max(0, r['x'] - 40), 'y': max(0, r['y'] - 30), 'width': min(900, r['w'] + 160), 'height': r['h'] + 80, 'scale': 2}})
-open('/tmp/automix-cancel.png', 'wb').write(base64.b64decode(shot['data']))
+def grab(path):
+    q = res['dropped']['levelOut']['row']
+    shot = c.call('Page.captureScreenshot', {'format': 'png', 'clip': {'x': max(0, q['x'] - 40), 'y': max(0, q['y'] - 30), 'width': min(900, q['w'] + 160), 'height': q['h'] + 80, 'scale': 2}})
+    open(path, 'wb').write(base64.b64decode(shot['data']))
+grab('/tmp/automix-cancel-idle.png')
+js2 = r"""
+(async () => {
+  const eng = window.__g31, lt = window.__g31lt;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  [...document.querySelectorAll('button')].find((b) => (b.title || '').startsWith('Arm an automatic transition')).click();
+  for (let k = 0; k < 120 && lt.state.phase === 'idle'; k++) await sleep(100);
+  await sleep(1200);
+  const cb = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel' && (b.title||'').startsWith('Cancel the armed'));
+  const row = [...document.querySelectorAll('.g-sync')].find((e) => e.textContent.includes('AUTO MIX')); row.scrollIntoView({ block: 'center' }); await sleep(300);
+  const r = row.getBoundingClientRect();
+  const out = { phase: lt.state.phase, runState: cb ? { disabled: cb.disabled, opacity: getComputedStyle(cb).opacity } : null, row: { x: r.x, y: r.y, w: r.width, h: r.height } };
+  return JSON.stringify({ dropped: { levelOut: out } });
+})()
+"""
+res = json.loads(json.loads(json.dumps(c.eval_async(js2))))
+print(json.dumps(res['dropped']['levelOut']))
+grab('/tmp/automix-cancel-running.png')
 c.close()

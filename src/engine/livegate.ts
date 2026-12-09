@@ -4,7 +4,8 @@
 // so a deck that was restored without audio can never look like an accepted pair.
 import { planMix64FromAudio } from './mix/plan';
 import type { AnalysisObject } from './core/analysisobject';
-import { camelotDistance } from './position';
+import { camelotDistance, candidatesFor, type Candidate } from './position';
+import type { TrackMeta } from './engine';
 
 export type GateResult = { ok: true } | { ok: false; reason: string };
 
@@ -45,4 +46,17 @@ export function armThroughGate(gate: () => GateResult, arm: () => string): strin
     const g = gate();
     if (!g.ok) return g.reason;
     return arm();
+}
+
+export type LivePick = { ok: true; cand: Candidate; why: string } | { ok: false; reason: string };
+/** The Live start comes from the Position Engine, not from the next bar line: the best-scored phrase-aligned window that
+ *  still lies ahead of deck A's playhead. When there is none the answer is a refusal in words, never a quiet fall back to
+ *  "next bar", which would mix at an arbitrary place in the music. */
+export function pickLiveCandidate(a: TrackMeta, b: TrackMeta, posSec: number, leadSec = 1.5, cuesA?: number[]): LivePick {
+    const all = candidatesFor(a, b, cuesA);
+    if (!all.length) return { ok: false, reason: 'No phrase-aligned mixing window can be planned for this pair: both tracks need a trusted bar grid. Fix the grid in the editor, or mix by hand.' };
+    const ahead = all.filter((c) => c.aSec >= posSec + leadSec); // candidatesFor is sorted best first, so the first one ahead is the best one ahead
+    if (!ahead.length) return { ok: false, reason: `Every phrase-aligned mixing window found for this pair starts before deck A's playhead (${posSec.toFixed(0)} s). Seek deck A earlier, or load a different pair.` };
+    const c = ahead[0];
+    return { ok: true, cand: c, why: `${c.title}, ${c.bars} bars from ${c.aSec.toFixed(0)} s on deck A (bar ${c.aBar + 1}, a phrase start): ${c.reasons.join(', ')}.` };
 }

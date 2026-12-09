@@ -56,17 +56,24 @@ js = r"""
   const out = {};
   // case 1: cancel while armed
   eng.decks[0].play(); await sleep(4000);
+  out.idleDisabled = (() => { const b = cancelBtn(); return b ? b.disabled : null; })(); out.idleOpacity = (() => { const b = cancelBtn(); return b ? getComputedStyle(b).opacity : null; })();
   pressStart(); for (let k = 0; k < 80 && lt.state.phase !== 'armed'; k++) await sleep(50); await sleep(100);
-  out.armedBtnPresent = !!cancelBtn(); out.armedBefore = snap();
-  const b1 = cancelBtn(); if (b1) b1.click(); await sleep(2500);
-  out.armedAfter = snap(); out.armedBtnGone = !cancelBtn();
+  out.armedBtnPresent = !!cancelBtn() && !cancelBtn().disabled; out.armedBefore = snap();
+  out.armedStatus = (document.querySelector('.g-status')?.textContent || '').trim();
+  const m = /bar (\d+), a phrase start/.exec(out.armedStatus);
+  out.armedPhraseBar = m ? +m[1] : null; out.armedBarIsPhrase = m ? (+m[1] - 1) % 8 === 0 : null;
+  out.armedNamesWindow = /(Classic outro mix|Main to main swap|Breakdown into drop|Cut on a hot cue|Energy swap|Mashup)/.test(out.armedStatus);
+  { const st = lt.state, d0 = eng.decks[0]; const aSrc = d0.pos() + (st.startAt - eng.ctx.currentTime) * d0.rate; const barS = 4 * 60 / d0.meta.bpm;
+    out.blendStartsAtSrc = +aSrc.toFixed(2); out.blendStartsAtBar = +(aSrc / barS).toFixed(2); out.nextBarBar = Math.ceil(aSrc / barS); }
+  const b1 = cancelBtn(); if (b1 && !b1.disabled) b1.click(); await sleep(2500);
+  out.armedAfter = snap(); out.armedBtnGone = !!cancelBtn() && cancelBtn().disabled;
   // case 2: cancel mid-run
   if (eng.decks[1].playing) eng.decks[1].toggle(); eng.decks[1].seek(0);
   await sleep(1500);
   pressStart(); for (let k = 0; k < 60 && lt.state.phase !== 'running'; k++) await sleep(250); await sleep(3000);
-  out.runBtnPresent = !!cancelBtn(); out.runBefore = snap();
-  const b2 = cancelBtn(); if (b2) b2.click(); await sleep(2500);
-  out.runAfter = snap(); out.runBtnGone = !cancelBtn();
+  out.runBtnPresent = !!cancelBtn() && !cancelBtn().disabled; out.runBefore = snap();
+  const b2 = cancelBtn(); if (b2 && !b2.disabled) b2.click(); await sleep(2500);
+  out.runAfter = snap(); out.runBtnGone = !!cancelBtn() && cancelBtn().disabled;
   eng.decks.forEach((d) => { if (d.playing) d.toggle(); });
   const stopped = out, playing = out, levelOut = out;
   return JSON.stringify({ demo: { rows, info, alert: a1, status: s1 }, dropped: { rows2, info2, stopped, playing, levelOut } });
