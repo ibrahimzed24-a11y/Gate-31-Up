@@ -519,3 +519,16 @@ exactly the feedback rate (-6.94 dB per 0.242 s repeat), but it starts from a le
 tail and the plateau cannot be separated from B's material. No number from this harness is used for anything.
 Clean design for the next attempt: B must be a track with no energy at the measurement frequency (a 110 Hz sine with a synthetic
 grid, or the drums low-passed at 500 Hz), and the tone column must be read from before the blend to well after it in one series.
+
+### Echo-out tail, third run: an unexplained steady tone after the blend (9 Dec 13:37) - OPEN
+
+Harness changed so B cannot contaminate the band: B is now kick only (the hat generator is skipped when kind is 'K'), A carries the
+1760 Hz tone. Same armed echo-out blend (16 beats, delay 0.2419 s, feedback 0.45, wet 0.7).
+Series (1760 Hz amplitude on the master tap, 0.25 s buckets): -22.6 dB dry, -31.0 dB while A's bands are cut and only the echo is
+left, -19.0 to -19.5 dB while B is in, a dip to -41.6 at 18.87, back to -22.4 at 20.12, then from the moment the blend ends
+(tDone 21.58, A paused, B playing, send 0) a steady -22.6 dB all the way to 25.1 s, flat to 0.05 dB.
+That is A's dry tone level, held for at least 3.5 s after the deck was paused and the send closed. B is kick only, so it is not B.
+Either something leaves deck A's signal on the master after a transition ends, which would be a real defect, or the tap is not
+measuring what I think it is. Not resolved, not explained, no number from this run is used. Next run: read deck 0's playing flag,
+its gains and echoState at each bucket, and repeat the same series with the echo never armed, to see whether the steady tone is
+there without any echo at all.

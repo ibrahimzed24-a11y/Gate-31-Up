@@ -37,10 +37,10 @@ js = r"""
   const drums = (secs, bpm, name, kind) => { const n = Math.round(SR * secs), x = new Float32Array(n), beat = 60 / bpm; let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296 - 0.5;
     for (let b = 0; b * beat < secs - 0.3; b++) { const s0 = Math.round(b * beat * SR);
       for (let i = 0; i < SR * 0.25 && s0 + i < n; i++) { const t = i / SR; x[s0 + i] += 0.8 * Math.sin(2 * Math.PI * (50 * t + 70 * (1 - Math.exp(-40 * t)) / 40)) * Math.exp(-t * 14); }
-      const h0 = s0 + Math.round(beat * 0.5 * SR); for (let i = 0; i < SR * 0.05 && h0 + i < n; i++) x[h0 + i] += 0.3 * rnd() * Math.exp(-i / (SR * 0.012)); }
+      const h0 = s0 + Math.round(beat * 0.5 * SR); if (kind !== 'K') for (let i = 0; i < SR * 0.05 && h0 + i < n; i++) x[h0 + i] += 0.3 * rnd() * Math.exp(-i / (SR * 0.012)); }
     if (kind === 'B') { for (let i = 0; i < n; i++) x[i] += 0.12 * Math.sin(2 * Math.PI * 1760 * i / SR); } if (kind === 'B0') { x.fill(0); for (let b = 0; b * beat < secs - 0.3; b++) { const s0 = Math.round(b * beat * SR); for (let i = 0; i < SR * 0.3 && s0 + i < n; i++) { const t = i / SR; x[s0 + i] += 0.7 * Math.sin(2 * Math.PI * (45 * t + 40 * (1 - Math.exp(-60 * t)) / 60)) * Math.exp(-t * 9); } if (b % 2 === 1) for (let i = 0; i < SR * 0.12 && s0 + i < n; i++) x[s0 + i] += 0.35 * rnd() * Math.exp(-i / (SR * 0.04)); const h1 = s0 + Math.round(beat * 0.5 * SR); for (let i = 0; i < SR * 0.03 && h1 + i < n; i++) x[h1 + i] += 0.2 * rnd() * Math.exp(-i / (SR * 0.006)); } }
     const p = new Int16Array(n); for (let i = 0; i < n; i++) p[i] = Math.round(Math.max(-1, Math.min(1, x[i])) * 28000); return new File(wav(p), name, { type: 'audio/wav' }); };
-  const dt = new DataTransfer(); dt.items.add(drums(40, 124, 'DrumsA.wav', 'B')); dt.items.add(drums(40, 124, 'DrumsB.wav'));
+  const dt = new DataTransfer(); dt.items.add(drums(40, 124, 'DrumsA.wav', 'B')); dt.items.add(drums(40, 124, 'DrumsB.wav', 'K'));
   const rowsBefore = document.querySelectorAll('.g-track').length;
   document.querySelector('.g-app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   for (let i = 0; i < 240 && document.querySelectorAll('.g-track').length < rowsBefore + 2; i++) await sleep(500);
@@ -63,7 +63,6 @@ js = r"""
   for (let k = 0; k < 80 && lt.state.phase !== 'idle'; k++) await sleep(200);
   const tDone = eng.ctx.currentTime;
   const stateDone = { phase: lt.state.phase, aPlaying: d0.playing, bPlaying: d1.playing, echo: eng.echoState(0) };
-  if (d1.playing) d1.toggle(); // B out of the way: whatever 1760 Hz is left can only be A's echo
   await sleep(3500);
   const got = await new Promise((r) => { tap.port.onmessage = (e) => r(e.data); tap.port.postMessage(1); });
   const levelOut = { beatSec: +beatSec.toFixed(4), aSrc: +aSrc.toFixed(2), stateArmed, tRun: +tRun.toFixed(2), tDone: +tDone.toFixed(2), stateDone, series: got.map((r) => [+r[0].toFixed(2), +(20 * Math.log10(r[2] + 1e-9)).toFixed(2)]) };
