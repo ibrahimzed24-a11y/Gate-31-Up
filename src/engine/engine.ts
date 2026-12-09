@@ -94,6 +94,9 @@ class Limiter extends AudioWorkletProcessor {
 }
 registerProcessor('gate-limiter', Limiter);`;
 
+/** the HQ worklet is served from /public; a variable specifier keeps bundlers and test runners from trying to resolve it at build time */
+const STRETCH_URL = '/vendor/SignalsmithStretch.mjs';
+
 export class Engine {
     ctx!: AudioContext;
     master!: GainNode; analyser!: AnalyserNode; sampler!: GainNode;
@@ -172,7 +175,7 @@ export class Engine {
         setInterval(() => { for (const l of this.loops) if (l.match && l.playing) { try { l.refresh(); } catch { /* node not ready */ } } }, 250);
         const blob = URL.createObjectURL(new Blob([SHIFTER_SRC + RECORDER_SRC], { type: 'application/javascript' }));
         this.ctx.audioWorklet?.addModule(blob).then(() => { this.shifterOk = true; try { const lm = new AudioWorkletNode(this.ctx, 'gate-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.master.disconnect(comp); comp.disconnect(); this.master.connect(lm); lm.connect(this.post); this.limiterOk = true; } catch { /* keeps the native compressor as the safety limiter */ } this.setupRecorder(); for (const d of this.decks) d.initShifter(); }).catch(() => { this.shifterOk = false; });
-        void import(/* webpackIgnore: true */ '/vendor/SignalsmithStretch.mjs' as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
+        void import(/* webpackIgnore: true */ STRETCH_URL as string).then((m: { default: Engine['stretchFn'] }) => { this.stretchFn = m.default; return Promise.all(this.decks.map((d) => d.initStretch())); }).then(() => { this.stretchOk = this.decks.every((d) => !!d.st); for (const d of this.decks) { d.applyShift(); d.syncMode(); } for (const l of this.loops) void l.initStretch(); }).catch(() => { this.stretchOk = false; });
         this.setCrossfader(this.xf);
         this.ready = true;
         try {
