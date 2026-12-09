@@ -37,7 +37,7 @@ export function shapeFor(kind: Kind, lengthBeats: number, swapAt?: number): { cu
     const mk = (f: (u: number, i: number) => number) => Array.from({ length: L + 1 }, (_, i) => ({ beat: i, v: Math.round(Math.max(0, Math.min(1, f(i / L, i))) * 1000) / 1000 }));
     const step = (at: number, w: number) => mk((_u, i) => ss((i - (at - w)) / (2 * w)));
     const flat = mk(() => 0);
-    let c: TransitionCurves;
+    let c: TransitionCurves, swapOut = swapBeat;
     if (kind === 'outro-intro') {
         // long and gentle: B creeps in, A is filtered away in the second half, the low end hands over once in the middle
         c = { xfade: mk((u) => ss(Math.pow(u, 1.35))), eqLow: step(swapBeat, 2), eqMid: mk((u) => ss(u)), eqHigh: mk((u) => ss(u / 0.6)), filter: mk((u) => 0.6 * Math.sin(Math.PI * u)) };
@@ -50,6 +50,9 @@ export function shapeFor(kind: Kind, lengthBeats: number, swapAt?: number): { cu
         // only thing left of A is its repeats. Then B lands on the beat. (The send itself lives in the engine, not in curves.)
         const cut = Math.max(2, Math.round(L / 2) - 2), inAt = Math.max(cut + 1, Math.round(L / 2));
         c = { xfade: step(inAt, 1), eqLow: step(cut, 1), eqMid: step(cut, 1), eqHigh: step(cut, 1), filter: flat };
+        // the low band leaves WITH the other two (at `cut`), not at the half-way bass swap: otherwise A's kick and bass are still at
+        // full level through the gap the echo is supposed to fill, and they keep feeding the send for those two beats.
+        swapOut = cut;
     } else if (kind === 'cue-cut') {
         // a near-instant cut in the middle, nothing else moves
         const m = L / 2; c = { xfade: step(m, 1), eqLow: step(m, 1), eqMid: step(m, 1), eqHigh: step(m, 1), filter: flat };
@@ -60,6 +63,6 @@ export function shapeFor(kind: Kind, lengthBeats: number, swapAt?: number): { cu
         // mashup: B joins early and both play together, then A leaves; bass swaps once in the middle
         c = { xfade: mk((u) => 0.5 * ss(u * 2.2) + 0.5 * ss((u - 0.45) / 0.55)), eqLow: step(swapBeat, 1), eqMid: mk((u) => ss((u - 0.33) / 0.34)), eqHigh: mk((u) => ss((u - 0.5) / 0.5)), filter: flat };
     }
-    return { curves: c, bassSwapBeat: swapBeat };
+    return { curves: c, bassSwapBeat: swapOut };
 }
 

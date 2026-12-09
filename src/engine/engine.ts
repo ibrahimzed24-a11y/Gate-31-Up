@@ -260,6 +260,15 @@ export class Engine {
         const e = this.echoes[di]; if (!e) return null;
         return { ...e.params };
     }
+
+    /** Live values of the echo nodes (the ramping gains, not the parameters last set): for tests that need to watch the ramps. */
+    echoLive(di: 0 | 1): { send: number; wet: number; feedback: number; delaySec: number } | null {
+        const e = this.echoes[di]; if (!e) return null;
+        return { send: e.send.gain.value, wet: e.wet.gain.value, feedback: e.fb.gain.value, delaySec: e.delay.delayTime.value };
+    }
+
+    /** The delay node itself, so a test can tap what the line is actually holding. */
+    echoDelayNode(di: 0 | 1): DelayNode | null { return this.echoes[di] ? this.echoes[di]!.delay : null; }
     level(): number {
         if (!this.ready) return 0;
         const a = new Float32Array(this.analyser.fftSize); this.analyser.getFloatTimeDomainData(a);

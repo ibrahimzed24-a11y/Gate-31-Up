@@ -613,3 +613,60 @@ the cut) the echo return does not add the ~3 dB an uncorrelated copy would, and 
 for 2.5 s instead of decaying at the feedback rate. Both suggest the send is not fed from where I think it is, or that the band lanes
 do not cut the way the curves say. Next: instrument the send itself (send gain, delay output, wet gain) instead of inferring from the
 master tap.
+
+### CORRECTION (9 Dec 14:05): the echo return does add, the send is fed, and the flat level was A before the blend. One real defect found (low band), fixed.
+
+Instrument: the delay-output tap in the previous runs was attached to `eng.echoDelayNode(0)` **before** the echo exists (the runner
+creates it at the blend start), so the analyser had no input and read digital silence (-180 dB) for the whole run. That is what made
+"the echo return adds nothing" look true. tests/browser/auto-mix-echo-probe3.py attaches lazily on the first bucket where the node
+exists and records `attachAt`. Every earlier echo number that depended on the delay tap is withdrawn; the master-tap numbers are not
+affected by that bug, only by the misreading below.
+
+Per-bucket table (auto-mix-echo-probe3.py, A = drums carrying 1760 Hz, B = 110 Hz AM sine, deck names asserted ['ToneA','SineB'],
+namesOk true; SYNTHETIC material, headless Chrome, ctx rate 44100). Columns: send gain, wet, fb, A low/mid/high, A crossfader,
+A-post-fader RMS, send-node RMS, delay-output RMS, master RMS.
+
+| t (s) | phase | send | wet | fb | L/M/H (dB) | xf | A RMS | send RMS | delay RMS | master RMS |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 12.62 | armed | - | - | - | 0/0/0 | 1.00 | -17.1 | -180 | -180 | -18.6 |
+| 15.57 | running | 1.00 | 0.70 | 0.45 | 0/0/0 | 1.00 | -20.5 | -20.5 | -23.8 | -20.5 |
+| 16.84 | running | 1.00 | 0.70 | 0.45 | 0/0/0 | 1.00 | -23.7 | -23.7 | -19.7 | -22.1 |
+| 17.84 | running | 1.00 | 0.70 | 0.45 | 0/-2.0/-2.0 | 1.00 | -14.8 | -14.8 | -18.7 | -17.8 |
+| 18.09 | running | 0.00 | 0.70 | 0.45 | 0/-10.4/-10.4 | 1.00 | -29.1 | -115.8 | -13.3 | -18.5 |
+| 18.71 | running | 0.00 | 0.70 | 0.45 | 0/-40/-40 | 1.00 | -55.2 | -180 | -33.0 | -38.4 |
+| 19.17 | running | 0.00 | 0.70 | 0.45 | -40/-40/-40 | 1.00 | -55.3 | -180 | -44.4 | -24.9 |
+| 19.97 | running | 0.00 | 0.70 | 0.45 | -40/-40/-40 | 1.00 | -55.2 | -180 | -70.4 | -16.3 |
+| 20.75 | running | 0.00 | 0.00 | 0.00 | -40/-40/-40 | 1.00 | -49.4 | -180 | -177.5 | -29.6 |
+
+What the numbers say:
+1. **The send is fed, at unity.** send-node RMS equals the deck's post-fader RMS to 0.1 dB for every bucket while the send is open
+   (-20.5/-20.5, -23.7/-23.7, -14.8/-14.8). It is tapped post-fader and post-EQ, as documented, so the band cut also stops the feed
+   (visible at 18.09: send falls to -115.8 dB in the same bucket the bands go past -10 dB).
+2. **The return adds.** Master sits 0.2 to 3.6 dB above the dry tap while the send is open, against -2.0 dB for the same pair in the
+   armed phase (master = A alone). Small and phase-dependent because the return is a delayed copy of the same signal, not an
+   uncorrelated one.
+3. **The tail decays at the feedback rate.** After the send closes, delay output: -13.3, -33.0, -44.4, -53.1, -61.8, -70.4, -81.2,
+   -114.3, -177.5 dB. From 18.71 to 19.97 s is 1.26 s = 5.2 repeats at 0.242 s, -37.4 dB, i.e. **-7.2 dB per repeat** against
+   -6.94 dB predicted for fb 0.45 (within 0.3 dB, resolution 0.1 dB).
+4. **The flat -31.07 dB was A before the blend.** In this harness the 1760 Hz column reads -31.07 dB for the whole armed phase (A
+   alone, 12.10-14.91 s) and the previous runs' "flat -31.07" window was the same armed state, not a stuck level. The -54 dB plateau
+   later in the series is A's 1760 Hz tone leaking through the mid peaking filter set to -40 dB (a peaking cut leaves band-edge
+   leakage; it ends when the crossfader closes at 22.4 s).
+
+**The real defect this found:** A's low band did not leave with the other two bands. In `buildLanes` the seamless branch hard-codes
+A's low kill at `swapBeat` (half the blend) while mid and high follow the shape's curve, so for an echo-out the low stayed at 0 dB for
+two beats after the band cut: the "echo gap" still had A's kick and bass at full level, and the delay was fed those two extra beats.
+Measured before the fix: low 0 dB at 18.71 s while mid/high were at -40 dB, low only reaching -40 dB at 19.17 s.
+
+Failing first: `tests/p3/echo-kind.test.ts` now asserts on the built lanes that A's low, mid and high are all below -35 dB at beat 15.5
+(inside the gap: bands cut at beat 14, B arrives at beat 16). It failed with `expected 0 to be less than -35`. Fix: `shapeFor('echo-out')`
+returns `bassSwapBeat = cut` (L/2 - 2) so the low hands off where the shape says the bands leave. B's low then opens at the same beat,
+two beats before B's fader opens, where B is still silent.
+
+After the fix, same harness: A's low reaches -40 dB at 17.68 s and mid/high complete at 18.23 s (the low now leads, which is what a
+bass hand-off should do), the send closes in the same bucket as the low cut, and the delay output falls -26.6, -27.1, -40.8, -62.5,
+-60.9, -69.3, -82.0, -148, -180 dB: the same decay rate.
+
+Open design question, not changed: the send opens at the blend start (beat 0) and closes at the band cut (beat 14 of 32), so A is
+doubled by its own echo for the first 6.8 s of a 15.5 s blend before the gap. If the intent is only the ring-out, the send should open
+near the cut. That is a taste call for the user, with the window measured above.
