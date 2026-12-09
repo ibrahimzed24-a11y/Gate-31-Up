@@ -53,14 +53,19 @@ js = r"""
   const code = "class LvTap extends AudioWorkletProcessor { constructor(){super(); this.a=0; this.n=0; this.t=[]; this.m=[]; this.port.onmessage=(e)=>{ if(e.data==='mark'){ this.m.push(this.t.length); } else { this.port.postMessage({t:this.t,m:this.m}); } };} process(inputs){ const ch=inputs[0]&&inputs[0][0]; if(ch){ for(let i=0;i<ch.length;i++){ this.a+=ch[i]*ch[i]; this.n++; if(this.n>=22050){ this.t.push(Math.sqrt(this.a/this.n)); this.a=0; this.n=0; } } } return true } } registerProcessor('lvtap', LvTap)";
   await eng.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
   const tap = new AudioWorkletNode(eng.ctx, 'lvtap'); const quiet = eng.ctx.createGain(); quiet.gain.value = 0.0001; eng.post.connect(tap); tap.connect(quiet); quiet.connect(eng.ctx.destination);
+  const mkTap = (node) => { const t = new AudioWorkletNode(eng.ctx, 'lvtap'); const q = eng.ctx.createGain(); q.gain.value = 0.0001; node.connect(t); t.connect(q); q.connect(eng.ctx.destination); return t; };
+  const tapA = mkTap(eng.decks[0].xfade), tapB = mkTap(eng.decks[1].xfade);
+  const ask = (t) => new Promise((r) => { t.port.onmessage = (e) => r(e.data); t.port.postMessage(1); });
   eng.decks[0].play(); await sleep(6000);
+  tapA.port.postMessage('mark'); tapB.port.postMessage('mark');
   const tArm = performance.now();
   tap.port.postMessage('mark');
   const playing = await press();
-  await sleep(24000);
+  const lt = window.__g31lt; const trace = []; for (let k = 0; k < 14; k++) { const sn = lt.snapshot(); trace.push({ phase: lt.state.phase, startIn: lt.state.startAt ? +(lt.state.startAt - eng.ctx.currentTime).toFixed(2) : null, endIn: lt.state.endAt ? +(lt.state.endAt - eng.ctx.currentTime).toFixed(2) : null, name: lt.state.name, snap: sn ? { sToStart: +sn.secondsToStart.toFixed(2), progress: +sn.progress.toFixed(3), gA: +sn.decks[0].gain.toFixed(2), gB: +sn.decks[1].gain.toFixed(2) } : null, aPos: +eng.decks[0].pos().toFixed(2), bPlaying: eng.decks[1].playing, xf: +eng.xf.toFixed(2) }); await sleep(2000); }
   const got = await new Promise((r) => { tap.port.onmessage = (e) => r(e.data); tap.port.postMessage(1); }); const series = got.t, armIdx = got.m[0];
   const dbs = series.map((v) => +(20 * Math.log10(v + 1e-9)).toFixed(2));
-  const levelOut = { armIdx, halfSecondRmsDb: dbs, deckBplaying: eng.decks[1].playing };
+  const levelOut = { trace, armIdx, halfSecondRmsDb: dbs, deckBplaying: eng.decks[1].playing };
+  const ga = await ask(tapA), gb = await ask(tapB); const db = (v) => +(20 * Math.log10(v + 1e-9)).toFixed(1); levelOut.deckA = { arm: ga.m[0], db: ga.t.map(db) }; levelOut.deckB = { arm: gb.m[0], db: gb.t.map(db) };
   eng.decks[0].toggle(); if (eng.decks[1].playing) eng.decks[1].toggle();
   return JSON.stringify({ demo: { rows, info, alert: a1, status: s1 }, dropped: { rows2, info2, stopped, playing, levelOut } });
 })()

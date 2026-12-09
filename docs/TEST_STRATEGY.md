@@ -329,3 +329,25 @@ did not. So this run cannot show that B was ever audible at the master, and no d
 transition had not started within 24 s of arming, or the tap is not hearing what is mixed, or B is not reaching the master.
 Not isolated. Next: per-deck taps and the runner's own snapshot of its lane values during the run, to see whether the
 armed transition runs and where B's signal goes. The row stays open and this number must not be quoted as a pass.
+
+### P4: the armed transition does run; the audio taps disagree about it (12:36)
+
+A read-only debug handle `window.__g31lt` (the LiveTransitionRunner, same pattern as `__g31`) was added to App.tsx so a
+harness can read the runner's own state. Trace, sampled every 2 s after pressing AUTO MIX (tests/browser/auto-mix-level.py):
+
+| t after arm | phase | progress | deck B playing | crossfader | deck A position |
+| --- | --- | --- | --- | --- | --- |
+| 0 s | armed, starts in 0.33 s | 0 | no | 0 | 28.70 s |
+| 2 s | running | 0.22 | yes | 0 | 30.74 s |
+| 4 s | running | 0.49 | yes | 0 | 32.79 s |
+| 6 s | running | 0.76 | yes | 0 | 34.95 s |
+| 8 s | idle (finished) | - | yes | 1 | 36.84 s, then frozen |
+
+So the shape is Seamless blend (16 beats, 8.1 s), it starts when armed, B starts, the crossfader ends on B and A stops.
+That part of the row is now measured, not assumed.
+
+Unresolved: taps placed on each deck's xfade node read deck B at -180 dB (exact silence) for the 15 s after arming while
+the runner says B is playing and its gain is 1, and deck A reads a constant -18.7 dB even after A has stopped. Those two
+readings contradict the runner state, so either the tap points are not where I think in the graph or B really emits
+silence. Not isolated. No level or dip claim is made. If B truly is silent that is a P4 bug and the next run produces the
+failing test; if it is the tap point it is a harness error.

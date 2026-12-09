@@ -395,7 +395,7 @@ export function App() {
     };
     const loadToRef = useRef(loadTo); loadToRef.current = loadTo;
     // Live transitions (shape + start point applied between the live decks)
-    const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine);
+    const ltRunner = useRef<LiveTransitionRunner | null>(null); if (!ltRunner.current) ltRunner.current = new LiveTransitionRunner(engine); if (typeof window !== 'undefined') (window as unknown as { __g31lt: LiveTransitionRunner }).__g31lt = ltRunner.current; // debug/verification handle (read-only use)
     useEffect(() => { engine.onXf = (x) => setXf(x); }, []);
     useEffect(() => { ltRunner.current!.onFinish = (x) => setXf(x); ltRunner.current!.onProgress = (x) => setXf(x); }, []);
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
