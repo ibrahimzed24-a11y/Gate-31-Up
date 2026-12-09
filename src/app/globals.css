@@ -929,3 +929,8 @@ body { background: var(--bg); }
 @media (min-width: 1500px) {
   .g-livestrip { grid-template-columns: repeat(6, max-content); justify-content: start; gap: 6px 14px; padding: 8px 16px !important; }
 }
+
+/* the quick guide is a fixed bar at the bottom of the screen. While it runs, reserve its
+   height at the end of the page so it never sits over the last row of the AUTO strip on a
+   phone; the rule disappears with the bar when the guide finishes or is skipped. */
+@media (max-width: 1000px) { .g-app:has(.g-steps) { padding-bottom: 124px; } }
