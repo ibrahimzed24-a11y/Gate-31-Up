@@ -82,3 +82,22 @@ Concrete plan, in order, each step compiling on its own:
 4. `MixPlan` = a verdict that carries a `TransitionShape`, not a parallel copy of curves.
 Step 1 is the one with real risk (the planner renders offline and its curves are used by export), so it needs
 its own run with the render tests green before and after.
+
+## Echo-out: what it actually needs (planned, not built)
+
+SOP 6.6 lists an echo-out transition. Nothing in the live path can make one today: `LiveShape.curves` carries
+crossfader, EQ and filter only, `fxIgnored` is a flag rather than a path, and the runner schedules gain events on
+the deck nodes and nothing else. So this is an audio-graph job, not a shape.
+
+The pieces, in the order they can be verified:
+1. A send on the outgoing deck's post-fader tap into a delay (one beat or one eighth, feedback under 0.5), and a
+   return into the master bus. Unit-testable only as "the nodes are connected with these values"; the audible
+   behaviour needs the measurement below.
+2. A `Kind 'echo-out'` whose curves cut A's dry signal while the send opens, so the tail is the only thing left
+   of A after the blend. `shapeFor` gives it its own curves; `candidatesFor` gives it a window like the others.
+3. A measurement on the master with a tone, the way B's level was measured for the tone run: play a 1 kHz tone on
+   A, run the echo-out blend, and read the master per 0.25 s - the dry tone must fall by the blend's end and the
+   tail must decay at the delay's feedback rate, with the beat-locked echo interval visible in the envelope.
+   Until that number exists the row stays open, and no figure is quoted for it.
+4. The tail must not be cut by `finish()`, which currently cancels scheduled gain values on both decks and pauses
+   A. Either the return lives outside the decks' gain nodes or the tail is allowed to ring for its decay time.
