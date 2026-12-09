@@ -91,3 +91,16 @@ loopEnd: 0 })`, read with an `AnalyserNode`. Headless Chrome runs the live graph
 Resolution limit: an `AnalyserNode` with `fftSize` 32768 at 48 kHz has 1.46 Hz bins, which is about 4 cents at
 440 Hz but about 16 cents at 110 Hz. Bass accuracy cannot be judged from the analyser; record the graph and
 analyse the recording for that.
+
+### HQ bass accuracy is a real error, not a pure-tone artifact
+
+Measured by tapping the stretch node's output with a small worklet and analysing 0.96 s of exact samples (~1 Hz
+resolution), so the result does not depend on the analyser's 1.46 Hz bins:
+
+| input | shift | pure sine | bass-like tone (4 harmonics) |
+| --- | --- | --- | --- |
+| 110 Hz | +6 st | +12.3 cents | +13.0 cents |
+| 110 Hz | -6 st | +22.2 cents | +19.9 cents |
+| 55 Hz  | +6 st | - | +23.6 cents |
+
+The error survives harmonics and gets worse as the note drops, so it is the stretch itself, not the test signal.
