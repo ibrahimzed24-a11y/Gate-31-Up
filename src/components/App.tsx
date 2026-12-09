@@ -453,7 +453,7 @@ export function App() {
     const [setKeyUi, setSetKeyUi] = useState('');
     const [quant, setQuant] = useState(true);
     useEffect(() => { try { setQuant(localStorage.getItem('gate31.quantize') !== '0'); } catch { /* */ } }, []);
-    const applySetKey = (v: string) => { setSetKeyUi(v); try { localStorage.setItem('g31-setkey', v); } catch { /* */ } engine.init(); engine.setSetKey(v || null); setStatus(v ? `Set key ${v}: every track now plays shifted to ${v} (tempo unchanged).` : 'Set key off: tracks play in their own key.'); bump(); };
+    const applySetKey = (v: string) => { setSetKeyUi(v); try { localStorage.setItem('g31-setkey', v); } catch { /* */ } engine.init(); engine.setSetKey(v || null); setStatus(v ? `Set key ${v}: tracks play shifted towards ${v}, tempo unchanged. A shift keeps the track's mode, so each deck shows the key it actually lands on.` : 'Set key off: tracks play in their own key.'); bump(); };
     const stepSetKey = (d: number) => { if (!setKeyUi) return; const n = stepCamelot(setKeyUi, d); if (n) applySetKey(n); };
     useEffect(() => { try { const v = localStorage.getItem('g31-setkey') || ''; if (v && CAMELOT_KEYS.includes(v)) { setSetKeyUi(v); engine.setKey = v; } } catch { /* */ } }, []);
     // the setup wizard and the step guide never open by themselves; the ? button at the top starts the guide on demand
