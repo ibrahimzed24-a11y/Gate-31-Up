@@ -34,7 +34,7 @@ function resample(x: Float32Array, from: number): Float32Array {
  *  Off-beat hats and noise only raise the full band, kicks raise both, so the grid locks onto the kick and not half a beat off. */
 /** per-frame extras for the downbeat pick (set by the last onsetStrength call): mid-band flux (claps, snares), kick-band level, full-band flux */
 export const aux: { mid: Float32Array; lowLvl: Float32Array; full: Float32Array } = { mid: new Float32Array(0), lowLvl: new Float32Array(0), full: new Float32Array(0) };
-export function onsetStrengthWithAux(x: Float32Array): { env: Float32Array; mid: Float32Array; lowLvl: Float32Array; full: Float32Array } {
+export function onsetStrengthWithAux(x: Float32Array): { env: Float32Array; mid: Float32Array; lowLvl: Float32Array; full: Float32Array; kick: Float32Array } {
     const frames = Math.max(0, Math.floor((x.length - N) / HOP)), full = new Float32Array(frames), low = new Float32Array(frames), mid = new Float32Array(frames), lowLvl = new Float32Array(frames);
     const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
     const re = new Float64Array(N), im = new Float64Array(N), prev = new Float64Array(N / 2); const lo = 2, hi = 180, kickLo = 4, kickHi = 10;
@@ -50,7 +50,7 @@ export function onsetStrengthWithAux(x: Float32Array): { env: Float32Array; mid:
     const env = new Float32Array(frames); for (let i = 0; i < frames; i++) env[i] = Math.max(0, full[i] + 1.5 * low[i]);
     let m2 = 0; for (const v of env) m2 += v; m2 /= env.length || 1; let sd2 = 0; for (const v of env) sd2 += (v - m2) ** 2; sd2 = Math.sqrt(sd2 / (env.length || 1)) || 1;
     for (let i = 0; i < env.length; i++) env[i] = Math.max(0, (env[i] - m2) / sd2);
-    return { env, mid, lowLvl, full: aux.full };
+    return { env, mid, lowLvl, full: aux.full, kick: low };
 }
 export function onsetStrength(x: Float32Array): Float32Array { return onsetStrengthWithAux(x).env; }
 const FPS = SR / HOP; let ONSET_LAG = -0.0085; // measured: beats came out 8.5 ms early on synthetic tracks with known beat times
@@ -72,12 +72,18 @@ function tempoCandidates(env: Float32Array): { bpm: number; score: number }[] {
     return out.sort((p, q) => q.score - p.score);
 }
 // fine tempo: the autocorrelation peak is only good to a fraction of a frame (11.6 ms), which skews the whole beat grid. Search +-1.5% around it for the beat period whose comb of beats lands on the most onset energy.
-function refineBpm(env: Float32Array, bpm: number): { bpm: number; phase: number } {
+function refineBpm(env: Float32Array, bpm: number, kick?: Float32Array): { bpm: number; phase: number } {
     const n = env.length, p0 = 60 * FPS / bpm; let best = bpm, bph = 0, bv = -1;
+    const at = (a: Float32Array, t: number) => { const i = Math.floor(t), f = t - i; return a[i] * (1 - f) + a[i + 1] * f; };
     for (let r = -0.015; r <= 0.0150001; r += 0.0002) {
-        const q = p0 * (1 + r); let top = 0, tph = 0;
-        for (let ph = 0; ph < q; ph += 0.5) { let s = 0; for (let t = ph; t < n - 1; t += q) { const i = Math.floor(t), f = t - i; s += env[i] * (1 - f) + env[i + 1] * f; } if (s > top) { top = s; tph = ph; } }
-        if (top > bv) { bv = top; best = 60 * FPS / q; bph = tph; }
+        const q = p0 * (1 + r); let top = 0, tph = 0, ktop = 0, kph = 0, kAtBest = 0;
+        for (let ph = 0; ph < q; ph += 0.5) {
+            let e = 0, k = 0;
+            for (let t = ph; t < n - 1; t += q) { e += at(env, t); if (kick) k += at(kick, t); }
+            if (e > top) { top = e; tph = ph; kAtBest = k; }
+            if (k > ktop) { ktop = k; kph = ph; }
+        }
+        if (top > bv) { bv = top; best = 60 * FPS / q; bph = kick && ktop > 1.15 * kAtBest ? kph : tph; }
     }
     return { bpm: best, phase: bph };
 }
@@ -96,7 +102,7 @@ function track(env: Float32Array, bpm: number): { beats: number[]; strength: num
     return { beats, strength };
 }
 export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGrid {
-    const dur = input.length / sampleRate, x = resample(input, sampleRate), { env, mid: localMid, lowLvl: localLowLvl, full: localFull } = onsetStrengthWithAux(x);
+    const dur = input.length / sampleRate, x = resample(input, sampleRate), { env, mid: localMid, lowLvl: localLowLvl, full: localFull, kick: localKick } = onsetStrengthWithAux(x);
     const grid: BeatGrid = { analysis_version: GRID_VERSION, duration_seconds: dur, sample_rate: sampleRate, tempo: { global_bpm: 0, candidates_bpm: [], variable: false }, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, beat_events: [], tempo_segments: [], overall_confidence: 0, low_confidence_reasons: [], user_corrections: [] };
     if (env.length < FPS * 8) { grid.low_confidence_reasons.push('track too short or too quiet to find a tempo'); return grid; }
     const cands = tempoCandidates(env); if (!cands.length) { grid.low_confidence_reasons.push('no clear repeating pulse found'); return grid; }
@@ -107,7 +113,7 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     if (top.bpm >= 82 && top.bpm <= 92) { const d = cands.find((c) => Math.abs(c.bpm / (top.bpm * 2) - 1) < 0.04 && c.score >= FAST_OCTAVE_MIN * top.score); if (d) top = d; }
     const alts = new Set<number>(); [top.bpm, top.bpm / 2, top.bpm * 2, ...cands.slice(1, 4).map((c) => c.bpm)].forEach((b) => { if (b >= 60 && b <= 200) alts.add(Math.round(b * 10) / 10); });
     grid.tempo.candidates_bpm = [...alts];
-    const rf = refineBpm(env, top.bpm); let rb = rf.bpm; let { beats, strength } = track(env, rb);
+    const rf = refineBpm(env, top.bpm, localKick); let rb = rf.bpm; let { beats, strength } = track(env, rb);
     // steady check: lay a constant grid at the comb-fitted tempo and see how many grid beats sit on a real onset peak. A steady track (most machine-made dance music) then gets one straight grid, which cannot drift; a track that does not fit keeps the tracker's beats.
     let beatsF0: number[] | null = null;
     // slide fix: the comb tempo is only exact to about 0.01 BPM, which is a few frames over a long track. Fit a line through how far the strong onsets sit from the grid (by beat number) and fold it into the tempo and phase. Applied only when the line is clearly there (many hits, small slope) and cuts the spread.

@@ -29,7 +29,7 @@ describe('beatgrid vs known truth (SYNTHETIC)', () => {
     it('every beat is within 10 ms of a true beat (median) on plain non-jittered cases', () => {
         const bad = rows.filter((r) => !r.opts.includes('jitter') && !offbeatBass(r) && !(r.medMs <= 10)); expect(bad.map((r) => `${r.bpm}:${r.medMs.toFixed(1)}`)).toEqual([]);
     });
-    it.fails('KNOWN BUG (analyzer): kick + off-beat bass at 128 and 140 BPM locks the grid half a beat off (median error about half a beat, F=0). it.fails turns red when fixed', () => {
+    it('kick + off-beat bass at 128 and 140 BPM stays on the kick (was a KNOWN BUG: half a beat off; fixed by taking the grid phase from the kick band, which now starts above the bass fundamental)', () => {
         const bad = rows.filter((r) => offbeatBass(r) && (r.medMs > 10 || r.f < 0.95)).map((r) => r.bpm); console.log('GT-RESULT offbeat-bass failing bpms ' + JSON.stringify(bad)); expect(bad).toEqual([]);
     });
     it('beat F-measure at 70 ms is at least 0.95 on plain non-jittered cases', () => {
