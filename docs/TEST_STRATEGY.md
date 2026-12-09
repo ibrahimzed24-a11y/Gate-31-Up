@@ -156,3 +156,23 @@ cents at zero shift, with a peak sample difference of 1.03 against a signal whos
 pass-through and not a clean measurement either: the alignment is not yet right, so the row stays **unmeasured**.
 The next route is to stop driving the node by hand and measure the app's own graph instead (import a generated tone
 as a track, apply the set key, tap the master output), because the app is what the number has to describe.
+
+### Key-shift accuracy through the app's own graph (110 Hz, first defensible figures)
+
+Chain measured: decode -> engine -> deck -> limiter/trim -> master output, tapped with a worklet that posts whole
+quanta and a 5.4 s analysis window (Hann, parabolic peak). Control row: no set key, **110.0000 Hz, 0.00 cents**, so the
+chain is pitch-transparent when it is not shifting. Every shifted row below is therefore the shift, not the harness.
+
+| shift | measured | error | resolution | margin |
+| --- | --- | --- | --- | --- |
+| -1 st | 103.6006 Hz | -3.77 cents | 3.08 cents | 2.0x inside |
+| +1 st | 117.6964 Hz | +17.08 cents | 2.75 cents | 6.2x outside |
+| +2 st | 125.2257 Hz | +24.43 cents | 2.59 cents | 5.6x outside |
+| +3 st | 133.1353 Hz | +30.47 cents | 2.45 cents | 12x outside |
+| -3 st | 91.1082 Hz | -26.22 cents | 3.46 cents | 4.7x outside |
+| -6 st | 76.8352 Hz | -21.20 cents | 4.12 cents | 2.7x outside |
+
+Read: at 110 Hz the shift is exact only at zero, close at one semitone, and 17 to 30 cents out from two semitones
+on. The error grows with the size of the shift and flips sign with its direction. Script: tests/browser/hq-app-path.py.
+Not yet measured: 55 Hz, 220 Hz, and the intermediate semitones; and the stage that owns the error (this is a chain
+measurement, so the next step is to isolate the stretch stage now that the control is clean).
