@@ -14,7 +14,7 @@ export function correctedTimeline(spec: TransitionSpec, A: StudioTrack, B: Studi
     return { ...timeline(spec, A.meta, B.meta, phase), phase };
 }
 import type { TrackMeta } from './engine';
-import { encodeWav } from './recorder';
+import { encodeWav, limiterCurve, truePeakDb } from './recorder';
 import type { PluginInstance } from './plugins';
 import { withVocalOut, gradualBassOn } from './vocalout';
 import { applyEqRecipe } from './recipe';
@@ -486,18 +486,23 @@ export function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl:
 }
 
 /** render the whole mix offline and return it as a 16-bit WAV blob (this is the export path) */
-export async function renderMixWav(sampleRate: number, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer }> {
+export async function renderMixWav(sampleRate: number, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer; truePeakDb: number }> {
     const tl = correctedTimeline(spec, A, B);
     const padStart = 0.05, padEnd = 0.25;
     const seconds = padStart + tl.duration + padEnd;
     const OC: typeof OfflineAudioContext | undefined = typeof OfflineAudioContext !== 'undefined' ? OfflineAudioContext : undefined;
     if (!OC) throw new Error('OfflineAudioContext is not available in this browser');
     const ctx = new OC(2, Math.ceil(seconds * sampleRate), sampleRate);
-    const dest = ctx.createGain(); dest.connect(ctx.destination);
+    // safety limiter: nothing upstream of the encoder limits, so the master goes through a soft-knee
+    // shaper that cannot exceed -1.3 dBFS. Below -4.1 dBFS the curve is the identity.
+    const dest = ctx.createGain();
+    const lim = ctx.createWaveShaper();
+    lim.curve = limiterCurve(); lim.oversample = '4x';
+    dest.connect(lim); lim.connect(ctx.destination);
     await buildMix(ctx, A, B, spec, dest, stretchFn, padStart);
     const buffer = await ctx.startRendering();
     const chs = [buffer.getChannelData(0), buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)];
-    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer };
+    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer, truePeakDb: truePeakDb(buffer) };
 }
 
 // ---- transition presets (the shape, not the tracks): saved on this device ----

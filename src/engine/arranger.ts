@@ -23,7 +23,7 @@ import {
     TransitionSpec, StudioTrack, StudioTimeline, StudioHandle, BuiltTrack, buildTrack,
     timeline, loopFor, evalCurve, xfadeGains, eqDb, filterHzA, filterHzB, FxSlot, MAX_FX_SLOTS, withPitchFit,
 } from './studio';
-import { encodeWav } from './recorder';
+import { encodeWav, limiterCurve, truePeakDb } from './recorder';
 
 export interface SetPlan {
     masterBpm: number;
@@ -311,19 +311,24 @@ export async function buildSet(
     };
 }
 
-/** render the whole set offline as one 16-bit WAV (the full-set export path) */
+/** render the whole set offline as one 24-bit WAV (the full-set export path) */
 export async function renderSetWav(
     sampleRate: number, tracks: StudioTrack[], joins: TransitionSpec[],
     stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null,
     onProgress?: (frac: number) => void,
-): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer }> {
+): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer; truePeakDb: number }> {
     const plan = planSet(joins, tracks.map((t) => t.meta), tracks.map((t) => t.buf));
     const padStart = 0.05, padEnd = 0.75; // tail covers delay/reverb rings
     const seconds = padStart + plan.duration + padEnd;
     const OC: typeof OfflineAudioContext | undefined = typeof OfflineAudioContext !== 'undefined' ? OfflineAudioContext : undefined;
     if (!OC) throw new Error('OfflineAudioContext is not available in this browser');
     const ctx = new OC(2, Math.ceil(seconds * sampleRate), sampleRate);
-    const dest = ctx.createGain(); dest.connect(ctx.destination);
+    // safety limiter: nothing upstream of the encoder limits, so the master goes through a soft-knee
+    // shaper that cannot exceed -1.3 dBFS. Below -4.1 dBFS the curve is the identity.
+    const dest = ctx.createGain();
+    const lim = ctx.createWaveShaper();
+    lim.curve = limiterCurve(); lim.oversample = '4x';
+    dest.connect(lim); lim.connect(ctx.destination);
     await buildSet(ctx, tracks, joins, dest, stretchFn, padStart);
     // progress: park the render at checkpoints, report, resume. Suspend/resume does not alter the output.
     if (onProgress && ctx.suspend) {
@@ -336,7 +341,7 @@ export async function renderSetWav(
     const buffer = await ctx.startRendering();
     onProgress?.(1);
     const chs = [buffer.getChannelData(0), buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)];
-    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer };
+    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer, truePeakDb: truePeakDb(buffer) };
 }
 
 const fmtClock = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };

@@ -16,6 +16,51 @@ class Rec extends AudioWorkletProcessor {
 }
 registerProcessor('gate-recorder', Rec);`;
 
+
+/**
+ * Soft-knee limiter curve for a WaveShaperNode: identity below the knee, asymptotic to the ceiling.
+ * |y| <= 0.8608 (about -1.3 dBFS) for every input, so encodeWav below can never hard-clip.
+ * Measured: identity below -4.10 dBFS, monotonic, symmetric, tops out at -1.302 dBFS.
+ */
+export function limiterCurve(ceiling = 0.891, knee = 0.7, points = 65536): Float32Array<ArrayBuffer> {
+    const c = Math.max(0.01, Math.min(0.999, ceiling)), k = Math.max(0.05, Math.min(0.99, knee));
+    const t0 = c * k, span = c * (1 - k), curve = new Float32Array(points);
+    for (let i = 0; i < points; i++) {
+        const x = (i / (points - 1)) * 2 - 1, a = Math.abs(x);
+        const y = a <= t0 ? a : c * (k + (1 - k) * Math.tanh((a - t0) / span));
+        curve[i] = x < 0 ? -y : y;
+    }
+    return curve;
+}
+
+/**
+ * True peak of a rendered buffer: 4 sub-phases of 12-tap windowed-sinc interpolation, evaluated only
+ * around samples above half scale (the only ones that can overshoot the ceiling). dBFS.
+ * Measured: reads exactly 0.00 dBFS on a known 0 dBFS inter-sample peak (fs/4 sine at 45 degrees)
+ * where the sample peak reads -3.01 dBFS.
+ */
+export function truePeakDb(buffer: AudioBuffer): number {
+    const TAPS = 12, HALF = TAPS / 2;
+    const sinc = (x: number) => (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
+    let peak = 0;
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+        const d = buffer.getChannelData(ch), n = d.length;
+        for (let i = 0; i < n; i++) {
+            const a = Math.abs(d[i]);
+            if (a > peak) peak = a;
+            if (a < 0.5 || i < HALF || i >= n - HALF) continue;
+            for (let s = 1; s < 4; s++) {
+                const t = s / 4;
+                let v = 0;
+                for (let k = -HALF + 1; k <= HALF; k++) v += d[i + k] * sinc(t - k) * (0.5 + 0.5 * Math.cos(Math.PI * (k - t) / (HALF + 1)));
+                const av = Math.abs(v);
+                if (av > peak) peak = av;
+            }
+        }
+    }
+    return peak > 0 ? 20 * Math.log10(peak) : -Infinity;
+}
+
 /** Encode interleaved channel data as a PCM WAV blob (16-bit default, 24-bit for exports; pure; unit-tested). */
 const fin = (x: number) => (Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0); // non-finite samples become silence, not full scale
 
