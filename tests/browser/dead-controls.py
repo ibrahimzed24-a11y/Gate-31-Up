@@ -42,7 +42,7 @@ SNAP = """(() => {
   const root = document.querySelector('.g-app');
   const all = [...root.querySelectorAll('button, select, input[type=range], input[type=number], input[type=text]')]
     .filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.height && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.g-lib'); });
-  const txt = document.body.innerText.replace(/\\s+/g, ' ').slice(0, 20000);
+  const txt = (root.textContent || '').replace(/\\s+/g, ' ').slice(0, 20000);
   let h = 0; for (let k = 0; k < txt.length; k++) h = (h * 31 + txt.charCodeAt(k)) | 0;
   const st = [];
   for (let k = 0; k < all.length; k++) {
@@ -53,7 +53,13 @@ SNAP = """(() => {
   const e = window.__g31, dk = e && e.decks && e.decks[0], dk2 = e && e.decks && e.decks[1];
   const extra = (dk ? [dk.playing, dk.pos().toFixed(2)] : ['no-deck', '0'])
     .concat([dk2 ? dk2.playing : '', (e && e.ltPhase) || '', (document.querySelector('.g-status') || {}).textContent || '']).join('~');
-  return h + ':' + st.join(';') + ':' + extra;
+  // structure and geometry: catches a panel that collapses and a timeline that zooms, neither of which changes text
+  let ch = 0; const nodes = root.querySelectorAll('*');
+  for (let k = 0; k < nodes.length; k++) { const cn = nodes[k].className; if (typeof cn === 'string') for (let j = 0; j < cn.length; j++) ch = (ch * 31 + cn.charCodeAt(j)) | 0; }
+  let mw = 0, msw = 0;
+  for (let k = 0; k < nodes.length; k++) { if (nodes[k].clientWidth > mw) mw = nodes[k].clientWidth; if (nodes[k].scrollWidth > msw) msw = nodes[k].scrollWidth; }
+  const geo = [nodes.length, root.scrollWidth, root.scrollHeight, mw, msw].join('x');
+  return h + ':' + st.join(';') + ':' + extra + ':' + ch + ':' + geo;
 })()"""
 
 TONES = """(async () => {
@@ -83,6 +89,11 @@ def load():
     for _ in range(120):
         if c.eval_async("document.readyState") == 'complete': break
         time.sleep(0.2)
+    if os.environ.get('CLEAR'):
+        # a fresh library per run: earlier runs leave tracks behind and AUTO SET then waits on their analysis
+        c.eval_async("(() => { try { localStorage.clear(); } catch (e) {} return 1; })()")
+        c.call('Page.reload')
+        time.sleep(2.5)
     time.sleep(1.1)
     if os.environ.get('TRACKS') and not globals().get('_loaded'):
         globals()['_loaded'] = True
@@ -90,6 +101,17 @@ def load():
     if view == 'studio':
         c.eval_async("(() => { const b = [...document.querySelectorAll('.g-app button')].find(x => /STUDIO/i.test(x.textContent)); if (b) b.click(); return 1; })()")
         time.sleep(1.2)
+    if os.environ.get('AUTOSET'):
+        print('autoset', c.eval_async("""(async () => {
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const b = [...document.querySelectorAll('.g-app button')].find((x) => /AUTO SET/.test(x.textContent));
+          if (!b) return 'no button';
+          for (let i = 0; i < 60 && b.disabled; i++) await sleep(250);
+          if (b.disabled) return 'disabled';
+          b.click();
+          for (let i = 0; i < 80; i++) { if (document.querySelector('.g-tl') || document.querySelector('.g-ruler')) return 'set built'; await sleep(250); }
+          return 'no timeline';
+        })()"""), file=sys.stderr)
 
 rows = []
 load()
@@ -102,6 +124,7 @@ if os.environ.get('NOLOAD'):
     controls = c.eval_async(CONTROLS)
     print('controls', len(controls), file=sys.stderr)
 for i in idxs:
+    _t0 = time.time()
     ctl = controls[i]
     if not os.environ.get('NOLOAD'): load()
     before = c.eval_async(SNAP % i)
@@ -117,9 +140,10 @@ for i in idxs:
       if (el.type === 'range' || el.type === 'number') { const mn = +(el.min || 0), mx = +(el.max || 100), v = +el.value; const nv = Math.min(mx, v + (mx - mn) / 20); setVal.call(el, String(nv)); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return 'set ' + nv; }
       el.click(); return 'clicked'; })()""" % i
     res = c.eval_async(use)
-    time.sleep(0.45)
+    # Preview renders a blend offline before it flips to Stop, so give it longer than a plain toggle
+    time.sleep(1.6 if 'review' in ctl['label'] else 0.45)
     after = c.eval_async(SNAP % i)
-    rows.append({'i': i, **ctl, 'use': res, 'changed': before != after})
+    rows.append({'i': i, **ctl, 'use': res, 'changed': before != after, 'secs': round(time.time() - _t0, 1)})
     print(json.dumps(rows[-1]))
 
 dead = [r for r in rows if r['use'] not in ('disabled', 'missing', 'single-option') and not r['changed']]

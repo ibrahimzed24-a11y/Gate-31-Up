@@ -957,3 +957,22 @@ Set key / Transition shape / Transition length / Beat jump size - the first and 
 now change); the shape and length selects are consumed when Start is pressed, which the walk does not press.
 
 No dead control found in Live. Studio is not finished.
+
+## 10 Dec 23:05 - Studio control walk, and a set that cannot be built
+
+Studio shell, 390x844, real clicks, two tracks loaded (`dead-controls.py studio`, `TRACKS=1 NOLOAD=1`): controls 0-16
+and 17-31 swept. Everything usable changes something except the timeline zoom pair (`Zoom out` / `Zoom in`, aria-labels
+of the `.g-tzoom` group), which is inert because no set has been built, so there is no timeline for it to zoom.
+
+Three instrument faults were found on the way and are fixed in the harness: React swallows a plain value assignment plus
+a change event (selects and sliders now go through the prototype setter); the snapshot ignored `aria-label` and `title`
+(Beat jump size looked dead when it only rewrites the jump buttons' labels); and the snapshot ignored structure and
+geometry, so a collapsing panel and a zooming timeline both read as "no change" (now a class-name hash plus node count
+and the widest client and scroll widths).
+
+**AUTO SET cannot be reached with these tracks.** `pendingAnalysis` (`src/components/ArrangerView.tsx:499`) counts a
+track as still analysing while `keyConf === undefined`, and a gridless tone never gets a key, so the button stays
+disabled and reads "ANALYSING n" indefinitely, with no override. Confirmed by probe: two 20 s tones loaded, the button
+still `AUTO SET [disabled]` after 25 s. Real music normally returns a key, so this bites only on material whose key
+cannot be detected, but when it does there is no way to build a set at all. Not fixed: whether AUTO SET may proceed
+without a key is a product call (harmonic protection is what the gate is for).
