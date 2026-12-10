@@ -17,6 +17,8 @@ class Rec extends AudioWorkletProcessor {
 registerProcessor('gate-recorder', Rec);`;
 
 /** Encode interleaved channel data as a PCM WAV blob (16-bit default, 24-bit for exports; pure; unit-tested). */
+const fin = (x: number) => (Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0); // non-finite samples become silence, not full scale
+
 export function encodeWav(channels: Float32Array[], sampleRate: number, bitDepth: 16 | 24 = 16): Blob {
     const chs = Math.max(1, Math.min(2, channels.length));
     const frames = channels[0] ? channels[0].length : 0;
@@ -33,12 +35,12 @@ export function encodeWav(channels: Float32Array[], sampleRate: number, bitDepth
     const l = channels[0], r = channels[chs - 1];
     for (let i = 0; i < frames; i++) {
         if (bitDepth === 24) {
-            const x = Math.round(Math.max(-1, Math.min(1, l[i])) * 8388607);
+            const x = Math.round(fin(l[i]) * 8388607);
             v.setUint8(o, x & 0xff); v.setUint8(o + 1, (x >> 8) & 0xff); v.setUint8(o + 2, (x >> 16) & 0xff); o += 3;
-            if (chs === 2) { const y = Math.round(Math.max(-1, Math.min(1, r[i])) * 8388607); v.setUint8(o, y & 0xff); v.setUint8(o + 1, (y >> 8) & 0xff); v.setUint8(o + 2, (y >> 16) & 0xff); o += 3; }
+            if (chs === 2) { const y = Math.round(fin(r[i]) * 8388607); v.setUint8(o, y & 0xff); v.setUint8(o + 1, (y >> 8) & 0xff); v.setUint8(o + 2, (y >> 16) & 0xff); o += 3; }
         } else {
-            const x = Math.max(-1, Math.min(1, l[i])); v.setInt16(o, Math.round(x * 32767), true); o += 2;
-            if (chs === 2) { const y = Math.max(-1, Math.min(1, r[i])); v.setInt16(o, Math.round(y * 32767), true); o += 2; }
+            const x = fin(l[i]); v.setInt16(o, Math.round(x * 32767), true); o += 2;
+            if (chs === 2) { const y = fin(r[i]); v.setInt16(o, Math.round(y * 32767), true); o += 2; }
         }
     }
     return new Blob([buf], { type: 'audio/wav' });
