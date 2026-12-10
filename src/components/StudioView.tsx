@@ -20,7 +20,7 @@ import {
     FX_DEFS, FxSlot, FxType, applyMacros, macroF, Macros,
 } from '../engine/studio';
 import { stretchPoolSize, type LaneKey } from '../engine/studio';
-import { buildSet, renderSetWav, planSet } from '../engine/arranger';
+import { buildSet, renderSetWav, planSet, mixLine, exportPeakLine } from '../engine/arranger';
 
 export interface StudioItem { meta: TrackMeta; file?: File; demo?: 'house' | 'techno' }
 
@@ -342,7 +342,7 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
             const u = URL.createObjectURL(r.blob); const l = document.createElement('a');
             l.href = u; l.download = 'gate31-studio-' + effSpec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.wav'; l.click();
             setTimeout(() => URL.revokeObjectURL(u), 5000);
-            setStatus(`Mix exported (${fmt(r.seconds)}, WAV 24-bit 48 kHz).`);
+            setStatus(`${mixLine(r.mixSeconds, r.seconds)} ${exportPeakLine(r.truePeakDb)}`);
         } catch { setStatus('Export failed in this browser.'); }
         setBusy('');
     };

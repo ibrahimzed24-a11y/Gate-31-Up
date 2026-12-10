@@ -485,8 +485,8 @@ export function automate(a: BuiltTrack, b: BuiltTrack, spec: TransitionSpec, tl:
     scheduleLane(b.filt.frequency, tl, spec, spec.curves.filter, filterHzB, { pre: 0, post: 0, t0 });
 }
 
-/** render the whole mix offline and return it as a 16-bit WAV blob (this is the export path) */
-export async function renderMixWav(sampleRate: number, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer; truePeakDb: number }> {
+/** render the whole mix offline and return it as a 24-bit WAV blob, with its true peak and the mix length it used (this is the export path) */
+export async function renderMixWav(sampleRate: number, A: StudioTrack, B: StudioTrack, spec: TransitionSpec, stretchFn: ((c: BaseAudioContext, o?: AudioWorkletNodeOptions) => Promise<unknown>) | null): Promise<{ blob: Blob; seconds: number; buffer: AudioBuffer; truePeakDb: number; mixSeconds: number }> {
     const tl = correctedTimeline(spec, A, B);
     const padStart = 0.05, padEnd = 0.25;
     const seconds = padStart + tl.duration + padEnd;
@@ -502,7 +502,7 @@ export async function renderMixWav(sampleRate: number, A: StudioTrack, B: Studio
     await buildMix(ctx, A, B, spec, dest, stretchFn, padStart);
     const buffer = await ctx.startRendering();
     const chs = [buffer.getChannelData(0), buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)];
-    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer, truePeakDb: truePeakDb(buffer) };
+    return { blob: encodeWav(chs, sampleRate, 24), seconds: buffer.duration, buffer, truePeakDb: truePeakDb(buffer), mixSeconds: tl.duration };
 }
 
 // ---- transition presets (the shape, not the tracks): saved on this device ----

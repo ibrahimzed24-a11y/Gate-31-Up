@@ -345,13 +345,23 @@ export async function renderSetWav(
 }
 
 const fmtClock = (s: number) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
+/** The tail a file carries past the end of the music, named rather than added silently. */
+const tailText = (fileSeconds: number, musicSeconds: number): string => {
+    const tail = Math.max(0, fileSeconds - musicSeconds);
+    return tail >= 0.05 ? `, plus ${tail.toFixed(2)} s of tail for effects` : '';
+};
+
 /** What the set export reports. The number is the set's own length, the same one the timeline shows, and the tail the
  *  file carries for delay and reverb rings is named rather than added silently (that tail is padStart + padEnd in
  *  renderSetWav). Without this the timeline said 2:55 and the export said 2:56 for the same set. */
 export function exportLine(setSeconds: number, fileSeconds: number, tracks: number): string {
-    const tail = Math.max(0, fileSeconds - setSeconds);
-    const tailTxt = tail >= 0.05 ? `, plus ${tail.toFixed(2)} s of tail for effects` : '';
-    return `Set exported (${fmtClock(setSeconds)} of set, ${tracks} tracks, WAV 24-bit 48 kHz${tailTxt}).`;
+    return `Set exported (${fmtClock(setSeconds)} of set, ${tracks} tracks, WAV 24-bit 48 kHz${tailText(fileSeconds, setSeconds)}).`;
+}
+
+/** The single-mix export's line, the same shape as exportLine: the mix's own length, the tail named, then the peak.
+ *  mixSeconds comes back from renderMixWav, so the number is the one that was rendered, not a second guess at it. */
+export function mixLine(mixSeconds: number, fileSeconds: number): string {
+    return `Mix exported (${fmtClock(mixSeconds)} of mix, WAV 24-bit 48 kHz${tailText(fileSeconds, mixSeconds)}).`;
 }
 
 /** The peak check on every export, in one line. A file above -1 dBTP has no room left for the converter or codec
