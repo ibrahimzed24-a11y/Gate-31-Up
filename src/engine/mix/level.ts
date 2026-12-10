@@ -57,3 +57,26 @@ export function predictedLevelX(c: MixCurves, A: BeatBands, B: BeatBands, C: Cro
     }
     return out;
 }
+
+
+/** Per-beat band power for a whole track at rate 1, computed once and sliced per candidate window (ranking only: the exact render still uses pairBands).
+ *  Same filters as the renderer, so a window slice is the same measurement pairBands makes, minus the tempo-resampling shift. */
+export function beatBands(x: Float32Array, sampleRate: number, beatSamples: number): BeatBands {
+    const aL = 1 - Math.exp(-2 * Math.PI * 575 / sampleRate), aH = 1 - Math.exp(-2 * Math.PI * Math.min(4000, sampleRate * 0.45) / sampleRate);
+    const n = Math.max(0, Math.floor(x.length / beatSamples)), low = new Array<number>(n).fill(0), mid = new Array<number>(n).fill(0), high = new Array<number>(n).fill(0), cnt = new Array<number>(n).fill(0);
+    let l1 = 0, l2 = 0, l3 = 0, l4 = 0, h1 = 0, h2 = 0;
+    for (let i = 0; i < x.length; i++) {
+        const k = Math.min(n - 1, Math.floor(i / beatSamples)); if (k < 0) break;
+        const s = x[i];
+        l1 += aL * (s - l1); l2 += aL * (l1 - l2); l3 += aL * (l2 - l3); l4 += aL * (l3 - l4); h1 += aH * (s - h1); h2 += aH * (h1 - h2);
+        const hp = s - h2, md = s - l4 - hp;
+        low[k] += l4 * l4; high[k] += hp * hp; mid[k] += md * md; cnt[k]++;
+    }
+    for (let k = 0; k < n; k++) { const c = cnt[k] || 1; low[k] /= c; mid[k] /= c; high[k] /= c; }
+    return { low, mid, high };
+}
+/** the 256 beats of a window from a whole-track cache */
+export function sliceBands(b: BeatBands, fromBeat: number, n = MIX_BEATS): BeatBands {
+    const at = (v: number[]) => Array.from({ length: n }, (_, i) => v[Math.min(v.length - 1, Math.max(0, fromBeat + i))] ?? 0);
+    return { low: at(b.low), mid: at(b.mid), high: at(b.high) };
+}
