@@ -904,3 +904,32 @@ window.onerror.
 Cause: the Live preset list was read from localStorage during the first render (`useState(() => livePresetShapes())`),
 so the server HTML and the first client render disagreed whenever a preset existed. It now starts empty and loads the
 list in an effect.
+
+## 10 Dec 15:25 - play-path hand-over: the level hole is closed (all rates)
+
+`tests/browser/play-handover.py` presses play at a non-100% tempo with key lock on, records the master output in
+256-frame blocks through the moment the plain player hands over to the stretch engine, and reports the lowest block
+against the steady level. `RATE=1.05 python3 tests/browser/play-handover.py` (dev server :3000, headless Chrome :9223).
+
+| Build | Rate | First sound | Lowest block / steady | Reading |
+| --- | --- | --- | --- | --- |
+| 70aed4b (8 ms fade before the join) | 1.05 | 6-17 ms | 0.123 (-4.9 dB), then 0.30 (+2.9 dB) for ~80 ms | open defect: audible dip and bump at every press |
+| 60 ms cosine fade across the join | 1.05 | 9 ms | 0.106 (-6.1 dB) | worse: the two paths cancel |
+| inverse-ramp fade (plain player tracks the stretch ramp) | 1.05 | 9 ms | 0.077 (-8.9 dB) | worse again: antiphase cancellation |
+| shipped: stretch gated during its ramp, 4 ms crossfade at full level | 1.05 | 15 ms | 0.2148 / 0.2152 = **0.998 (-0.02 dB)** | flat |
+| same, other tempos | 0.95 | 9 ms | 0.999 | flat |
+| same, other tempos | 1.50 | 9 ms | 0.997 | flat |
+
+Cause and fix: the stretch engine's own output is silent for ~45 ms after it is scheduled and only reaches full level
+~105 ms after that (measured by muting the plain player: `stretch-env` variant of the same harness). Overlapping the
+two paths to cover that ramp cannot work - they carry the same material, so they cancel, which is why every fade tried
+inside the ramp measured worse than the one before it. The fix holds the stretch path silent (`stG`) while it ramps,
+lets the plain player cover the ramp at full level, and crossfades over 4 ms once the stretch is at full level. The
+stretch is also started 90 ms earlier so its ramp happens before the press would have been heard; its content stays
+aligned with the plain player, so nothing moves. The plan is a pure function (`src/engine/handover.ts`,
+`src/engine/handover.test.ts`, 5 tests) so the timing invariant - the crossfade never starts inside the ramp - fails a
+test if it is changed.
+
+Not measured: the ear. The tone is synthetic and nothing here has been listened to. What remains open on the play path
+is the pitch of the cover: for the ~190 ms the plain player covers, the track is heard at its played rate without key
+lock (up to about 0.8 of a semitone at 5%), then snaps to the key-locked pitch at the hand-over.

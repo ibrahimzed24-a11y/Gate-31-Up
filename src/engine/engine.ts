@@ -1,6 +1,7 @@
 import { driftInit, driftStep, type DriftState } from './mix/drift';
 import { keyDeltaSemis } from './setkey';
 import { playStartPos } from './playpos';
+import { handoverPlan } from './handover';
 import { clampParamTimes } from './safeparam';
 import { phrasePoints } from './autocue';
 import { syncGridToConstant } from './gridedit';
@@ -474,7 +475,7 @@ export class Deck {
     phraseHide(bar: number) { const m = this.meta; if (!m) return; m.phraseOff = [...new Set([...(m.phraseOff || []), bar])]; this.e.onMeta?.(m); }
     phraseRestore() { const m = this.meta; if (!m || !m.phraseOff?.length) return; m.phraseOff = []; this.e.onMeta?.(m); }
     private saveCue(i: number) { const m = this.meta; if (!m) return; m.hotcues = { ...(m.hotcues || {}), [String(i)]: this.cues[i] }; this.e.onMeta?.(m); }
-    private stopSrc() { if (this.braking) { this.braking = null; if (this.brakeT) { clearTimeout(this.brakeT); this.brakeT = null; } } if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
+    private stopSrc() { if (this.braking) { this.braking = null; if (this.brakeT) { clearTimeout(this.brakeT); this.brakeT = null; } } if (this.stActive) { this.stActive = false; if (this.stEnd) { clearTimeout(this.stEnd); this.stEnd = null; } try { this.st.stop(); } catch { /* */ } if (this.stG) { const g = this.stG.gain; try { g.cancelScheduledValues(this.e.ctx.currentTime); g.setValueAtTime(1, this.e.ctx.currentTime); } catch { /* */ } } } if (this.src) { this.src.onended = null; try { this.src.stop(); } catch { /* */ } this.src.disconnect(); this.src = null; } }
     // ---- Phase 2: grid corrections (saved with the track; the analyzer's own values are kept for Reset)
     private taps: number[] = [];
     editGrid(op: 'half' | 'double' | 'bar' | 'first' | 'shift-' | 'shift+' | 'tap' | 'reset'): string {
@@ -499,9 +500,9 @@ export class Deck {
     shifter: AudioWorkletNode | null = null; trimG!: GainNode; kd!: GainNode; kw!: GainNode; trimDb = 0;
     setTrim(db: number) { this.trimDb = db; this.trimG.gain.setTargetAtTime(Math.pow(10, db / 20), this.e.ctx.currentTime, 0.01); }
     private touched = false; private pend = 0; private pt: ReturnType<typeof setTimeout> | null = null; private bt: ReturnType<typeof setTimeout> | null = null;
-    st: any = null; stActive = false; private stEnd: ReturnType<typeof setTimeout> | null = null; private stLoaded: AudioBuffer | null = null;
+    st: any = null; stActive = false; private stEnd: ReturnType<typeof setTimeout> | null = null; private stLoaded: AudioBuffer | null = null; stG: GainNode | null = null;
     /** high quality time-stretch / key-lock engine (Signalsmith Stretch, MIT) */
-    async initStretch() { if (this.st || !this.e.stretchFn) return; this.st = await this.e.stretchFn(this.e.ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.st.connect(this.trimG); this.loadStretch(); }
+    async initStretch() { if (this.st || !this.e.stretchFn) return; this.st = await this.e.stretchFn(this.e.ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.stG = this.e.ctx.createGain(); this.st.connect(this.stG); this.stG.connect(this.trimG); this.loadStretch(); }
     loadStretch() { if (!this.st || this.stLoaded === this.buffer) return; void this.st.dropBuffers(); this.stLoaded = this.buffer; const b = this.buffer; if (!b) return; const L = b.getChannelData(0).slice(), R = (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice(); void this.st.addBuffers([L, R], [L.buffer, R.buffer]); }
     /** semitones to shift this deck's track into the set key (0 when off or key unknown) */
     keySemis(): number { if (!this.e.setKey || !this.meta) return 0; return keyDeltaSemis(this.meta.camelot, this.e.setKey) ?? 0; }
@@ -572,18 +573,25 @@ export class Deck {
             // engine when its output arrives: the plain player's position at that moment is exactly the stretch input, so the
             // join is seamless and the playhead (anchorTime/anchorPos below) stays audible-true throughout.
             const now = this.e.ctx.currentTime, Lw = STRETCH_INPUT_LATENCY / this.rate;
-            const o: Record<string, unknown> = { output: now + Lw, active: true, input: Math.min(this.anchorPos + Lw * this.rate, this.buffer.duration - 0.001), rate: this.rate, semitones: this.stSemis(), tonalityHz: 14000, loopStart: 0, loopEnd: 0 };
+            // Where the stretch starts and when the plain player hands over (see ./handover.ts for why it is planned this way)
+            const ho = handoverPlan(now, Lw, this.rate, this.anchorPos, this.buffer.duration);
+            const o: Record<string, unknown> = { output: ho.outAt, active: true, input: ho.input, rate: this.rate, semitones: this.stSemis(), tonalityHz: 14000, loopStart: 0, loopEnd: 0 };
             if (this.loop.on) { o.loopStart = this.loop.start; o.loopEnd = this.loop.end; }
-            // The two paths must not overlap: both playing the same material for even 50 ms beat against each other
-            // (measured +5.8 dB / -4.5 dB on a steady tone). Fade the plain player out over the last 8 ms before the
-            // stretch output arrives, then stop it.
             const pre = this.e.ctx.createBufferSource(); pre.buffer = this.buffer; pre.playbackRate.value = this.rate;
             const preG = this.e.ctx.createGain();
             pre.connect(preG); preG.connect(this.kd);
             pre.start(now, Math.min(this.anchorPos, this.buffer.duration - 0.001));
-            preG.gain.setValueAtTime(1, Math.max(0, now + Lw - 0.008));
-            preG.gain.linearRampToValueAtTime(0, now + Lw);
-            try { pre.stop(now + Lw + 0.002); } catch { /* */ }
+            // The stretch path is held silent by stG while it ramps, the plain player covers that ramp at full level, and
+            // the hand-over is a 4 ms crossfade once the stretch is at full level (short enough not to comb).
+            preG.gain.setValueAtTime(1, ho.handOver);
+            preG.gain.linearRampToValueAtTime(0, ho.fadeEnd);
+            try { pre.stop(ho.fadeEnd + 0.004); } catch { /* */ }
+            if (this.stG) {
+                const g = this.stG.gain;
+                g.cancelScheduledValues(now); g.setValueAtTime(0, now);
+                g.setValueAtTime(0, ho.handOver); g.linearRampToValueAtTime(1, ho.fadeEnd);
+            }
+            (this as unknown as Record<string, unknown>).__preGain = preG; // test hook: lets a harness silence the hand-over path
             this.st.schedule(o); this.stActive = true;
             this.anchorTime = now;
             this.armEnd();
