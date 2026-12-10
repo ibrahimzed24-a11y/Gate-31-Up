@@ -933,3 +933,27 @@ test if it is changed.
 Not measured: the ear. The tone is synthetic and nothing here has been listened to. What remains open on the play path
 is the pitch of the cover: for the ~190 ms the plain player covers, the track is heard at its played rate without key
 lock (up to about 0.8 of a semitone at 5%), then snaps to the key-locked pitch at the hand-over.
+
+## 10 Dec 20:55 - dead-control walk (Live, 390x844, real clicks)
+
+`tests/browser/dead-controls.py` uses one control at a time and compares three things before and after: the page text,
+every other control's class/aria/title/disabled/selected value, and what the engine reports (deck playing, playhead,
+transition phase, status line). The control's own value is excluded, so a select that changes only itself reads as
+NO-CHANGE. `tests/browser/walk-slice.sh <view> <from> <to>` starts the dev server and headless Chrome for one slice.
+
+Two instrument faults were found and fixed before the numbers meant anything: React swallows a plain `el.value = x`
+plus `change` (it keeps its own value tracker), so selects and sliders are driven through the prototype value setter;
+and the snapshot first ignored `aria-label` and `title`, which made Beat jump size look dead when it only rewrites the
+jump buttons' labels.
+
+| View | Controls | Result |
+| --- | --- | --- |
+| Live, no track loaded | 60 | 27 usable, 6 no-change |
+| Live, two tracks loaded (re-run of the suspects) | 61 | VOL, FX amount, both zooms, MASTER, headphone volume all change |
+| Studio | 32 | swept to 16, then the session window closed - unfinished |
+
+The six Live no-change rows, each with its reason: LIVE (that tab is already open), Deck A (already the selected deck),
+Set key / Transition shape / Transition length / Beat jump size - the first and last were instrument faults (fixed, both
+now change); the shape and length selects are consumed when Start is pressed, which the walk does not press.
+
+No dead control found in Live. Studio is not finished.
