@@ -566,12 +566,32 @@ export class Deck {
     private startSrc() {
         if (!this.buffer) return;
         if (this.useStretch()) {
-            // the stretch path emits its first sample about STRETCH_INPUT_LATENCY/rate after schedule();
-            // anchor the playhead at the moment the requested position actually sounds, so pos() stays audible-true
-            const Lw = STRETCH_INPUT_LATENCY / this.rate, at = this.e.ctx.currentTime + Lw;
-            const o: Record<string, unknown> = { output: at, active: true, input: Math.min(this.anchorPos, this.buffer.duration - 0.001), rate: this.rate, semitones: this.stSemis(), tonalityHz: 14000, loopStart: 0, loopEnd: 0 };
+            // The stretch engine emits its first sample STRETCH_INPUT_LATENCY of source audio after schedule(), so scheduling
+            // it at the press alone put the sound 150-160 ms late (measured, tests/browser/play-latency.py). Start the plain
+            // player on the same buffer at the same position NOW so the press is heard at once, and hand over to the stretch
+            // engine when its output arrives: the plain player's position at that moment is exactly the stretch input, so the
+            // join is seamless and the playhead (anchorTime/anchorPos below) stays audible-true throughout.
+            const now = this.e.ctx.currentTime, Lw = STRETCH_INPUT_LATENCY / this.rate;
+            const o: Record<string, unknown> = { output: now + Lw, active: true, input: Math.min(this.anchorPos + Lw * this.rate, this.buffer.duration - 0.001), rate: this.rate, semitones: this.stSemis(), tonalityHz: 14000, loopStart: 0, loopEnd: 0 };
             if (this.loop.on) { o.loopStart = this.loop.start; o.loopEnd = this.loop.end; }
-            this.st.schedule(o); this.stActive = true; this.anchorTime = at; this.armEnd(); return;
+            // The two paths must not overlap: both playing the same material for even 50 ms beat against each other
+            // (measured +5.8 dB / -4.5 dB on a steady tone). Fade the plain player out over the last 8 ms before the
+            // stretch output arrives, then stop it.
+            const pre = this.e.ctx.createBufferSource(); pre.buffer = this.buffer; pre.playbackRate.value = this.rate;
+            const preG = this.e.ctx.createGain();
+            pre.connect(preG); preG.connect(this.kd);
+            pre.start(now, Math.min(this.anchorPos, this.buffer.duration - 0.001));
+            preG.gain.setValueAtTime(1, Math.max(0, now + Lw - 0.008));
+            preG.gain.linearRampToValueAtTime(0, now + Lw);
+            try { pre.stop(now + Lw + 0.002); } catch { /* */ }
+            this.st.schedule(o); this.stActive = true;
+            this.anchorTime = now;
+            this.armEnd();
+            const old = this.src; this.src = null;
+            if (old && old !== pre) { old.onended = null; try { old.stop(now + 0.002); } catch { /* */ } }
+            this.src = pre;
+            pre.onended = () => { if (this.src === pre) { this.src = null; try { pre.disconnect(); preG.disconnect(); } catch { /* */ } } };
+            return;
         }
         const s = this.e.ctx.createBufferSource(); s.buffer = this.buffer; s.playbackRate.value = this.rate;
         if (this.loop.on) { s.loop = true; s.loopStart = this.loop.start; s.loopEnd = this.loop.end; }

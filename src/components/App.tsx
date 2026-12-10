@@ -457,7 +457,11 @@ export function App() {
     /** the Studio transition carried over by OPEN IN LIVE, offered in the shape list next to the built-in presets */
     const [studioShape, setStudioShape] = useState<LiveShape | null>(null);
     /** transitions saved on this device (Studio's store), listed next to the built-in shapes */
-    const [savedShapes, setSavedShapes] = useState<LiveShape[]>(() => livePresetShapes());
+    /** transitions saved on this device (Studio's store). Read after mount, never during the first render: the store lives
+     *  in localStorage, which the server cannot see, and reading it there makes the server HTML and the first client render
+     *  disagree (React hydration error #418 on every load once a preset exists). */
+    const [savedShapes, setSavedShapes] = useState<LiveShape[]>([]);
+    useEffect(() => { setSavedShapes(livePresetShapes()); }, []);
     const liveShapes = [...(studioShape ? [studioShape] : []), ...savedShapes, ...builtinShapes()];
     const savedNames = new Set(savedShapes.map((sh) => sh.name));
     /** true when the length select applies: a named shape brings its own length, so the control is disabled then */

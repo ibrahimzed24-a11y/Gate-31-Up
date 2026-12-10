@@ -850,3 +850,57 @@ Browser run (`tests/browser/live-preset-delete.py`, 390x844, real clicks, no aud
 Not yet captured: a screenshot of the Studio card itself. The Live row is captured
 (`/downloads/live-preset-delete-row.png`); the Studio card is verified through the DOM assertions above and the store
 emptying, and its picture is owed.
+
+## 10 Dec 15:00 - play latency with key lock on, and the handover that removes it (SYNTHETIC, 44.1 kHz, 390x844)
+
+`tests/browser/play-latency.py`. A generated click track on deck A, a ScriptProcessor probe (256 samples, 5.8 ms per
+block at 44.1 kHz) on the master, and the time from the play command to the first block above the noise floor.
+
+Before (main at 2c9fb07):
+
+| Case | First sound after the press |
+| --- | --- |
+| key lock on, rate 1.00 (no stretch) | 12 ms |
+| key lock on, rate 1.05 (stretch) | 151 ms |
+| key lock off, rate 1.05 (plain player) | 12 ms |
+| key lock on, rate 0.95 (stretch) | 160 ms |
+
+That is the defect the audit named: with key lock on and the deck off its native tempo, the press is heard about a
+seventh of a second late, because the stretch engine's first output sample arrives that late.
+
+After: `startSrc` starts the plain player on the same buffer at the same position immediately and hands over to the
+stretch engine when its output arrives, so the press is heard at once and the key-locked path takes over a sixth of a
+second later.
+
+| Case | Before | After |
+| --- | --- | --- |
+| key lock on, rate 1.00 | 12 ms | 12-15 ms |
+| key lock on, rate 1.05 | 151 ms | 9 ms |
+| key lock off, rate 1.05 | 12 ms | 9-12 ms |
+| key lock on, rate 0.95 | 160 ms | 12-15 ms |
+
+Handover, measured on a steady 440 Hz tone (a click track cannot tell a dropout from the silence between clicks): first
+sound 6-17 ms after the press; the playhead advances at 1.050 across the join (pos 6.021 at 20 ms, 6.631 at 601 ms,
+mean rate 1.050) with no jump; the plain player is released and the stretch engine is the active path afterwards.
+
+Open, measured and not yet fixed: across the handover the level is not flat. On the steady tone the master holds 0.215,
+then for about 80 ms around the join it dips to 0.123 (-4.9 dB) and rises to 0.30 (+2.9 dB) before settling back to
+0.215. Two causes, both visible in the series: the plain player and the stretch engine overlap for about 20 ms with
+incoherent phase (they beat against each other), and the stretch engine's own output ramps up over its first ~40 ms.
+The 8 ms fade-out on the plain player bounds the overlap but does not remove the beating. Smoothing this is the next
+change on this path; it is a level wobble of a few dB for under a tenth of a second at every key-locked start, not a
+dropout.
+
+## 10 Dec 14:50 - hydration error #418 fixed (production 2c9fb07, console capture)
+
+`tests/browser/hydration-check.py <url>` seeds a saved transition, reloads, and prints every console error and
+window.onerror.
+
+| Build | Console errors on a load with a saved transition |
+| --- | --- |
+| Production, 2c9fb07 | one: "Minified React error #418" (hydration mismatch), and the preset was still listed afterwards |
+| Local, with the fix | none, and the preset still appears in the shape select |
+
+Cause: the Live preset list was read from localStorage during the first render (`useState(() => livePresetShapes())`),
+so the server HTML and the first client render disagreed whenever a preset existed. It now starts empty and loads the
+list in an effect.
