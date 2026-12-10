@@ -786,3 +786,37 @@ rows are covered on the same commit locally; the live check covers that the cont
 
 Also recorded: the production bundle does not expose `window.__g31` (a local harness hit "Cannot read properties of
 undefined (reading 'init')" against it), so any live measurement has to go through the UI, not the engine object.
+
+## 10 Dec 03:47 - P5: the join runs the transition the set shows, and editing it changes the render by the same amount (SYNTHETIC)
+
+`tests/browser/p5-join-curve.py`. Two generated decks of 100 s at 124 bpm, each a kick-only beat grid plus one steady
+tone in the HIGH EQ band: 6 kHz on A, 9 kHz on B, nothing else up there. The join spec is written into the saved set
+(the same `gate31.arranger.set.v1` the Studio editor writes), the set is exported through the app's own EXPORT SET
+button, and the exported WAV is measured with a Goertzel at both tone frequencies per 0.125 s frame. The design being
+tested is `studio.ts:219`: gains are constant, the bands carry the move, A's band gets `swapCut(x)` and B's
+`swapCut(1-x)` where x is the join's xfade curve. Run twice with two different xfade curves.
+
+Join under test: masterBpm 124, startBeatA 64 (so the blend starts 31.02 s into the file: 0.05 s pad + 64 beats at
+0.4839 s), lengthBeats 16 (7.74 s), no FX slots, Vocal Out off, loudness match off. Exported file: 37,949,156 bytes,
+24-bit stereo 48 kHz, 131.768 s, for a set of two 100 s tracks.
+
+| What | Linear xfade | S-curve xfade |
+| --- | --- | --- |
+| Worst |measured - designed| in the blend interior, A's tone | 0.58 dB | 0.58 dB |
+| Worst |measured - designed|, B's tone | 1.01 dB | 0.88 dB |
+| RMS error, A / B (15 frames at 0.5 s across x 0.03-0.97) | 0.26 / 0.30 dB | 0.23 / 0.28 dB |
+| B's tone before the window / at the window start | -74.1 dB (file noise floor, deck B silent) / -40.1 dB against -40.0 designed | -74.1 dB / -41.5 dB against -40.0 designed |
+| Designed difference between the two curves, worst point | A 1.49 dB, B 17.53 dB | |
+| Measured change between the two renders against that designed change | A 0.19 dB, B 0.86 dB off | |
+
+So a join does run the transition the set shows: the rendered high band follows the spec's curve to within about 1 dB
+worst case and 0.3 dB RMS, and the blend opens exactly at the beat the spec names. And editing the curve changes the
+render by the amount the edit asks for: the two curves are 17.5 dB apart on B's side at the widest point, and the
+rendered difference lands within 0.86 dB of the designed difference.
+
+Scope, stated rather than implied: this measures the HIGH band only (two tones at 6 and 9 kHz). The spec sets the low
+and mid bands to the same curve, and the code schedules all three lanes from the same spec, but the low and mid bands
+were not independently measured. A tone low enough to sit fully inside the low shelf (corner 250 Hz) would collide with
+the kick the beat analysis needs, and a tone at a mid-band frequency would pick up only part of the nominal shelf gain,
+which would read as an error that is the filter's shape rather than the engine's. That row stays open. Synthetic
+material throughout; nothing here was heard.
