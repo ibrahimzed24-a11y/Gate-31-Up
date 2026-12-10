@@ -354,6 +354,17 @@ export function exportLine(setSeconds: number, fileSeconds: number, tracks: numb
     return `Set exported (${fmtClock(setSeconds)} of set, ${tracks} tracks, WAV 24-bit 48 kHz${tailTxt}).`;
 }
 
+/** The peak check on every export, in one line. A file above -1 dBTP has no room left for the converter or codec
+ *  that plays it next, so the export says so instead of leaving it for the ear to find. */
+export const TP_CEILING_DB = -1;
+export function exportPeakLine(truePeakDb: number, ceilingDb: number = TP_CEILING_DB): string {
+    if (!Number.isFinite(truePeakDb)) return 'True peak could not be measured.';
+    const v = truePeakDb.toFixed(1);
+    return truePeakDb > ceilingDb
+        ? `True peak ${v} dBTP, above the ${ceilingDb} dBTP ceiling: this file can clip on playback or when it is converted.`
+        : `True peak ${v} dBTP, under the ${ceilingDb} dBTP ceiling.`;
+}
+
 // ---- set persistence (this device) -------------------------------------------
 
 export interface ArrangerSet { name: string; trackIds: string[]; joins: TransitionSpec[] }
