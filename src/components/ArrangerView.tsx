@@ -11,7 +11,7 @@ import { phaseReport, alignText } from '../engine/phaseoffline';
 import { CHAINS, applyChain, suggestChain, autoChainOn } from '../engine/chains';
 import { shapeFor } from '../engine/seamless';
 import { auditSet } from '../knowledge/audit';
-import { asTrack, trust, orderSet, setBpmFromFirst, pairReason, pairTransition, openerChoices, bigStretches, MAX_STRETCH_PCT } from '../engine/autoset';
+import { analysisGate, asTrack, trust, orderSet, setBpmFromFirst, pairReason, pairTransition, openerChoices, bigStretches, MAX_STRETCH_PCT } from '../engine/autoset';
 import React, { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { bandLevel, shortJoinNote } from './arrangerDraw';
 import { GenrePanel, GridPanel, CuePanel, PlanPanel } from './panels/Panels';
@@ -495,8 +495,10 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
         const sc = scrollRef.current; if (!sc) return;
         const mid = (plan.joinStart[k] + plan.joinEnd[k]) / 2 * pps; sc.scrollLeft = Math.max(0, mid - sc.clientWidth / 2);
     }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
-    /** AUTO SET runs only after full analysis: key checked, beat grid with the drum check done (or tried and failed) */
-    const pendingAnalysis = metas.filter((m) => m.keyConf === undefined || (!m.grid && !m.gridFailed) || (!!m.grid && !m.grid.drum_spans)).length;
+    /** AUTO SET waits for the beat analysis only (a grid with the drum check done, or a grid that was tried and failed).
+     *  A track whose key could not be detected does not block it: no pitch shift can be chosen without a key, so harmonic
+     *  protection is off for any pair that involves that track, and the row says so rather than hiding the button. */
+    const { pendingBeats: pendingAnalysis, noKey } = analysisGate(metas);
     const [autoRep, setAutoRep] = useState<{ lines: string[]; bpm: number } | null>(null);
     /** AUTO SET: order the tracks, set the tempo from the opener, pick a transition for every pair. One undo step. */
     const autoSet = () => {
@@ -602,7 +604,7 @@ export function ArrangerView({ loops, active = true, engine, items, demoBufs, se
             <span className="g-sp" />
             <div className="g-tzoom" role="group" aria-label="Timeline zoom"><button type="button" className="g-step" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button><span className="g-ptitle">ZOOM</span><button type="button" className="g-step" aria-label="Zoom in" disabled={zoom >= 80} onClick={() => setZoom((z) => Math.min(80, z * 1.5))}>+</button>
                 <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} title={follow ? 'The view follows the music. Scroll sideways to look around.' : 'Free view. Press to jump back to the music.'} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button></div>
-            <button type="button" className="g-btn tiny g-autoset accent" disabled={metas.length < 2 || pendingAnalysis > 0} title={pendingAnalysis > 0 ? `Still analysing ${pendingAnalysis} track${pendingAnalysis > 1 ? 's' : ''} (tempo, beats, key). AUTO SET waits until every track is analysed.` : "Puts the tracks in a good order, sets the tempo from the first track and picks a transition for every pair. You can undo it."} onClick={autoSet}>{pendingAnalysis > 0 ? `ANALYSING ${pendingAnalysis}` : 'AUTO SET'}</button>
+            <button type="button" className="g-btn tiny g-autoset accent" disabled={metas.length < 2 || pendingAnalysis > 0} title={pendingAnalysis > 0 ? `Still analysing ${pendingAnalysis} track${pendingAnalysis > 1 ? 's' : ''} (tempo and beats). AUTO SET waits until every track has been analysed.` : noKey > 0 ? `${noKey} of ${metas.length} tracks have no detected key. AUTO SET can still run, but no pitch shift can be chosen for those, so harmonic protection is off for any pair that involves ${noKey > 1 ? 'them' : 'it'}.` : "Puts the tracks in a good order, sets the tempo from the first track and picks a transition for every pair. You can undo it."} onClick={autoSet}>{pendingAnalysis > 0 ? `ANALYSING ${pendingAnalysis}` : 'AUTO SET'}</button>{noKey > 0 && pendingAnalysis === 0 && <small className="g-warn" role="note" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }}>No key detected on {noKey} of {metas.length} tracks: AUTO SET will run, but harmonic protection is off for any pair that involves {noKey > 1 ? 'them' : 'it'}.</small>}
             <button type="button" className="g-btn tiny g-libtoggle" aria-expanded={libOpen} onClick={() => setLibOpen((v) => !v)}>LIBRARY</button>
             <button type="button" className={'g-arrexport g-texport' + (exportPct !== null ? ' busy' : '')} disabled={!joins.length || exportPct !== null || metas.length < 2}
                 aria-label={exportPct !== null ? `Exporting the set, ${Math.round(exportPct * 100)} percent` : 'Export the whole set as one WAV file'} onClick={() => void exportSet()}>

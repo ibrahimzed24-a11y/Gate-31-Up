@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { openerChoices, bigStretches, plainOnDrums, blendSpans, pairTransition } from '../src/engine/autoset';
+import { analysisGate, openerChoices, bigStretches, plainOnDrums, blendSpans, pairTransition } from '../src/engine/autoset';
 import { defaultSpec } from '../src/engine/studio';
 const meta = (id: string, bpm: number, spans?: { from: number; to: number }[], dur = 300): any => ({ id, name: id, duration: dur, bpm, firstBeat: 0.1, bpmConf: 1, keyConf: 0.9, key: 'A', camelot: '8A', bands: undefined, hi: new Float32Array(1), grid: spans ? { analysis_version: 'beatgrid-v4', duration_seconds: dur, sample_rate: 44100, tempo: { global_bpm: bpm, candidates_bpm: [bpm], variable: false, max_drift_ms: 2 }, beat_events: [], tempo_segments: [], meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, overall_confidence: 0.9, low_confidence_reasons: [], user_corrections: [], drum_spans: spans } : undefined });
 describe('AUTO SET tempo and drum rule', () => {
@@ -38,5 +38,24 @@ describe('beats not sure when the pulse repair was refused (R23)', () => {
         expect(trustOf(m).beatsSure).toBe(true);
         m.grid.pulse_repair = { status: 'rejected', reason: 'x', windows: 10, agree: 0.5, replaced: 0 }; expect(trustOf(m).beatsSure).toBe(false);
         m.grid.pulse_repair = { status: 'applied', reason: 'x', windows: 90, agree: 1, replaced: 5 }; expect(trustOf(m).beatsSure).toBe(true);
+    });
+});
+
+describe('AUTO SET gate: what blocks it and what it can run without', () => {
+    const grid = { drum_spans: [[0, 4]] };
+    it('blocks on a track whose beat analysis has not finished', () => {
+        expect(analysisGate([{ keyConf: 0.9 }, { keyConf: 0.9, grid }])).toEqual({ pendingBeats: 1, noKey: 0 });
+    });
+    it('does not block on a grid that was tried and failed', () => {
+        expect(analysisGate([{ keyConf: 0.9, gridFailed: true }, { keyConf: 0.9, grid }])).toEqual({ pendingBeats: 0, noKey: 0 });
+    });
+    it('blocks on a grid whose drum check is still out', () => {
+        expect(analysisGate([{ keyConf: 0.9, grid: {} }])).toEqual({ pendingBeats: 1, noKey: 0 });
+    });
+    it('does not block on a track with no detected key, and counts it', () => {
+        expect(analysisGate([{ gridFailed: true }, { keyConf: 0.9, grid }])).toEqual({ pendingBeats: 0, noKey: 1 });
+    });
+    it('counts a key of 0 as a key that was checked and rejected, not as missing', () => {
+        expect(analysisGate([{ keyConf: 0, gridFailed: true }])).toEqual({ pendingBeats: 0, noKey: 0 });
     });
 });

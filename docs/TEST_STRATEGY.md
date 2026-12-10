@@ -976,3 +976,30 @@ disabled and reads "ANALYSING n" indefinitely, with no override. Confirmed by pr
 still `AUTO SET [disabled]` after 25 s. Real music normally returns a key, so this bites only on material whose key
 cannot be detected, but when it does there is no way to build a set at all. Not fixed: whether AUTO SET may proceed
 without a key is a product call (harmonic protection is what the gate is for).
+
+## 10 Dec 23:15 - AUTO SET no longer waits for a key, and what that actually changes
+
+`analysisGate` (`src/engine/autoset.ts`) now splits the two things the old one-line gate merged: the beat side still
+blocks AUTO SET (a grid with the drum check done, or a grid that was tried and failed), while a track with no key
+confidence no longer blocks it. When that happens the row says so: "No key detected on N of M tracks: AUTO SET will run,
+but harmonic protection is off for any pair that involves them." Five tests in `tests/autoset2.test.ts` pin the gate.
+
+**Correction to the previous entry.** I reported that AUTO SET could be blocked forever by a track whose key was never
+detected, "confirmed by probe". That was wrong: in those probes no tracks had been added to the Studio set, so the button
+was disabled by `metas.length < 2`, not by the key - the button's own title said so and I read past it. Fresh imports
+always carry a key confidence (`src/engine/engine.ts:290`, `:305`), and legacy imports get one backfilled on load
+(`src/components/App.tsx:324-328`). So the old key condition could only bite a legacy import before its backfill ran.
+The change is therefore defensive, not a fix for a live block, and the "no key detected" note is not exercised by any
+track the app can produce today.
+
+Exercised afterwards, two 20 s tones in the set, 390x844 (`tests/browser/studio-set-gate.py`, which needs headless Chrome
+started with `--autoplay-policy=no-user-gesture-required` or the play path never starts):
+
+| Control | Measurement |
+| --- | --- |
+| AUTO SET | enabled with 2 tracks in the set, builds it: 1 join, 6 transition cards on the timeline |
+| Play the whole set | playhead 3, 9, 16, 22, 28, 35, 41, 47, 54, 60 px over 10 s (about 6.3 px/s at 278 px for a 28 s set) |
+| Export the whole set | starts (`busy` true), returns to its idle label (`busy` false); no file was checked |
+| Timeline zoom | canvas 278 px, first Zoom in still 278 (clamped to fit), second 333, Zoom out back to 278 |
+
+A frozen playhead in the first run of this harness was the missing autoplay flag, not a defect.

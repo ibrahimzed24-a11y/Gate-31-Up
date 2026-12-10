@@ -92,6 +92,19 @@ export function setBpmFromFirst(first: { bpm: number; bpmSure?: boolean }, all?:
     return r(first.bpm > 0 ? first.bpm : 120);
 }
 
+/** What still blocks AUTO SET, and what it can run without.
+ *  The beat side must be settled: a grid, or a grid that was tried and failed, with the drum check done. The key is not a
+ *  blocker - without it a set can still be ordered and mixed, but no pitch shift can be chosen for that track, so
+ *  harmonic protection is off for every pair that involves it. The row says so out loud instead of hiding the button. */
+export function analysisGate(metas: { grid?: { drum_spans?: unknown } | null; gridFailed?: boolean; keyConf?: number }[]): { pendingBeats: number; noKey: number } {
+    let pendingBeats = 0, noKey = 0;
+    for (const m of metas) {
+        if ((!m.grid && !m.gridFailed) || (!!m.grid && !m.grid.drum_spans)) pendingBeats++;
+        if (m.keyConf === undefined) noKey++;
+    }
+    return { pendingBeats, noKey };
+}
+
 /** the smallest pitch shift of b, in semitones (0..6), after which b is harmonically compatible with a (same Camelot number, or one step on the wheel, A/B switch allowed). 0 = already compatible; null when a key is unknown.
  *  One semitone up moves a key 7 places round the Camelot wheel. The engine can shift by 2 at most (R28), so more than 2 is a warning. */
 export function keyGapSemitones(a: string, b: string): number | null {
