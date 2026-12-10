@@ -251,6 +251,22 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
 
     // stop preview (also called when the user switches away)
     const genP = useRef(0); // bumps on every stop: a build that finishes after a stop is thrown away, never started
+    /** Save the transition on screen as a preset in the store Live reads (and list it here at once). */
+    const saveStudioPreset = () => {
+        if (!effSpec) { setStatus('Load a pair of tracks first: there is no transition to save yet.'); return; }
+        const suggested = presetName.trim() || effSpec.name || 'My transition';
+        const name = (typeof prompt === 'function' ? prompt('Name for this transition:', suggested) : suggested)?.trim();
+        if (!name) return;
+        setPresets(savePreset({ name, lengthBeats: effSpec.lengthBeats, slideBeats: effSpec.slideBeats, curves: JSON.parse(JSON.stringify(effSpec.curves)), fx: JSON.parse(JSON.stringify(effSpec.fx)) }));
+        setPresetName(name);
+        setStatus(`"${name}" saved to this device. LIVE lists it next to its shapes.`);
+    };
+    /** Remove a saved transition from the store both editors share. */
+    const removePreset = (name: string) => {
+        if (typeof confirm === 'function' && !confirm(`Delete "${name}" from this device? It disappears from the LIVE list too.`)) return;
+        setPresets(deletePreset(name));
+        setStatus(`"${name}" deleted from this device. It is gone from the LIVE list too.`);
+    };
     const stopPreview = () => { genP.current++; const was = !!handleRef.current; handleRef.current?.stop(); handleRef.current = null; setPlaying(false); setPlayX(-1); setBusy(''); if (was) setStatus('Transition preview stopped.'); };
     if (stopRef) stopRef.current = stopPreview;
     useEffect(() => () => { handleRef.current?.stop(); handleRef.current = null; }, []);
@@ -507,6 +523,22 @@ export function StudioView({ engine, items, demoBufs, setStatus, onLoadDecks, se
                     {items.map((i) => <option key={i.meta.id} value={i.meta.id}>{i.meta.name} — {i.meta.bpm.toFixed(1)} BPM {i.meta.camelot}</option>)}
                 </select>
             </div>}
+            {showAdv && <section className="g-tcard" aria-label="Saved transitions" style={{ marginTop: 10 }}>
+                <h3 className="g-tctitle">SAVED TRANSITIONS</h3>
+                <div className="g-row" style={{ margin: 0, flexWrap: 'nowrap' }}>
+                    <input className="g-in" aria-label="Name for a saved transition" placeholder="Name this transition…" value={presetName} onChange={(e) => setPresetName(e.target.value)} style={{ flex: '1 1 auto', minWidth: 0 }} />
+                    <button type="button" className="g-btn tiny" onClick={saveStudioPreset} title="Save the transition on screen to this device. LIVE lists it next to its built-in shapes.">Save</button>
+                </div>
+                {presets.length === 0
+                    ? <p style={{ margin: '8px 0 0', fontSize: 12, opacity: 0.7 }}>Nothing saved on this device yet. Save one here or in LIVE, and it appears in both lists.</p>
+                    : <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {presets.map((p) => <div key={p.name} style={{ display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 }}>
+                            <span style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }} title={p.name}>{p.name}</span>
+                            <span style={{ fontSize: 11, opacity: 0.65, whiteSpace: 'nowrap' }}>{p.lengthBeats % 4 === 0 ? `${p.lengthBeats / 4} bars` : `${p.lengthBeats} beats`}</span>
+                            <button type="button" className="g-btn tiny" aria-label={`Delete saved transition ${p.name}`} onClick={() => removePreset(p.name)} title="Remove this transition from this device. LIVE lists the same store.">Delete</button>
+                        </div>)}
+                    </div>}
+            </section>}
             {spec && effSpec && tl && itemA && itemB && <>
                 <div className="g-tpanel">
                 {!advanced && <section className="g-tcard g-simple" aria-label="This transition"><h3 className="g-tctitle">THIS TRANSITION</h3>

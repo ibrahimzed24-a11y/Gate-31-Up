@@ -820,3 +820,33 @@ were not independently measured. A tone low enough to sit fully inside the low s
 the kick the beat analysis needs, and a tone at a mid-band frequency would pick up only part of the nominal shelf gain,
 which would read as an error that is the filter's shape rather than the engine's. That row stays open. Synthetic
 material throughout; nothing here was heard.
+
+## 10 Dec 14:35 - preset management: a saved transition can be deleted, from Live and from Studio (390x844, real clicks)
+
+Before this change no part of the product could remove a saved transition: Studio loaded the preset list on mount and
+never rendered it, and the `deletePreset` it imported was called from nowhere. Live could save and pick one, so a wrong
+save was permanent.
+
+Now: LIVE's AUTO MIX row shows a Delete button while a saved transition is selected (and hides it on Auto or a built-in
+shape), and Studio's transition editor carries a SAVED TRANSITIONS card that lists every saved transition with its
+length and a Delete button, plus a name field and Save for the transition on screen. Both write the same store
+(`gate31.studio.presets.v1`), so a delete in one is gone in the other.
+
+Unit tests (`tests/p3/live-presets-delete.test.ts`, 4 tests, green): the named one goes and the survivors keep their
+curves and length; it drops from the list Live arms from; deleting a name that was never saved changes nothing and does
+not throw; deleting the last one leaves an empty store.
+
+Browser run (`tests/browser/live-preset-delete.py`, 390x844, real clicks, no audio needed):
+
+| What | Reading |
+| --- | --- |
+| Save two from Live | store ["First saved","Second saved"]; both appear in the shape select under Saved on this device |
+| Delete while "First saved" is selected | confirm asked ("Delete \"First saved\" from this device? It disappears from the Studio list too."), store ["Second saved"], the option is gone from the select, selection falls back to Auto, the Delete button disappears |
+| Decline the confirm | store unchanged, both options still listed |
+| Studio, transition editor open | card reads "SAVED TRANSITIONS | Save | Second saved | 16 bars | Delete" |
+| Delete from Studio | store [], card reads "Nothing saved on this device yet. Save one here or in LIVE, and it appears in both lists.", status "\"Second saved\" deleted from this device. It is gone from the LIVE list too." |
+| AUTO MIX row at 390 px with the Delete button | width 354 px, scrollWidth 354 px, no overflow |
+
+Not yet captured: a screenshot of the Studio card itself. The Live row is captured
+(`/downloads/live-preset-delete-row.png`); the Studio card is verified through the DOM assertions above and the store
+emptying, and its picture is owed.

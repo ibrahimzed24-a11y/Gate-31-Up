@@ -28,7 +28,7 @@ import { Splitter, loadLayout, saveLayout } from './Splitter';
 import { buildBackup, downloadBlob, restoreBackup } from '../engine/backup';
 import { Headphones } from './Headphones';
 import { deckMix, builtinShapes, liveShapeFromSpec, armShape, auditionSpec, livePlan, KIND_TITLES, saveLiveShape, livePresetShapes, type Kind, type LiveShape, type TransitionSnapshot } from '../engine/livetrans';
-import { buildMix } from '../engine/studio';
+import { buildMix, deletePreset } from '../engine/studio';
 import { LiveTransitionRunner } from '../engine/livetrans';
 import { plannerGate, armThroughGate, pickLiveCandidate } from '../engine/livegate';
 import { buildAnalysisObject } from '../engine/core/analysisobject';
@@ -476,6 +476,16 @@ export function App() {
         setLiveShapeName(name);
         setStatus(`"${name}" saved to your transitions on this device, and selected here. Studio lists it in its Preset list too.`);
     };
+    /** Remove the saved transition that is selected here, from the one store Studio and Live share. */
+    const deleteLiveShape = () => {
+        const name = liveShapeName;
+        if (!savedNames.has(name)) return;
+        if (typeof confirm === 'function' && !confirm(`Delete "${name}" from this device? It disappears from the Studio list too.`)) return;
+        deletePreset(name);
+        setSavedShapes(livePresetShapes());
+        setLiveShapeName('auto');
+        setStatus(`"${name}" deleted from this device. It is gone from the Studio list too.`);
+    };
     /** how long the transition should be, in bars: 0 = whatever the position engine picked for the window */
     const [liveBars, setLiveBars] = useState(0);
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
@@ -681,6 +691,7 @@ export function App() {
                 <button type="button" className="g-btn tiny" onClick={previewAutoMix} disabled={ltPhase !== 'idle'} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Hear the transition without arming it: the same blend is rendered offline and played with the decks muted. Nothing is armed, the crossfader does not move and deck B does not start.">{auditioning ? 'Stop' : 'Preview'}</button>
                 <button type="button" className="g-btn tiny" onClick={cancelAutoMix} disabled={ltPhase === 'idle'} style={{ paddingInline: 10, opacity: ltPhase === 'idle' ? 0.45 : 1 }} title="Cancel the armed or running automatic transition. Deck A keeps playing and the incoming deck stops.">Cancel</button>
                 <button type="button" className="g-btn tiny" onClick={saveLivePlan} disabled={ltPhase !== 'idle' || !lengthApplies && !liveShapeName.startsWith('kind:')} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Save the transition the row describes as a preset on this device, so it can be picked again in Live or in Studio. Pick a type or a shape first: Auto depends on the window the planner picks.">Save…</button>
+                {savedNames.has(liveShapeName) && <button type="button" className="g-btn tiny" onClick={deleteLiveShape} disabled={ltPhase !== 'idle'} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Delete the saved transition that is selected here. It is stored on this device only, and Studio lists the same store.">Delete</button>}
                 {armedInfo && <span className="g-armed" title={`Armed: ${armedInfo}. It starts at that point on deck A; Cancel stops it before or during the blend.`} style={{ fontSize: 11, opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{armedInfo}</span>}
                 {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>
         </section>);
