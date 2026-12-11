@@ -1,5 +1,7 @@
 name: desktop-release
 on:
+  push:
+    branches: [desktop/release-e028e99]
   workflow_dispatch:
     inputs:
       tag: { description: 'release tag', required: false }
