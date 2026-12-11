@@ -1,0 +1,51 @@
+name: desktop-release
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'release tag', required: false }
+env:
+  TAG: ${{ inputs.tag || format('g31-desktop-{0}', github.sha) }}
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run export:electron
+      - name: build macOS dmg and zip, Intel x64 and Apple Silicon arm64
+        run: npx electron-builder --mac --x64 --arm64 --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: publish to Gate-31-Releases
+        env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
+        run: |
+          ls -la dist-desktop
+          REPO="${{ github.repository_owner }}/Gate-31-Releases"
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$REPO" --prerelease \
+              --title "Gate 31 desktop $TAG (styled app, macOS Intel + Apple Silicon)" \
+              --notes "Gate 31 desktop app: the styled app from out/ + electron. Unsigned. First run: right-click Open, or xattr -dr com.apple.quarantine."
+          gh release upload "$TAG" dist-desktop/*.dmg dist-desktop/*.zip --repo "$REPO" --clobber
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run export:electron
+      - name: build Windows x64 installer and portable
+        run: npx electron-builder --win --x64 --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: publish to Gate-31-Releases
+        shell: bash
+        env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
+        run: |
+          ls -la dist-desktop
+          REPO="${{ github.repository_owner }}/Gate-31-Releases"
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$REPO" --prerelease \
+              --title "Gate 31 desktop $TAG (styled app)" \
+              --notes "Gate 31 desktop app: the styled app from out/ + electron. Unsigned."
+          gh release upload "$TAG" dist-desktop/*.exe --repo "$REPO" --clobber
