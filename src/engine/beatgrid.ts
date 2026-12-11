@@ -7,7 +7,7 @@ export interface BeatGrid {
     analysis_version: string; duration_seconds: number; sample_rate: number;
     tempo: { global_bpm: number; candidates_bpm: number[]; variable: boolean; /** largest distance (ms) between a detected beat and a perfectly steady grid fitted to the track */ max_drift_ms?: number };
     meter: { numerator: number; denominator: number; downbeat_confidence: number };
-    beat_events: BeatEvent[]; tempo_segments: { start_seconds: number; end_seconds: number; start_bpm: number; end_bpm: number }[];
+    beat_events: BeatEvent[]; tempo_segments: { start_seconds: number; end_seconds: number; start_bpm: number; end_bpm: number; /** share of the window's beats that clear half the track's own typical beat strength (0-1); under 0.5 the window could not support its number */ confidence?: number }[];
     overall_confidence: number; low_confidence_reasons: string[]; user_corrections: unknown[];
     /** seconds where the beats are steady AND real kicks sit on them (the only places a transition may start or end); missing on grids made before beatgrid-v4 */
     drum_spans?: { from: number; to: number }[];
@@ -101,6 +101,31 @@ function track(env: Float32Array, bpm: number): { beats: number[]; strength: num
     for (const i of idx) { let bi = i, bv2 = -1; for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) if (env[k] > bv2) { bv2 = env[k]; bi = k; } beats.push(bi); strength.push(bv2); }
     return { beats, strength };
 }
+/** Tempo per 16-beat window, and how much of that window the beats can actually support.
+ *  A beat's confidence is its onset strength relative to the loudest beat in the same track, so a fixed number means
+ *  nothing across tracks: the floor here is half the track's 75th-percentile beat confidence, i.e. "about as strong as
+ *  this track's usual beat". A window where fewer than half its beats clear that floor (a sparse intro, a breakdown, a
+ *  fade) cannot give a tempo, but the beat tracker still prints beats there and the plain 16-beat ratio would read a
+ *  confident number off nothing. Such a window is widened to 32, 48 then 64 beats until half its beats clear the floor,
+ *  and what it still cannot support is reported with its confidence so nothing downstream prints it as measured.
+ *  A window that clears the floor on its first 16 beats is bit-for-bit the old number: 60 * 16 / (t[s+16] - t[s]). */
+export function tempoSegments(times: number[], conf: number[], share = 0.5, widest = 64): NonNullable<BeatGrid['tempo_segments']> {
+    const sorted = [...conf].sort((a, b) => a - b), ref = sorted.length ? sorted[Math.floor(sorted.length * 0.75)] : 1;
+    const floor = ref > 0 ? 0.5 * ref : 0.5;
+    const out: NonNullable<BeatGrid['tempo_segments']> = [];
+    for (let s = 0; s + 8 < times.length; s += 16) {
+        let len = 16, e = Math.min(times.length - 1, s + len), c = 0;
+        for (;;) {
+            let hit = 0; for (let i = s; i < e; i++) if ((conf[i] ?? 1) >= floor) hit++;
+            c = e > s ? hit / (e - s) : 0;
+            if (c >= share || len >= widest || s + len >= times.length - 1) break;
+            len *= 2; e = Math.min(times.length - 1, s + len);
+        }
+        const b = 60 * (e - s) / (times[e] - times[s]);
+        out.push({ start_seconds: times[s], end_seconds: times[e], start_bpm: Math.round(b * 10) / 10, end_bpm: Math.round(b * 10) / 10, confidence: Math.round(c * 100) / 100 });
+    }
+    return out;
+}
 export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGrid {
     const dur = input.length / sampleRate, x = resample(input, sampleRate), { env, mid: localMid, lowLvl: localLowLvl, full: localFull, kick: localKick } = onsetStrengthWithAux(x);
     const grid: BeatGrid = { analysis_version: GRID_VERSION, duration_seconds: dur, sample_rate: sampleRate, tempo: { global_bpm: 0, candidates_bpm: [], variable: false }, meter: { numerator: 4, denominator: 4, downbeat_confidence: 0 }, beat_events: [], tempo_segments: [], overall_confidence: 0, low_confidence_reasons: [], user_corrections: [] };
@@ -170,9 +195,8 @@ export function analyseBeatgrid(input: Float32Array, sampleRate: number): BeatGr
     grid.meter.downbeat_confidence = Math.round(Math.max(0, Math.min(1, (sc[order[0]] - sc[order[1]]) / 0.25)) * 100) / 100;
     const smax = Math.max(...strength) || 1, tms = beatsF.map((b) => (b * HOP + N / 2) / SR - ONSET_LAG); // frame centre in seconds
     grid.beat_events = tms.map((t, i) => { const bi = i - phase; return { time_seconds: Math.round(t * 1000) / 1000, source_sample: Math.round(t * sampleRate), beat_index: i, bar_index: Math.floor(bi / 4), beat_in_bar: ((bi % 4) + 4) % 4 + 1, confidence: Math.round(Math.min(1, strength[i] / smax) * 100) / 100, source: 'algorithm' as const }; });
-    // tempo segments from windows of 16 beats
-    const seg: BeatGrid['tempo_segments'] = []; for (let s = 0; s + 8 < tms.length; s += 16) { const e = Math.min(tms.length - 1, s + 16), b = 60 * (e - s) / (tms[e] - tms[s]); seg.push({ start_seconds: tms[s], end_seconds: tms[e], start_bpm: Math.round(b * 10) / 10, end_bpm: Math.round(b * 10) / 10 }); }
-    grid.tempo_segments = seg; const bp = seg.map((q) => q.start_bpm); // steadiness: fit a straight line (beat number -> time), drop stray beats (tracker artefacts at the edges), refit, and report how far the rest sit from the line
+    // tempo segments from windows of 16 beats, widened where the beats in the window are not on real onsets
+    grid.tempo_segments = tempoSegments(tms, grid.beat_events.map((q) => q.confidence)); const bp = grid.tempo_segments.map((q) => q.start_bpm); // steadiness: fit a straight line (beat number -> time), drop stray beats (tracker artefacts at the edges), refit, and report how far the rest sit from the line
     const fitLine = (pts: number[][]) => { let a = 0, b = 0, c = 0, d = 0; for (const [i, t] of pts) { a += i; b += t; c += i * i; d += i * t; } const m = pts.length, sl = (m * d - a * b) / (m * c - a * a); return { sl, ic: (b - sl * a) / m }; };
     let pts = beatsF.map((b, i) => [i, b]); let ln = fitLine(pts);
     const per = slope; pts = pts.filter(([i, b]) => Math.abs(b - (ln.ic + ln.sl * i)) < 0.25 * per); ln = fitLine(pts);

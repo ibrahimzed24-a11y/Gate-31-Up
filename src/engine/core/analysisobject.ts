@@ -7,7 +7,7 @@ export const ANALYSIS_OBJECT_VERSION = 'analysis-object-v1';
 export interface Part<T> { value: T | null; confidence: number | null; reason?: string }
 export interface AnalysisObject {
     version: string; trackId: string; name: string; durationSec: number; sampleRate: number;
-    tempo: Part<{ bpm: number; variable: boolean; candidates: number[]; segments: { startSample: number; endSample: number; startBpm: number; endBpm: number }[] }>;
+    tempo: Part<{ bpm: number; variable: boolean; candidates: number[]; segments: { startSample: number; endSample: number; startBpm: number; endBpm: number; /** share of the window's beats on real onsets; under 0.5 the window is too sparse to measure a tempo */ confidence: number }[] }>;
     beatgrid: Part<{ beatsSamples: number[]; downbeatSamples: number[]; beatsPerBar: number; driftMs: number | null }>;
     key: Part<{ key: string; camelot: string }>;
     energy: Part<{ lufs: number | null; perBar: number[] }>;
@@ -21,8 +21,8 @@ const none = <T>(reason: string): Part<T> => ({ value: null, confidence: null, r
 export function buildAnalysisObject(m: TrackMeta, sampleRate = 44100): AnalysisObject {
     const g = m.grid, sr = sampleRate, S = (t: number) => Math.round(t * sr), notes: string[] = [];
     const gReason = g && !g.beat_events.length ? (g.low_confidence_reasons.join('; ') || 'no beats found') : '';
-    const tempo: AnalysisObject['tempo'] = gReason ? none(gReason) : g ? { value: { bpm: g.tempo.global_bpm, variable: g.tempo.variable, candidates: g.tempo.candidates_bpm, segments: g.tempo_segments.map((s) => ({ startSample: S(s.start_seconds), endSample: S(s.end_seconds), startBpm: s.start_bpm, endBpm: s.end_bpm })) }, confidence: g.overall_confidence } : m.bpm ? { value: { bpm: m.bpm, variable: false, candidates: [m.bpm], segments: [] }, confidence: m.bpmConf } : none('no tempo measured');
-    const beatgrid: AnalysisObject['beatgrid'] = gReason ? none(gReason) : g && g.beat_events.length ? { value: { beatsSamples: g.beat_events.map((b) => S(b.time_seconds)), downbeatSamples: g.beat_events.filter((b) => b.beat_in_bar === 1).map((b) => S(b.time_seconds)), beatsPerBar: g.meter.numerator, driftMs: null }, confidence: g.overall_confidence } : none(m.gridFailed ? 'beat analysis found no usable beats' : 'no beat grid yet');
+    const tempo: AnalysisObject['tempo'] = gReason ? none(gReason) : g ? { value: { bpm: g.tempo.global_bpm, variable: g.tempo.variable, candidates: g.tempo.candidates_bpm, segments: g.tempo_segments.map((s) => ({ startSample: S(s.start_seconds), endSample: S(s.end_seconds), startBpm: s.start_bpm, endBpm: s.end_bpm, confidence: s.confidence ?? 1 })) }, confidence: g.overall_confidence } : m.bpm ? { value: { bpm: m.bpm, variable: false, candidates: [m.bpm], segments: [] }, confidence: m.bpmConf } : none('no tempo measured');
+    const beatgrid: AnalysisObject['beatgrid'] = gReason ? none(gReason) : g && g.beat_events.length ? { value: { beatsSamples: g.beat_events.map((b) => S(b.time_seconds)), downbeatSamples: g.beat_events.filter((b) => b.beat_in_bar === 1).map((b) => S(b.time_seconds)), beatsPerBar: g.meter.numerator, driftMs: g.tempo.max_drift_ms ?? null }, confidence: g.overall_confidence } : none(m.gridFailed ? 'beat analysis found no usable beats' : 'no beat grid yet');
     if (g && g.beat_events.length && g.meter.downbeat_confidence < 0.3) notes.push(`downbeat (bar 1) confidence is low (${g.meter.downbeat_confidence.toFixed(2)}): bar numbers may be off by a beat or more`);
     // KEY_MIN_CONF is NOT yet calibrated against labelled keys (planned: GiantSteps key set); until then it only hides pitch evidence that is clearly absent
     const kc = m.keyConf ?? null;
@@ -43,8 +43,9 @@ export function buildAnalysisObject(m: TrackMeta, sampleRate = 44100): AnalysisO
 export function generateAnalysisReport(o: AnalysisObject): string {
     const L: string[] = [`${o.name} (${o.version})`];
     const line = (label: string, p: Part<unknown>, ok: string) => L.push(`${label}: ${p.value ? ok + (p.confidence != null ? ` (confidence ${p.confidence.toFixed(2)})` : '') : 'NOT AVAILABLE, ' + p.reason}`);
-    line('Tempo', o.tempo, o.tempo.value ? `${o.tempo.value.bpm.toFixed(2)} BPM${o.tempo.value.variable ? ', varies' : ', steady'}` : '');
-    line('Beat grid', o.beatgrid, o.beatgrid.value ? `${o.beatgrid.value.beatsSamples.length} beats, ${o.beatgrid.value.downbeatSamples.length} bars` : '');
+    const sparse = o.tempo.value ? o.tempo.value.segments.filter((s) => s.confidence < 0.5).length : 0;
+    line('Tempo', o.tempo, o.tempo.value ? `${o.tempo.value.bpm.toFixed(2)} BPM${o.tempo.value.variable ? ', varies' : ', steady'}${sparse ? `, ${sparse} of ${o.tempo.value.segments.length} tempo windows too sparse to measure` : ''}` : '');
+    line('Beat grid', o.beatgrid, o.beatgrid.value ? `${o.beatgrid.value.beatsSamples.length} beats, ${o.beatgrid.value.downbeatSamples.length} bars${o.beatgrid.value.driftMs != null ? `, beats drift up to ${o.beatgrid.value.driftMs} ms from a constant tempo` : ''}` : '');
     line('Key', o.key, o.key.value ? `${o.key.value.key} (${o.key.value.camelot})${o.key.reason ? ', ' + o.key.reason : ''}` : '');
     line('Energy', o.energy, 'loudness profile present');
     line('Structure', o.structure, o.structure.value ? (o.structure.value.labelled ? `${o.structure.value.sections.map((x) => `${x.bar}:${x.section}`).join(' ')}` : `intro ends bar ${o.structure.value.introEndBar ?? '?'}, outro from bar ${o.structure.value.outroStartBar ?? '?'}`) : '');
