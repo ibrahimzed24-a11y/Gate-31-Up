@@ -338,7 +338,7 @@ export function App() {
     useEffect(() => { try { localStorage.setItem('g31-sync', syncOn ? '1' : '0'); localStorage.setItem('g31-synckind', syncKind); } catch { /* storage blocked */ } }, [syncOn, syncKind]);
     const meter = useRef<HTMLDivElement>(null);
     const [buildSha, setBuildSha] = useState('...');
-    useEffect(() => { fetch('/api/version', { cache: 'no-store' }).then((r) => r.json()).then((j: { sha?: string }) => setBuildSha(j.sha || '?')).catch(() => setBuildSha('?')); }, []);
+    useEffect(() => { const baked = (process.env.GATE31_SHA || '').trim(); if (baked) { setBuildSha(baked); return; } fetch('/api/version', { cache: 'no-store' }).then((r) => r.json()).then((j: { sha?: string }) => setBuildSha(j.sha || '?')).catch(() => setBuildSha('?')); }, []);
     useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
     // a tab that stays open keeps its old code after a new deploy: compare the page script this tab loaded with the current one and offer a reload
     const [updateReady, setUpdateReady] = useState(false);
@@ -536,6 +536,8 @@ export function App() {
     const [liveBars, setLiveBars] = useState(0);
     /** the planner's refusal sentence, shown next to the AUTO MIX control rather than only in the status bar */
     const [mixNote, setMixNote] = useState('');
+    /** open/close the library drawer, always starting the list at the top so no row is left half-scrolled under the edge */
+    const toggleLib = () => setLibOpen((v) => { const next = !v; if (next) setTimeout(() => { const el = document.querySelector('.g-panel.g-lib .g-libbody'); if (el) el.scrollTop = 0; }, 40); return next; });
     /** Live automatic transition. The 64-bar planner decides whether this pair may be mixed at all,
      *  and its refusal is shown where the control is. A refused pair never arms. */
     const startAutoMix = () => {
@@ -739,7 +741,7 @@ export function App() {
                 <button type="button" className="g-btn tiny" onClick={saveLivePlan} disabled={ltPhase !== 'idle' || !lengthApplies && !liveShapeName.startsWith('kind:')} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Save the transition the row describes as a preset on this device, so it can be picked again in Live or in Studio. Pick a type or a shape first: Auto depends on the window the planner picks.">Save…</button>
                 {savedNames.has(liveShapeName) && <button type="button" className="g-btn tiny" onClick={deleteLiveShape} disabled={ltPhase !== 'idle'} style={{ paddingInline: 10, opacity: ltPhase !== 'idle' ? 0.45 : 1 }} title="Delete the saved transition that is selected here. It is stored on this device only, and Studio lists the same store.">Delete</button>}
                 {armedInfo && <span className="g-armed" title={`Armed: ${armedInfo}. It starts at that point on deck A; Cancel stops it before or during the blend.`} style={{ fontSize: 11, opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{armedInfo}</span>}
-                {mixNote && <span className="g-warn" role="alert" style={{ flexBasis: '100%', fontSize: 11, lineHeight: 1.35 }} title={mixNote}>{mixNote}</span>}</div>
+</div>
         </section>);
     return <div data-gs={guide >= 0 && guide < 6 ? guide : undefined} className={'g-app' + (simple ? ' simple' : '')} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="g-top"><div className="g-brand">{LOGO}<h1>GATE <b>31</b></h1><small className="g-ver" title="Build you are running. If this is not the newest, reload." style={{ opacity: 0.7, fontSize: 11, marginLeft: 6 }}>build {buildSha}</small></div>
@@ -767,6 +769,11 @@ export function App() {
             </>} /></div>
         {mode === 'live' && <>
         {autoStripNode}
+        {mixNote && <div className="g-refusal" role="alert">
+            <span className="g-refusal-k">AUTO MIX refused</span>
+            <span className="g-refusal-m">{mixNote}</span>
+            <button type="button" className="g-btn tiny" onClick={() => setMixNote('')} aria-label="Dismiss the refusal">dismiss</button>
+        </div>}
         <div className="g-decktabs" role="tablist" aria-label="Deck"><button type="button" role="tab" aria-selected={dv === 0} className={'g-btn' + (dv === 0 ? ' on' : '')} onClick={() => setDv(0)}>Deck A</button><button type="button" role="tab" aria-selected={dv === 1} className={'g-btn' + (dv === 1 ? ' on' : '')} onClick={() => setDv(1)}>Deck B</button></div>
         <div className="g-decks" data-dv={dv} style={layout.waveH ? { ['--wave-h' as string]: layout.waveH + 'px' } : undefined}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
@@ -790,7 +797,7 @@ export function App() {
         {guide >= 0 && <p className="g-steps" role="status"><b>{Math.min(guide + 1, 6)}</b><span className="g-gtext"><small>{guide < 6 ? `STEP ${guide + 1} OF 6` : 'DONE'}</small>{guideText[guide]}</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < guide ? 'done' : i === guide ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={endGuide} aria-label="Close guide">Skip guide</button></p>}
         <div className="g-lower nol">
         
-        <section className={'g-panel g-lib' + (libOpen ? ' open' : '')}><div className="g-libhead" onClick={() => setLibOpen((v) => !v)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLibOpen((v) => !v); } }} aria-expanded={libOpen} aria-label={libOpen ? 'Collapse the library' : 'Open the library'}><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span><span className="g-klabel" style={{ marginLeft: 'auto', opacity: 0.7 }}>{libOpen ? 'HIDE' : 'SHOW'}</span></div>
+        <section className={'g-panel g-lib' + (libOpen ? ' open' : '')}><div className="g-libhead" onClick={toggleLib} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleLib(); } }} aria-expanded={libOpen} aria-label={libOpen ? 'Collapse the library' : 'Open the library'}><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span><span className="g-klabel" style={{ marginLeft: 'auto', opacity: 0.7 }}>{libOpen ? 'HIDE' : 'SHOW'}</span></div>
             <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
                 <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>
                 {playlists.filter((p) => p !== 'Library').map((p) => <button type="button" key={p} className={'g-crate' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}<b>{items.filter((x) => inCrate(x, p)).length}</b></button>)}
