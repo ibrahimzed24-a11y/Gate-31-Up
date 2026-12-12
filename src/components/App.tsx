@@ -181,7 +181,7 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
     const zUp = (e: React.PointerEvent<HTMLCanvasElement>) => { ptrs.current.delete(e.pointerId); if (ptrs.current.size < 2) pinch.current = null; };
     return <div className="g-wave"><canvas ref={zoom} className="g-zoom" style={{ touchAction: 'pan-y' }} onClick={zClick} onPointerDown={zDown} onPointerMove={zMove} onPointerUp={zUp} onPointerCancel={zUp} aria-label="Waveform: drag or scroll sideways to look around, pinch or Ctrl+scroll to zoom" /><canvas ref={over} className="g-over" onPointerDown={seek} aria-label="Track overview, tap to seek" />
         <div className="g-wctl" role="group" aria-label="Waveform view"><button type="button" className="g-btn tiny" aria-label="Zoom out" onClick={() => zoomBy(1.4)}>−</button><button type="button" className="g-btn tiny" aria-label="Zoom in" onClick={() => zoomBy(1 / 1.4)}>+</button>
-            <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} onClick={() => setFollow(!follow)}>{follow ? 'Following' : 'Follow'}</button>{!follow && <span className="g-wnote">Free view. Press Follow to jump back to the music.</span>}</div></div>;
+            <button type="button" className={'g-btn tiny' + (follow ? ' on' : '')} aria-pressed={follow} onClick={() => setFollow(!follow)}>FOLLOW PLAYHEAD</button>{!follow && <span className="g-wnote">Free view. Press Follow to jump back to the music.</span>}</div></div>;
 }
 
 function LoopBar({ slot }: { slot?: LoopSlot }) {

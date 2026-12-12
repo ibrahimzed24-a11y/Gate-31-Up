@@ -1356,3 +1356,9 @@ body { background: var(--bg); }
 
 /* the settings panel is a modal over the whole shell, library included */
 .g-app .g-set-bg { position: fixed !important; inset: 0 !important; z-index: 200 !important; }
+
+/* every slider shows its thumb, in both themes */
+.g-app input[type="range"] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: var(--well); border: 1px solid var(--line2); }
+.g-app input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 1px solid rgba(0,0,0,.45); box-shadow: 0 1px 2px rgba(0,0,0,.4); cursor: pointer; }
+.g-app input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 1px solid rgba(0,0,0,.45); cursor: pointer; }
+.g-app input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--well); }
