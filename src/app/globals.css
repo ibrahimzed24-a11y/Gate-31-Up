@@ -938,3 +938,164 @@ body { background: var(--bg); }
    30px with the guide open, and the page drops back to its normal height when it closes. */
 .g-app:has(.g-steps) { padding-bottom: 96px; }
 @media (max-width: 1000px) { .g-app:has(.g-steps) { padding-bottom: 124px; } }
+
+/* ============================================================================
+   Dark shell. Default theme from here on: near-black surfaces, hairline edges,
+   colour carrying meaning, one screen at 1280x800 with no page scroll.
+   Tokens are kept as variables so a light theme can be built on the same names.
+   ========================================================================== */
+:root, :root[data-theme="light"], :root[data-theme="dark"], :root[data-theme="system"] {
+  --bg: #0E1013;          /* app base */
+  --bg2: #16191E;         /* panel */
+  --hi: #1F242B;          /* raised control */
+  --sh: #070809;          /* recess */
+  --ink: #F2F5FA;         /* primary text */
+  --ink2: #8A93A3;        /* secondary text, labels */
+  --accent: #4FC8F0;      /* active, playing, selected: one job */
+  --wave: #DCE6FA;
+  --btnink: #F2F5FA;
+  --onacc: #0B1016;
+  --inset: #101317;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.13);
+  --panel: #16191E;
+  --raise: #1F242B;
+  --warn: #E8A13A;
+  --bad: #E2557B;
+  --ok: #35C08A;
+  --radius: 10px;
+  --gap: 10px;
+}
+
+/* surfaces: flat panels with a hairline edge, no neumorphic shadow */
+.g-app { background: var(--bg); color: var(--ink); font: 13px/1.35 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; padding: 10px 12px; }
+.g-app .g-panel, .g-app .g-deck, .g-app .g-mixer, .g-app .g-wave, .g-app .g-lib, .g-app .g-pads {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none;
+}
+.g-app .g-ptitle, .g-app .g-klabel { color: var(--ink2); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
+.g-app .g-deck { padding: 8px 10px; }
+.g-app .g-panel { padding: 8px 10px; }
+.g-app .g-wave { padding: 6px; }
+
+/* controls: flat, hairline, unmistakable lit state */
+.g-app .g-btn, .g-app button.g-btn, .g-app select, .g-app .g-in {
+  background: var(--raise); color: var(--btnink); border: 1px solid var(--line-strong); border-radius: 8px;
+  box-shadow: none; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+}
+.g-app .g-btn:hover, .g-app select:hover { border-color: rgba(255,255,255,0.22); }
+.g-app .g-btn.on, .g-app .g-btn[aria-selected="true"], .g-app .g-btn.play.on {
+  background: var(--accent); color: var(--onacc); border-color: var(--accent);
+}
+.g-app .g-btn.big { font-size: 12px; padding: 9px 14px; border-radius: 9px; }
+.g-app .g-btn.cue.set, .g-app .g-btn.cue.c0.set { background: #ff5470; border-color: #ff5470; color: #fff; }
+.g-app .g-btn.cue.c1.set { background: #ffb020; border-color: #ffb020; color: #14161a; }
+.g-app .g-btn.cue.c2.set { background: #34d399; border-color: #34d399; color: #0E1013; }
+.g-app .g-btn.cue.c3.set { background: var(--accent); border-color: var(--accent); color: var(--onacc); }
+.g-app .g-switch { background: #262C35; border: 1px solid var(--line-strong); box-shadow: none; }
+.g-app .g-switch.on { background: var(--accent); border-color: var(--accent); }
+.g-app .g-switch i { background: #0E1013; box-shadow: none; }
+.g-app input[type="range"] { accent-color: var(--accent); }
+
+/* the status line is a strip, not a floating card */
+.g-app .g-status { background: #12161B; border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 6px 10px; min-height: 28px; margin: 6px 0; }
+.g-app .g-status.g-update { border-color: var(--warn); }
+
+/* waveform: the hero, band-coloured trace on a dark bed */
+.g-app .g-wave { background: #0B0E12; border-color: var(--line); }
+.g-app .g-zoom { height: var(--wave-h, 140px); }
+.g-app .g-over { height: 26px; margin-top: 4px; }
+
+/* ---- one screen: two decks side by side, their waveforms under them, mixer across the bottom ---- */
+@media (min-width: 1000px) {
+  .g-app { height: 100vh; overflow: hidden; display: flex; flex-direction: column; gap: var(--gap); }
+  .g-app > .g-decks { flex: 1 1 auto; min-height: 0; }
+  .g-app > .g-panel.g-lib { flex: 0 0 auto; }
+  .g-app > .g-lower { display: none; }
+  .g-app .g-decks {
+    display: grid; gap: var(--gap); margin: 0; min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas: "da db" "wa wb" "mx mx";
+  }
+  .g-app .g-decks > .g-deck:nth-of-type(1) { grid-area: da; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) { grid-area: db; }
+  .g-app .g-decks > .g-waverow:nth-of-type(1) { grid-area: wa; }
+  .g-app .g-decks > .g-waverow:nth-of-type(2) { grid-area: wb; }
+  .g-app .g-decks > .g-mixer { grid-area: mx; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .g-app .g-decks > .g-mixer > .g-ptitle { display: none; }
+  .g-app .g-mixer .g-xf { flex: 1 1 240px; }
+  .g-app .g-deck > .g-transport .g-btn.big { flex: 0 1 96px; padding: 7px 10px; }
+  .g-app .g-waverow { min-width: 0; }
+  .g-app .g-lower { min-height: 0; overflow: hidden; }
+  .g-app .g-panel.g-lib { max-height: 34vh; display: flex; flex-direction: column; min-height: 0; }
+  .g-app .g-libbody { min-height: 0; overflow: auto; }
+  .g-app .g-libbody { grid-template-columns: 150px minmax(0, 1fr); }
+  /* the vertical splitter belongs to the stacked layout */
+  .g-app .g-decks > [aria-label="Resize waveform height"], .g-app .g-decks > .g-splitter { display: none; }
+}
+
+/* an unloaded deck is a deliberate empty state, not a white void */
+.g-app .g-deck .g-empty-deck, .g-app .g-deck button.g-load-empty {
+  width: 100%; min-height: 96px; display: flex; align-items: center; justify-content: center;
+  background: repeating-linear-gradient(135deg, #12161B 0 8px, #101419 8px 16px);
+  border: 1px dashed var(--line-strong); color: var(--ink2); border-radius: 9px;
+  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+}
+
+/* an unloaded deck: the title row becomes the empty state, dashed and centred, so a blank deck reads as empty */
+.g-app .g-deck .g-title { border-radius: 8px; }
+.g-app .g-deck[data-empty="1"] .g-title { background: repeating-linear-gradient(135deg, #12161B 0 8px, #101419 8px 16px); border: 1px dashed var(--line-strong); padding: 10px; justify-content: center; }
+.g-app .g-deck[data-empty="1"] .g-title .g-name { color: var(--ink2); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* ---- density: the deck is a control surface, not a card. Everything the DJ touches fits one screen. ---- */
+@media (min-width: 1000px) {
+  .g-app > .g-top { padding: 2px 0 4px; }
+  .g-app .g-brand h1 { font-size: 20px; }
+  .g-app .g-status { margin: 2px 0; padding: 4px 10px; min-height: 24px; font-size: 11px; }
+  .g-app .g-sync, .g-app .g-auto, .g-app .g-livestrip { gap: 8px; }
+  .g-app .g-deck { padding: 6px 8px; gap: 6px; }
+  .g-app .g-deck .g-jog, .g-app .g-jog { width: 96px; height: 96px; }
+  .g-app .g-hub .g-time { font-size: 18px; }
+  .g-app .g-deck > .g-row { margin: 2px 0; }
+  .g-app .g-deck .g-btn { padding: 5px 9px; font-size: 10.5px; }
+  .g-app .g-deck .g-btn.big { padding: 6px 10px; font-size: 11px; }
+  .g-app .g-knob, .g-app .g-knobsm { transform: scale(0.86); transform-origin: top left; }
+  .g-app .g-deck .g-panel { padding: 5px 7px; }
+  .g-app .g-deck .g-hots .g-btn.cue { width: 40px; height: 34px; }
+  .g-app .g-deck .g-phr .g-btn.tiny { padding: 2px 5px; font-size: 10px; }
+  .g-app .g-waverow { display: flex; align-items: stretch; gap: 6px; }
+  .g-app .g-wtag { width: 14px; font-size: 10px; }
+  .g-app .g-decks { grid-template-rows: minmax(0, auto) auto auto; }
+  .g-app .g-zoom { height: 120px; }
+  .g-app .g-over { height: 22px; }
+  .g-app .g-mixer { padding: 6px 10px; gap: 10px; }
+  .g-app .g-mixer .g-led { height: 60px; }
+  .g-app .g-panel.g-lib { max-height: 26vh; padding: 6px 8px; }
+  .g-app .g-libbody { margin-top: 4px; gap: 8px; }
+  .g-app .g-import .g-btn { padding: 4px 8px; font-size: 10.5px; }
+  .g-app .g-track { padding: 3px 6px; }
+  /* empty deck: label only, no doubled text */
+  .g-app .g-deck[data-empty="1"] .g-title { padding: 8px; min-height: 44px; display: flex; align-items: center; }
+  .g-app .g-deck[data-empty="1"] .g-title > *:not(.g-name) { display: none; }
+  .g-app .g-deck[data-empty="1"] .g-title .g-name { font-size: 10.5px; }
+  /* loaded deck: the section summary sits under the name, not beside it */
+  .g-app .g-deck .g-title { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+  .g-app .g-deck .g-title .g-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* keep each deck inside its cell: the surface clips, it never bleeds into the waveform or the mixer */
+@media (min-width: 1000px) {
+  .g-app .g-decks { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .g-app .g-decks > .g-deck { overflow: hidden; min-height: 0; }
+  .g-app .g-deck > .g-row.g-lj { display: none; }
+  .g-app .g-deck .g-jog { width: 84px; height: 84px; }
+  .g-app .g-deck .g-hub .g-time { font-size: 15px; }
+  .g-app .g-deck .g-hots { margin-top: 2px; }
+  .g-app .g-deck .g-hots .g-btn.cue { width: 34px; height: 30px; font-size: 10px; }
+  .g-app .g-deck .g-phr { margin-top: 2px; }
+  .g-app .g-deck .g-phr .g-btn.tiny { padding: 1px 4px; font-size: 9.5px; }
+  .g-app .g-mixer { align-content: center; }
+  .g-app .g-mixer .g-led { height: 46px; }
+  .g-app .g-mixer > * { flex: 0 1 auto; }
+  .g-app .g-mixer .g-xf { min-width: 200px; }
+}
