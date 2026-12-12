@@ -1347,3 +1347,12 @@ body { background: var(--bg); }
   /* the settings panel scrolls inside the window instead of running past the bottom edge */
   .g-app .g-settings, .g-app [class*="settings"] { max-height: 82vh; overflow: auto; }
 }
+
+/* the settings panel scrolls inside the window: nothing runs past the bottom edge */
+@media (min-width: 1000px) {
+  .g-app .g-set-bg { padding: 3vh 0; align-items: flex-start; overflow: auto; }
+  .g-app .g-set { max-height: 92vh; overflow: auto; }
+}
+
+/* the settings panel is a modal over the whole shell, library included */
+.g-app .g-set-bg { position: fixed !important; inset: 0 !important; z-index: 200 !important; }
