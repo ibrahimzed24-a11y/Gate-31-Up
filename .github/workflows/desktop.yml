@@ -18,6 +18,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # the app stamps itself with the commit it was built from, so the version a user quotes is the one they run
+      - name: stamp the build
+        shell: bash
+        run: node -e "const v=require('./package.json').version; require('fs').writeFileSync('.gate31-sha', v+'+'+process.env.GITHUB_SHA.slice(0,7))"
       - run: npm run export:electron
       - run: npx electron-builder --publish never
         env:
