@@ -1255,3 +1255,46 @@ body { background: var(--bg); }
   }
   .g-app > .g-lower .g-panel.g-lib.open .g-libbody { max-height: calc(34vh - 36px); overflow: auto; }
 }
+
+/* ---- library drawer, done properly: absolute inside the app so the decks never shrink ---- */
+@media (min-width: 1000px) {
+  .g-app { position: relative; }
+  .g-app > .g-lower { display: block; flex: 0 0 auto; }
+  .g-app > .g-lower .g-panel.g-lib {
+    max-height: 34px; overflow: hidden; transition: none;
+  }
+  .g-app > .g-lower .g-panel.g-lib.open {
+    position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 40;
+    height: auto; max-height: 40vh; overflow: hidden;
+    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.6);
+    background: #12161B; border: 1px solid var(--line-strong);
+  }
+  .g-app > .g-lower .g-panel.g-lib.open .g-libbody { max-height: calc(40vh - 40px); overflow: auto; }
+  .g-app > .g-lower .g-panel.g-lib .g-list { min-height: 0; }
+  /* with a short list the pane is short: no field of nothing under one track */
+  .g-app > .g-lower .g-panel.g-lib.open .g-libmain { padding-bottom: 4px; }
+}
+
+/* the library is a direct child of the app: drawer rules on that selector */
+@media (min-width: 1000px) {
+  .g-app > .g-panel.g-lib { max-height: 34px; overflow: hidden; position: static; }
+  .g-app > .g-panel.g-lib.open {
+    position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 40;
+    height: auto; max-height: 42vh; overflow: hidden;
+    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.6);
+    background: #12161B; border: 1px solid var(--line-strong);
+  }
+  .g-app > .g-panel.g-lib.open .g-libbody { max-height: calc(42vh - 40px); overflow: auto; }
+}
+
+/* the lower wrapper stops taking part in layout, so the drawer cannot squeeze the decks */
+@media (min-width: 1000px) {
+  .g-app > .g-lower { display: contents; }
+  .g-app .g-panel.g-lib { max-height: 32px; overflow: hidden; }
+  .g-app .g-panel.g-lib.open {
+    position: fixed; left: 10px; right: 10px; bottom: 8px; top: auto; height: 42vh; max-height: 42vh;
+    z-index: 60; overflow: hidden; background: #12161B; border: 1px solid var(--line-strong);
+    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.6);
+  }
+  .g-app .g-panel.g-lib.open .g-libbody { height: calc(42vh - 38px); overflow: auto; }
+}

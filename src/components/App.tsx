@@ -319,7 +319,7 @@ export function App() {
     const [bkAudio, setBkAudio] = useState(false); const [bkMsg, setBkMsg] = useState('');
     const [items, setItems] = useState<Item[]>([]); const [playlists, setPlaylists] = useState<string[]>(['Library']); const [pl, setPl] = useState('Library');
     const [newCrate, setNewCrate] = useState('');
-    const [libOpen, setLibOpen] = useState(true); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
+    const [libOpen, setLibOpen] = useState(false); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
     const [theme, setTheme] = useState<Theme>('light'); const [dv, setDv] = useState(0);
     const [mode, setMode] = useState<'live' | 'studio'>('live');
