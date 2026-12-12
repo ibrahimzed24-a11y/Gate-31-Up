@@ -75,7 +75,10 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
             zc.clearRect(0, 0, z.width, z.height); oc.clearRect(0, 0, o.width, o.height);
             if (!d || !m) return;
             const pp = d.pos(), hi = m.hi, span = view.current.span, W = z.width, H = z.height, mid = H / 2;
-            if (view.current.follow) view.current.center = pp; view.current.center = Math.max(0, Math.min(m.duration, view.current.center));
+            if (view.current.follow) view.current.center = pp;
+            // the view window never shows time before the track starts or past its end: at 0:00 the playhead sits at
+            // the left edge and the whole strip is music, instead of half a strip of nothing.
+            { const half = span / 2, lo = Math.min(half, m.duration / 2), hi = Math.max(m.duration - half, m.duration / 2); view.current.center = Math.max(lo, Math.min(hi, view.current.center)); }
             const p = view.current.center, phx = ((pp - p) / span + 0.5) * W;
             // labelled sections, drawn from the same phrase map the planner uses: nothing is shown for a track the
             // analysis could not map, and the bar numbers are drawn on top of this so they stay readable.
@@ -159,7 +162,7 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
     const seek = (e: React.PointerEvent) => { const d = deck(); if (!d || !d.meta) return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); d.seek(((e.clientX - r.left) / r.width) * d.meta.duration); };
     const ptrs = useRef(new Map<number, { x: number }>());
     const zMoved = useRef(0); const pinch = useRef<{ d: number; span: number } | null>(null);
-    const manual = (sec: number) => { const d = deck(); if (!d || !d.meta) return; const v = view.current; if (v.follow) { v.follow = false; v.center = d.pos(); setFollowUi(false); } v.center = Math.max(0, Math.min(d.meta.duration, v.center + sec)); };
+    const manual = (sec: number) => { const d = deck(); if (!d || !d.meta) return; const v = view.current; if (v.follow) { v.follow = false; v.center = d.pos(); setFollowUi(false); } { const half = v.span / 2, lo = Math.min(half, d.meta.duration / 2), hi = Math.max(d.meta.duration - half, d.meta.duration / 2); v.center = Math.max(lo, Math.min(hi, v.center + sec)); } };
     const zoomBy = (f: number) => { const v = view.current; v.span = Math.max(1.5, Math.min(90, v.span * f)); };
     useEffect(() => {
         const el = zoom.current; if (!el) return;
