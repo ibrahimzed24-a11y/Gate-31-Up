@@ -939,362 +939,121 @@ body { background: var(--bg); }
 .g-app:has(.g-steps) { padding-bottom: 96px; }
 @media (max-width: 1000px) { .g-app:has(.g-steps) { padding-bottom: 124px; } }
 
+
 /* ============================================================================
-   Dark shell. Default theme from here on: near-black surfaces, hairline edges,
-   colour carrying meaning, one screen at 1280x800 with no page scroll.
-   Tokens are kept as variables so a light theme can be built on the same names.
+   Dark shell — the product surface. One block, no override passes.
+   Tokens are variables so a light theme can be rebuilt on the same names.
    ========================================================================== */
 :root, :root[data-theme="light"], :root[data-theme="dark"], :root[data-theme="system"] {
-  --bg: #0E1013;          /* app base */
-  --bg2: #16191E;         /* panel */
-  --hi: #1F242B;          /* raised control */
-  --sh: #070809;          /* recess */
-  --ink: #F2F5FA;         /* primary text */
-  --ink2: #8A93A3;        /* secondary text, labels */
-  --accent: #4FC8F0;      /* active, playing, selected: one job */
-  --wave: #DCE6FA;
-  --btnink: #F2F5FA;
-  --onacc: #0B1016;
-  --inset: #101317;
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.13);
-  --panel: #16191E;
-  --raise: #1F242B;
-  --warn: #E8A13A;
-  --bad: #E2557B;
-  --ok: #35C08A;
-  --radius: 10px;
-  --gap: 10px;
+  --bg: #0E1013; --panel: #16191E; --raise: #1F242B; --recess: #0B0E12;
+  --ink: #F2F5FA; --ink2: #8A93A3; --accent: #4FC8F0; --onacc: #0B1016;
+  --wave: #DCE6FA; --btnink: #F2F5FA; --inset: #101317; --hi: #1F242B; --sh: #070809; --bg2: #16191E;
+  --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
+  --warn: #E8A13A; --bad: #E2557B; --ok: #35C08A;
+  --r: 10px; --g: 8px;
 }
-
-/* surfaces: flat panels with a hairline edge, no neumorphic shadow */
-.g-app { background: var(--bg); color: var(--ink); font: 13px/1.35 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; padding: 10px 12px; }
-.g-app .g-panel, .g-app .g-deck, .g-app .g-mixer, .g-app .g-wave, .g-app .g-lib, .g-app .g-pads {
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none;
+.g-app { background: var(--bg); color: var(--ink); font: 13px/1.35 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.g-app .g-panel, .g-app .g-deck, .g-app .g-mixer, .g-app .g-wave, .g-app .g-lib, .g-app .g-pads, .g-app .g-livestrip {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: none;
 }
-.g-app .g-ptitle, .g-app .g-klabel { color: var(--ink2); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
-.g-app .g-deck { padding: 8px 10px; }
-.g-app .g-panel { padding: 8px 10px; }
-.g-app .g-wave { padding: 6px; }
-
-/* controls: flat, hairline, unmistakable lit state */
-.g-app .g-btn, .g-app button.g-btn, .g-app select, .g-app .g-in {
-  background: var(--raise); color: var(--btnink); border: 1px solid var(--line-strong); border-radius: 8px;
-  box-shadow: none; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+.g-app .g-ptitle, .g-app .g-klabel { color: var(--ink2); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.g-app .g-btn, .g-app select, .g-app .g-in {
+  background: var(--raise); color: var(--btnink); border: 1px solid var(--line2); border-radius: 8px;
+  box-shadow: none; font-size: 11px; font-weight: 600;
 }
-.g-app .g-btn:hover, .g-app select:hover { border-color: rgba(255,255,255,0.22); }
-.g-app .g-btn.on, .g-app .g-btn[aria-selected="true"], .g-app .g-btn.play.on {
-  background: var(--accent); color: var(--onacc); border-color: var(--accent);
-}
-.g-app .g-btn.big { font-size: 12px; padding: 9px 14px; border-radius: 9px; }
-.g-app .g-btn.cue.set, .g-app .g-btn.cue.c0.set { background: #ff5470; border-color: #ff5470; color: #fff; }
-.g-app .g-btn.cue.c1.set { background: #ffb020; border-color: #ffb020; color: #14161a; }
-.g-app .g-btn.cue.c2.set { background: #34d399; border-color: #34d399; color: #0E1013; }
-.g-app .g-btn.cue.c3.set { background: var(--accent); border-color: var(--accent); color: var(--onacc); }
-.g-app .g-switch { background: #262C35; border: 1px solid var(--line-strong); box-shadow: none; }
+.g-app .g-btn.on, .g-app .g-btn[aria-selected="true"], .g-app .g-btn.play.on { background: var(--accent); color: var(--onacc); border-color: var(--accent); }
+.g-app .g-switch { background: #262C35; border: 1px solid var(--line2); box-shadow: none; }
 .g-app .g-switch.on { background: var(--accent); border-color: var(--accent); }
 .g-app .g-switch i { background: #0E1013; box-shadow: none; }
 .g-app input[type="range"] { accent-color: var(--accent); }
+.g-app .g-status { background: #12161B; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; min-height: 26px; margin: 4px 0; font-size: 11.5px; }
+.g-app .g-wave { background: var(--recess); padding: 5px; }
+.g-app .g-zoom { height: 104px; width: 100%; display: block; }
+.g-app .g-over { height: 22px; width: 100%; display: block; margin-top: 4px; cursor: pointer; }
+.g-app .g-brand h1 { font-size: 20px; }
 
-/* the status line is a strip, not a floating card */
-.g-app .g-status { background: #12161B; border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 6px 10px; min-height: 28px; margin: 6px 0; }
-.g-app .g-status.g-update { border-color: var(--warn); }
+/* unloaded deck: a deliberate empty state, not a void */
+.g-app .g-deck[data-empty="1"] .g-title { background: repeating-linear-gradient(135deg,#12161B 0 8px,#101419 8px 16px); border: 1px dashed var(--line2); border-radius: 8px; padding: 8px; justify-content: center; }
+.g-app .g-deck[data-empty="1"] .g-title .g-name { color: var(--ink2); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.g-app .g-waverow[data-empty="1"] { position: relative; background: repeating-linear-gradient(135deg,#12161B 0 8px,#101419 8px 16px); border: 1px dashed var(--line2); border-radius: 8px; }
+.g-app .g-waverow[data-empty="1"]::after { content: "no track loaded"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink2); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
 
-/* waveform: the hero, band-coloured trace on a dark bed */
-.g-app .g-wave { background: #0B0E12; border-color: var(--line); }
-.g-app .g-zoom { height: var(--wave-h, 140px); }
-.g-app .g-over { height: 26px; margin-top: 4px; }
-
-/* ---- one screen: two decks side by side, their waveforms under them, mixer across the bottom ---- */
+/* ---- one screen ---- */
 @media (min-width: 1000px) {
-  .g-app { height: 100vh; overflow: hidden; display: flex; flex-direction: column; gap: var(--gap); }
-  .g-app > .g-decks { flex: 1 1 auto; min-height: 0; }
-  .g-app > .g-panel.g-lib { flex: 0 0 auto; }
-  .g-app > .g-lower { display: none; }
-  .g-app .g-decks {
-    display: grid; gap: var(--gap); margin: 0; min-height: 0;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
-    grid-template-areas: "da db" "wa wb" "mx mx";
-  }
-  .g-app .g-decks > .g-deck:nth-of-type(1) { grid-area: da; }
-  .g-app .g-decks > .g-deck:nth-of-type(2) { grid-area: db; }
-  .g-app .g-decks > .g-waverow:nth-of-type(1) { grid-area: wa; }
-  .g-app .g-decks > .g-waverow:nth-of-type(2) { grid-area: wb; }
-  .g-app .g-decks > .g-mixer { grid-area: mx; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px; }
-  .g-app .g-decks > .g-mixer > .g-ptitle { display: none; }
-  .g-app .g-mixer .g-xf { flex: 1 1 240px; }
-  .g-app .g-deck > .g-transport .g-btn.big { flex: 0 1 96px; padding: 7px 10px; }
-  .g-app .g-waverow { min-width: 0; }
-  .g-app .g-lower { min-height: 0; overflow: hidden; }
-  .g-app .g-panel.g-lib { max-height: 34vh; display: flex; flex-direction: column; min-height: 0; }
-  .g-app .g-libbody { min-height: 0; overflow: auto; }
-  .g-app .g-libbody { grid-template-columns: 150px minmax(0, 1fr); }
-  /* the vertical splitter belongs to the stacked layout */
-  .g-app .g-decks > [aria-label="Resize waveform height"], .g-app .g-decks > .g-splitter { display: none; }
-}
-
-/* an unloaded deck is a deliberate empty state, not a white void */
-.g-app .g-deck .g-empty-deck, .g-app .g-deck button.g-load-empty {
-  width: 100%; min-height: 96px; display: flex; align-items: center; justify-content: center;
-  background: repeating-linear-gradient(135deg, #12161B 0 8px, #101419 8px 16px);
-  border: 1px dashed var(--line-strong); color: var(--ink2); border-radius: 9px;
-  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
-}
-
-/* an unloaded deck: the title row becomes the empty state, dashed and centred, so a blank deck reads as empty */
-.g-app .g-deck .g-title { border-radius: 8px; }
-.g-app .g-deck[data-empty="1"] .g-title { background: repeating-linear-gradient(135deg, #12161B 0 8px, #101419 8px 16px); border: 1px dashed var(--line-strong); padding: 10px; justify-content: center; }
-.g-app .g-deck[data-empty="1"] .g-title .g-name { color: var(--ink2); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
-
-/* ---- density: the deck is a control surface, not a card. Everything the DJ touches fits one screen. ---- */
-@media (min-width: 1000px) {
-  .g-app > .g-top { padding: 2px 0 4px; }
-  .g-app .g-brand h1 { font-size: 20px; }
-  .g-app .g-status { margin: 2px 0; padding: 4px 10px; min-height: 24px; font-size: 11px; }
-  .g-app .g-sync, .g-app .g-auto, .g-app .g-livestrip { gap: 8px; }
-  .g-app .g-deck { padding: 6px 8px; gap: 6px; }
-  .g-app .g-deck .g-jog, .g-app .g-jog { width: 96px; height: 96px; }
-  .g-app .g-hub .g-time { font-size: 18px; }
-  .g-app .g-deck > .g-row { margin: 2px 0; }
-  .g-app .g-deck .g-btn { padding: 5px 9px; font-size: 10.5px; }
-  .g-app .g-deck .g-btn.big { padding: 6px 10px; font-size: 11px; }
-  .g-app .g-knob, .g-app .g-knobsm { transform: scale(0.86); transform-origin: top left; }
-  .g-app .g-deck .g-panel { padding: 5px 7px; }
-  .g-app .g-deck .g-hots .g-btn.cue { width: 40px; height: 34px; }
-  .g-app .g-deck .g-phr .g-btn.tiny { padding: 2px 5px; font-size: 10px; }
-  .g-app .g-waverow { display: flex; align-items: stretch; gap: 6px; }
-  .g-app .g-wtag { width: 14px; font-size: 10px; }
-  .g-app .g-decks { grid-template-rows: minmax(0, auto) auto auto; }
-  .g-app .g-zoom { height: 120px; }
-  .g-app .g-over { height: 22px; }
-  .g-app .g-mixer { padding: 6px 10px; gap: 10px; }
-  .g-app .g-mixer .g-led { height: 60px; }
-  .g-app .g-panel.g-lib { max-height: 26vh; padding: 6px 8px; }
-  .g-app .g-libbody { margin-top: 4px; gap: 8px; }
-  .g-app .g-import .g-btn { padding: 4px 8px; font-size: 10.5px; }
-  .g-app .g-track { padding: 3px 6px; }
-  /* empty deck: label only, no doubled text */
-  .g-app .g-deck[data-empty="1"] .g-title { padding: 8px; min-height: 44px; display: flex; align-items: center; }
-  .g-app .g-deck[data-empty="1"] .g-title > *:not(.g-name) { display: none; }
-  .g-app .g-deck[data-empty="1"] .g-title .g-name { font-size: 10.5px; }
-  /* loaded deck: the section summary sits under the name, not beside it */
-  .g-app .g-deck .g-title { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
-  .g-app .g-deck .g-title .g-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-}
-
-/* keep each deck inside its cell: the surface clips, it never bleeds into the waveform or the mixer */
-@media (min-width: 1000px) {
-  .g-app .g-decks { grid-template-rows: minmax(0, 1fr) auto auto; }
-  .g-app .g-decks > .g-deck { overflow: hidden; min-height: 0; }
-  .g-app .g-deck > .g-row.g-lj { display: none; }
-  .g-app .g-deck .g-jog { width: 84px; height: 84px; }
-  .g-app .g-deck .g-hub .g-time { font-size: 15px; }
-  .g-app .g-deck .g-hots { margin-top: 2px; }
-  .g-app .g-deck .g-hots .g-btn.cue { width: 34px; height: 30px; font-size: 10px; }
-  .g-app .g-deck .g-phr { margin-top: 2px; }
-  .g-app .g-deck .g-phr .g-btn.tiny { padding: 1px 4px; font-size: 9.5px; }
-  .g-app .g-mixer { align-content: center; }
-  .g-app .g-mixer .g-led { height: 46px; }
-  .g-app .g-mixer > * { flex: 0 1 auto; }
-  .g-app .g-mixer .g-xf { min-width: 200px; }
-}
-
-/* ---- one-screen pass 2: explicit row heights so nothing clips and the library stays visible ---- */
-@media (min-width: 1000px) {
-  .g-app { gap: 8px; padding: 8px 10px; }
-  /* the control strip is one row at desktop width, never two */
-  .g-app .g-livestrip { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; height: 42px; padding: 4px 8px; overflow: hidden; }
-  .g-app .g-livestrip .g-sync { gap: 5px; flex: 0 0 auto; }
+  .g-app { height: 100vh; overflow: hidden; display: flex; flex-direction: column; gap: var(--g); padding: 8px 10px 44px; }
+  .g-app > .g-top, .g-app > .g-status, .g-app > .g-livestrip, .g-app > .g-decktabs { flex: 0 0 auto; }
+  .g-app > .g-lower { display: contents; }           /* the library is placed on its own, below */
+  .g-app .g-livestrip { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 4px 8px; overflow: hidden; }
   .g-app .g-livestrip .g-btn, .g-app .g-livestrip select { padding: 3px 7px; font-size: 10px; }
   .g-app .g-livestrip .g-klabel { font-size: 9px; }
-  /* rows: decks take what is left, then waveform band, then mixer, then the library strip */
-  .g-app .g-decks { grid-template-rows: minmax(0, 1fr) 118px 74px; }
-  .g-app .g-zoom { height: 92px; }
-  .g-app .g-over { height: 20px; }
-  .g-app .g-mixer { padding: 4px 10px; gap: 8px; flex-wrap: nowrap; }
-  .g-app .g-mixer .g-led { height: 40px; }
-  .g-app .g-panel.g-lib { max-height: 138px; }
-  /* the phrase row is redundant now that the waveform carries labelled sections */
-  .g-app .g-deck .g-phr { display: none; }
-  .g-app .g-deck .g-panel { padding: 4px 6px; }
-  .g-app .g-deck .g-panel .g-ptitle, .g-app .g-deck .g-panel .g-klabel { font-size: 9px; }
-  .g-app .g-deck .g-hots { margin-top: 0; }
-  /* an unloaded deck's waveform says so instead of sitting black */
-  .g-app .g-waverow[data-empty="1"] { background: repeating-linear-gradient(135deg, #12161B 0 8px, #101419 8px 16px); border: 1px dashed var(--line-strong); border-radius: 8px; }
-  .g-app .g-waverow[data-empty="1"]::after { content: "no track loaded"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink2); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
-  .g-app .g-waverow { position: relative; }
-}
 
-/* ---- one-screen pass 3: the deck becomes a control surface grid ---- */
-@media (min-width: 1000px) {
-  .g-app .g-livestrip { height: auto; min-height: 40px; max-height: 52px; flex-wrap: nowrap; overflow: hidden; }
+  .g-app > .g-decks {
+    flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 0;
+    display: grid; gap: var(--g);
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr) auto auto;
+    grid-template-areas: "da db" "wa wb" "mx mx";
+  }
+  .g-app > .g-decks > .g-deck:nth-of-type(1) { grid-area: da; }
+  .g-app > .g-decks > .g-deck:nth-of-type(2) { grid-area: db; }
+  .g-app > .g-decks > .g-waverow:nth-of-type(1) { grid-area: wa; }
+  .g-app > .g-decks > .g-waverow:nth-of-type(2) { grid-area: wb; }
+  .g-app > .g-decks > .g-mixer { grid-area: mx; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 3px 10px; height: 74px; overflow: hidden; }
+  .g-app > .g-decks > .g-mixer > .g-ptitle { display: none; }
+  .g-app > .g-decks > [aria-label="Resize waveform height"] { display: none; }
+
+  /* the deck is a control surface */
   .g-app .g-decks > .g-deck {
-    display: grid; align-content: start; gap: 6px;
-    grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto;
-    grid-template-areas:
-      "head head head"
-      "jog  trim trim"
-      "jog  lvl fx"
-      "tport tport tport"
-      "hots hots hots";
+    overflow: hidden; min-height: 0; padding: 5px 7px; gap: 4px;
+    display: grid; align-content: start;
+    grid-template-columns: 96px minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas: "head head head" "jog trim trim" "jog lvl fx" "tport tport tport" "hots hots hots";
   }
   .g-app .g-deck > .g-dhead { grid-area: head; }
   .g-app .g-deck > .g-platwrap { grid-area: jog; align-self: start; }
-  .g-app .g-deck > .g-transport { grid-area: tport; justify-content: flex-start; gap: 4px; margin: 0; }
-  .g-app .g-deck > .g-transport .g-btn.big { flex: 1 1 0; padding: 5px 4px; font-size: 10px; }
-  .g-app .g-deck > .g-row.g-hots { grid-area: hots; }
-  .g-app .g-deck > .g-panel:nth-of-type(1) { grid-area: trim; }
-  .g-app .g-deck > .g-panel:nth-of-type(2) { grid-area: lvl; }
-  .g-app .g-deck > .g-panel:nth-of-type(3) { grid-area: fx; }
-  .g-app .g-deck .g-plat { width: 96px; height: 96px; }
-  .g-app .g-deck .g-panel { min-height: 0; }
-  .g-app .g-deck .g-panel .g-ptitle { margin: 0 0 2px; }
-  .g-app .g-deck .g-hots .g-btn.cue { height: 28px; }
-  .g-app .g-deck .g-fader input, .g-app .g-deck .g-knob { max-height: 74px; }
-}
-
-/* transport spans the deck, the strip breathes, the library is a pane that opens and closes */
-@media (min-width: 1000px) {
-  .g-app .g-livestrip { max-height: none; height: auto; }
-  .g-app .g-deck > .g-transport { grid-area: tport; }
-  .g-app .g-deck > .g-transport .g-btn.big { flex: 1 1 0; padding: 6px 8px; font-size: 11px; }
-  .g-app .g-panel.g-lib { max-height: 34px; overflow: hidden; transition: max-height 120ms ease; }
-  .g-app .g-panel.g-lib.open { max-height: 30vh; }
-  .g-app .g-panel.g-lib .g-libhead { cursor: pointer; }
-  .g-app .g-panel.g-lib .g-libbody { overflow: auto; }
-}
-
-/* ---- one-screen pass 4: measured heights, everything visible at 1280x800 ---- */
-@media (min-width: 1000px) {
-  .g-app .g-deck { padding: 5px 7px; gap: 4px; }
-  .g-app .g-deck > .g-dhead { padding: 0 0 2px; }
-  .g-app .g-deck .g-plat { width: 82px; height: 82px; }
+  .g-app .g-deck > .g-transport { grid-area: tport; margin: 0; gap: 4px; }
+  .g-app .g-deck > .g-transport .g-btn.big { flex: 1 1 0; padding: 5px 8px; font-size: 11px; }
+  .g-app .g-deck > .g-hots { grid-area: hots; margin: 0; }
+  .g-app .g-deck > .g-trim { grid-area: trim; }
+  .g-app .g-deck > .g-pf { grid-area: lvl; }
+  .g-app .g-deck > .g-pfx { grid-area: fx; }
+  .g-app .g-deck { grid-template-rows: auto auto auto auto auto; }
+  .g-app .g-deck .g-plat { width: 88px; height: 88px; }
   .g-app .g-deck .g-hub .g-time { font-size: 14px; }
-  .g-app .g-deck .g-panel { height: 92px; overflow: hidden; }
-  .g-app .g-deck > .g-transport .g-btn.big { padding: 4px 6px; font-size: 10.5px; }
-  .g-app .g-deck .g-hots .g-btn.cue { height: 26px; }
-  .g-app .g-livestrip { padding: 3px 8px; gap: 8px; }
-  .g-app .g-livestrip .g-btn, .g-app .g-livestrip select { padding: 2px 6px; }
-  .g-app .g-decks { grid-template-rows: minmax(0, 1fr) 112px 68px; }
-  .g-app .g-zoom { height: 86px; }
-  .g-app .g-mixer { height: 68px; padding: 3px 8px; gap: 6px; align-content: center; }
-  .g-app .g-mixer .g-klabel { font-size: 9px; }
-  .g-app .g-mixer .g-led { height: 34px; }
-  .g-app .g-panel.g-lib { max-height: 32px; }
-  .g-app .g-panel.g-lib.open { max-height: 26vh; }
+  .g-app .g-deck .g-panel { padding: 4px 6px; min-height: 0; }
+  .g-app .g-deck .g-panel .g-ptitle { font-size: 9px; margin-bottom: 2px; }
+  .g-app .g-deck .g-phr { display: none; }            /* sections are labelled on the waveform now */
+  .g-app .g-deck .g-hots .g-btn.cue { height: 26px; width: 34px; font-size: 10px; }
+  .g-app .g-deck .g-lj { display: none; }
+
+  /* library: a drawer pinned to the bottom, over the surface, never resizing the decks */
+  .g-app .g-panel.g-lib { position: fixed; left: 10px; right: 10px; bottom: 8px; z-index: 60; height: 30px; max-height: 30px; overflow: hidden; background: #12161B; border: 1px solid var(--line2); }
+  .g-app .g-panel.g-lib.open { height: 42vh; max-height: 42vh; box-shadow: 0 -12px 36px rgba(0,0,0,.6); }
+  .g-app .g-panel.g-lib .g-libhead { cursor: pointer; }
+  .g-app .g-panel.g-lib .g-libbody { height: calc(42vh - 40px); overflow: auto; grid-template-columns: 150px minmax(0,1fr); }
 }
 
-/* ---- one-screen pass 5: density by scale, not by clipping ---- */
+
+/* ---- clipping pass: the rows that were cut now fit their box ---- */
 @media (min-width: 1000px) {
-  .g-app .g-deck .g-panel { height: auto; overflow: visible; }
-  .g-app > .g-decks { zoom: 0.84; }
-  .g-app .g-decks { grid-template-rows: auto auto auto; }
-  .g-app .g-mixer { height: auto; }
-  .g-app .g-panel.g-lib { max-height: 32px; }
-  .g-app .g-panel.g-lib.open { max-height: 24vh; }
+  .g-app .g-deck > .g-dhead { max-height: 40px; overflow: hidden; }
+  .g-app .g-deck .g-title { min-width: 0; overflow: hidden; }
+  .g-app .g-deck .g-title .g-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g-app .g-deck .g-title .g-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g-app .g-deck .g-title .g-sec { display: none; }
+  .g-app .g-waverow .g-zoom { height: 96px; }
+  .g-app > .g-decks > .g-mixer { height: 76px; padding: 2px 10px; }
+  .g-app .g-panel.g-lib { height: 32px; max-height: 32px; bottom: 6px; }
+  .g-app .g-panel.g-lib .g-libhead { height: 30px; max-height: 30px; flex-wrap: nowrap; overflow: hidden; align-items: center; gap: 8px; }
+  .g-app .g-panel.g-lib .g-libhead .g-ptitle { font-size: 10px; letter-spacing: .16em; margin: 0; }
+  .g-app .g-panel.g-lib .g-libhead .g-count { font-size: 10px; }
+  .g-app { padding-bottom: 42px; }
 }
 
-/* ---- one-screen pass 6: leave room for the library bar, tighten the trim panel ---- */
+/* ---- deck rows get real heights so the header can never be squeezed ---- */
 @media (min-width: 1000px) {
-  .g-app > .g-decks { zoom: 0.79; }
-  .g-app .g-deck .g-panel:nth-of-type(1) { min-height: 0; }
-  .g-app .g-panel.g-lib { max-height: 30px; }
-}
-
-/* ---- one-screen pass 7: the library bar is always visible; the waveform gets the saved room ---- */
-@media (min-width: 1000px) {
-  .g-app > .g-decks { zoom: 0.75; }
-  .g-app .g-zoom { height: 104px; }
-  .g-app .g-mixer { padding: 2px 8px; }
-  .g-app .g-panel.g-lib { max-height: 30px; border-color: var(--line-strong); }
-  .g-app .g-panel.g-lib.open { max-height: 26vh; }
-}
-
-/* ---- one-screen pass 8: the library is a drawer pinned to the bottom, always reachable ---- */
-@media (min-width: 1000px) {
-  .g-app { padding-bottom: 40px; }
-  .g-app .g-panel.g-lib {
-    position: fixed; left: 10px; right: 10px; bottom: 6px; z-index: 40;
-    max-height: 30px; overflow: hidden; background: #12161B; border: 1px solid var(--line-strong);
-    box-shadow: 0 -8px 24px rgba(0,0,0,.45);
-  }
-  .g-app .g-panel.g-lib.open { max-height: 34vh; }
-  .g-app .g-panel.g-lib .g-libbody { max-height: calc(34vh - 34px); overflow: auto; }
-}
-
-/* ---- one-screen pass 9: library back in flow, decks scaled to leave it room ---- */
-@media (min-width: 1000px) {
-  .g-app { padding-bottom: 10px; }
-  .g-app .g-panel.g-lib { position: static; box-shadow: none; max-height: 96px; overflow: hidden; }
-  .g-app .g-panel.g-lib.open { max-height: 30vh; }
-  .g-app > .g-decks { zoom: 0.70; }
-}
-
-/* the deck area clips to its own box so the rows below it (mixer, library) always get their space */
-@media (min-width: 1000px) {
-  .g-app > .g-decks { overflow: hidden; min-height: 0; }
-  .g-app .g-decks { grid-template-rows: minmax(0, 1fr) auto auto; }
-  .g-app > .g-decks { zoom: 0.74; }
-}
-
-/* the lower row holds the library: show it, sized, instead of hiding it */
-@media (min-width: 1000px) {
-  .g-app > .g-lower { display: flex; flex: 0 0 auto; min-height: 0; gap: 8px; }
-  .g-app > .g-lower .g-panel.g-lib { flex: 1 1 auto; max-height: 120px; }
-  .g-app > .g-lower .g-panel.g-lib.open { max-height: 30vh; }
-}
-
-/* open library is a drawer over the surface; closed it is a bar in the flow, so the decks never shrink */
-@media (min-width: 1000px) {
-  .g-app > .g-lower .g-panel.g-lib { max-height: 34px; overflow: hidden; }
-  .g-app > .g-lower .g-panel.g-lib.open {
-    position: fixed; left: 10px; right: 10px; bottom: 8px; z-index: 40;
-    max-height: 34vh; box-shadow: 0 -10px 30px rgba(0,0,0,.55); background: #12161B;
-  }
-  .g-app > .g-lower .g-panel.g-lib.open .g-libbody { max-height: calc(34vh - 36px); overflow: auto; }
-}
-
-/* ---- library drawer, done properly: absolute inside the app so the decks never shrink ---- */
-@media (min-width: 1000px) {
-  .g-app { position: relative; }
-  .g-app > .g-lower { display: block; flex: 0 0 auto; }
-  .g-app > .g-lower .g-panel.g-lib {
-    max-height: 34px; overflow: hidden; transition: none;
-  }
-  .g-app > .g-lower .g-panel.g-lib.open {
-    position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 40;
-    height: auto; max-height: 40vh; overflow: hidden;
-    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.6);
-    background: #12161B; border: 1px solid var(--line-strong);
-  }
-  .g-app > .g-lower .g-panel.g-lib.open .g-libbody { max-height: calc(40vh - 40px); overflow: auto; }
-  .g-app > .g-lower .g-panel.g-lib .g-list { min-height: 0; }
-  /* with a short list the pane is short: no field of nothing under one track */
-  .g-app > .g-lower .g-panel.g-lib.open .g-libmain { padding-bottom: 4px; }
-}
-
-/* the library is a direct child of the app: drawer rules on that selector */
-@media (min-width: 1000px) {
-  .g-app > .g-panel.g-lib { max-height: 34px; overflow: hidden; position: static; }
-  .g-app > .g-panel.g-lib.open {
-    position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 40;
-    height: auto; max-height: 42vh; overflow: hidden;
-    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.6);
-    background: #12161B; border: 1px solid var(--line-strong);
-  }
-  .g-app > .g-panel.g-lib.open .g-libbody { max-height: calc(42vh - 40px); overflow: auto; }
-}
-
-/* the lower wrapper stops taking part in layout, so the drawer cannot squeeze the decks */
-@media (min-width: 1000px) {
-  .g-app > .g-lower { display: contents; }
-  .g-app .g-panel.g-lib { max-height: 32px; overflow: hidden; }
-  .g-app .g-panel.g-lib.open {
-    position: fixed; left: 10px; right: 10px; bottom: 8px; top: auto; height: 42vh; max-height: 42vh;
-    z-index: 60; overflow: hidden; background: #12161B; border: 1px solid var(--line-strong);
-    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.6);
-  }
-  .g-app .g-panel.g-lib.open .g-libbody { height: calc(42vh - 38px); overflow: auto; }
+  .g-app .g-deck { grid-template-rows: 36px 54px minmax(0, 1fr) 34px 30px; row-gap: 4px; }
+  .g-app .g-deck > .g-panel { min-height: 0; overflow: hidden; }
+  .g-app .g-deck > .g-dhead { height: 36px; max-height: 36px; align-items: center; }
+  .g-app .g-deck > .g-faders { align-self: stretch; }
 }

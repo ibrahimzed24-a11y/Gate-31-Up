@@ -21,7 +21,7 @@ import { keyStyle, ALL_KEYS } from '../engine/keycolor';
 import { GenreChip, GenreFilter, genreKey } from './GenreChip';
 import { CAMELOT_KEYS, keyDeltaSemis, stepCamelot } from '../engine/setkey';
 import { exposeStudioDebug } from './StudioView';
-import { drawBandColumn, computeBands } from '../engine/bands';
+import { drawBandColumn, computeBands, BAND_COLORS } from '../engine/bands';
 import { GRID_VERSION } from '../engine/beatgrid';
 import { ArrangerView } from './ArrangerView';
 import { TapTempo } from '../engine/taptempo';
@@ -115,7 +115,10 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
                 oc.font = `${Math.round(10 * (window.devicePixelRatio || 1))}px sans-serif`; oc.fillText(sn.phase === 'armed' ? `transition ${inv} in ${Math.max(0, sn.secondsToStart).toFixed(1)}s` : `transition ${inv} ${Math.round(sn.progress * 100)}%`, 6, OH - bh - 4); oc.globalAlpha = 1; }
             const lvl = Math.min(1, Math.max(0, mx.gain / 0.9)) ** 0.5; gn = [gn[0] * lvl, gn[1] * lvl, gn[2] * lvl];
             for (let x = 0; x < W; x += 2) { const t = p + ((x / W) - 0.5) * span, i = Math.floor(t * 100); if (i < 0 || i >= hi.length) continue; zc.globalAlpha = x < phx ? 0.55 : 1;
-                if (bd && i < bd.low.length) drawBandColumn(zc, x, 2, mid, mid * 0.95, [bd.low[i], bd.mid[i], bd.high[i]], gn); else { const a = Math.max(1, hi[i] * mid * 0.95); zc.fillRect(x, mid - a, 1.6, a * 2); } }
+                const a = Math.max(1, (hi[i] || 0) * mid * 0.95);
+                let col = ink;
+                if (bd && i < bd.low.length) { const w0 = [bd.low[i] * gn[0], bd.mid[i] * gn[1], bd.high[i] * gn[2]]; col = BAND_COLORS[w0[0] >= w0[1] && w0[0] >= w0[2] ? 0 : (w0[1] >= w0[2] ? 1 : 2)]; }
+                zc.fillStyle = col; zc.fillRect(x, mid - a, 1.8, a * 2); }
             zc.globalAlpha = 1;
             const bl = d.beatLen();
             const ev = m.grid?.beat_events;
@@ -297,7 +300,7 @@ function DeckView({ idx, bump, tick, syncMode, setStatus, saveMeta, onManualTran
             <button type="button" className={'g-btn ghost' + (clr ? ' on' : '')} onClick={() => setClr(!clr)}>clear</button>
             <button type="button" disabled={!m} className={'g-btn ghost' + (gridOpen ? ' on' : '')} aria-expanded={gridOpen} onClick={() => setGridOpen(!gridOpen)} title={m?.grid ? `Beatgrid confidence ${(m.grid.overall_confidence * 100).toFixed(0)}%` : 'Beatgrid'}>grid{m?.grid ? ' ' + (m.grid.overall_confidence * 100).toFixed(0) + '%' : ''}</button></div>
         {gridOpen && m && <div className="g-row g-gridrow" aria-label="Beatgrid editor">{([['half', '÷2', 'Halve the BPM (fix a doubled tempo)'], ['double', '×2', 'Double the BPM (fix a halved tempo)'], ['tap', 'Tap', 'Tap 4 or more times on the beat'], ['bar', 'Bar +1', 'The 1 is on the wrong beat: move the bar line one beat later (tap again for 2, 3). Saved with the track.'], ['first', 'Beat 1 here', 'Set the first beat at the playhead'], ['shift-', '−5ms', 'Move the grid earlier'], ['shift+', '+5ms', 'Move the grid later'], ['reset', 'Reset', 'Back to the analyzer values']] as const).map(([op, t, tip]) => <button type="button" key={op} className="g-btn tiny" title={tip} onClick={() => { const r = d()?.editGrid(op); if (r) setStatus('Deck ' + 'AB'[idx] + ': ' + r); if (op !== 'tap' || (r && !r.startsWith('Tap'))) { saveMeta(m); } f(); }}>{t}</button>)}<button type="button" className="g-btn tiny" title="Match tempo only (never jumps)" disabled={!!engine.lockBpm} onClick={() => { const x = d(); if (!x) return; const r = x.syncTempo(other()); setStatus(r || `Deck ${'AB'[idx]} tempo matched (${x.bpmNow.toFixed(1)} BPM), position untouched`); setTempo((x.rate - 1) * 100); f(); }}>Sync tempo</button><button type="button" className="g-btn tiny" title="Align beats only (never changes tempo)" onClick={() => { const x = d(); if (!x) return; const e0 = x.phaseError(other()); const r = x.syncPhase(other()); setStatus(r || `Deck ${'AB'[idx]} beat aligned (was ${(e0 * 1000).toFixed(0)} ms off), tempo untouched`); f(); }}>Sync phase</button>{m.grid && m.grid.low_confidence_reasons.length > 0 && <small className="g-warn">{m.grid.low_confidence_reasons.join(', ')}</small>}{barOneHint(m.grid) && <small className="g-warn">{barOneHint(m.grid)}</small>}</div>}
-        <div className="g-panel"><span className="g-ptitle">TRIM</span>
+        <div className="g-panel g-trim"><span className="g-ptitle">TRIM</span>
             <div className="g-knobs">
                 <div className="g-kcol"><Knob mid={'AB'[idx] + '.trim'} label="TRIM" min={-12} max={12} value={trim} reset={0} onChange={(v) => { setTrim(v); d()?.setTrim(v); }} fmtv={(v) => db(v) + ' dB'} /></div>
 </div></div>
