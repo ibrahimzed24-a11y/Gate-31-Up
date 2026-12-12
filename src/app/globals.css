@@ -1223,3 +1223,43 @@ body { background: var(--bg); }
   .g-app .g-decks > .g-deck > .g-hots { align-content: start; }
   .g-app .g-decks > .g-deck > .g-faders .g-panel { padding: 5px 8px; }
 }
+
+/* the library is a row of the shell when it is open, so the decks shrink instead of being covered */
+@media (min-width: 1000px) {
+  .g-app .g-panel.g-lib.open {
+    position: static !important; left: auto; right: auto; bottom: auto;
+    height: 30vh !important; max-height: 30vh !important; flex: 0 0 30vh;
+    box-shadow: none;
+  }
+  .g-app .g-panel.g-lib.open .g-libbody { height: calc(30vh - 34px) !important; }
+}
+
+@media (min-width: 1000px) {
+  /* the waveform fills its row instead of drawing a thin band at the top of it */
+  .g-app .g-decks > .g-deck > .g-waverow .g-wave { height: 100% !important; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-zoom { height: 100% !important; min-height: 90px !important; flex: 1 1 auto !important; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-over { height: 18px !important; flex: 0 0 auto !important; }
+
+  /* pads are labels, not layout: they read 1 2 3 4 on both decks */
+  .g-app .g-decks > .g-deck > .g-hots { flex-direction: row !important; }
+
+  /* deck B is the mirror of deck A, so its jog sits on its own outer edge */
+  .g-app .g-decks > .g-deck:nth-of-type(2) {
+    grid-template-areas:
+      "head head head"
+      "wave wave wave"
+      "tport tport tport"
+      "hots hots jog"
+      "trim trim jog"
+      "faders faders faders" !important;
+  }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders { direction: rtl; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders > * { direction: ltr; }
+}
+
+@media (min-width: 1000px) {
+  /* the waveform toolbar keeps its own strip at the base of the wave area, so nothing lands on the transport */
+  .g-app .g-decks > .g-deck > .g-waverow .g-wave { overflow: hidden !important; position: relative; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-wave > *:last-child { flex: 0 0 26px !important; height: 26px !important; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-zoom { height: calc(100% - 28px) !important; min-height: 60px !important; }
+}
