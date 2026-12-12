@@ -601,6 +601,9 @@ export function App() {
     const cmpCrit = (k: SortCrit, a: Item, b: Item) => k === 'key' ? camelotRank(a.meta.camelot) - camelotRank(b.meta.camelot) : k === 'energy' ? energyOf(a.meta) - energyOf(b.meta) : a.meta.bpm - b.meta.bpm;
     const addToCrate = (it: Item, c: string) => { if (!c || inCrate(it, c)) return; it.meta.crates = [...(it.meta.crates || []), c]; setItems((cur) => [...cur]); void persistNew([it]); setStatus(`Added "${it.meta.name}" to crate ${c}.`); };
     const onDrop = (e: React.DragEvent) => { e.preventDefault(); void importFiles(e.dataTransfer.files); };
+    // a file dropped anywhere in the window is a load request, never a navigation: without this a drop on the frame
+    // would replace the app with the file itself
+    useEffect(() => { const stop = (e: DragEvent) => { e.preventDefault(); }; window.addEventListener('dragover', stop); window.addEventListener('drop', stop); return () => { window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop); }; }, []);
     const padNames = ['Kick', 'Snare', 'Clap', 'Hat', 'Horn', 'Siren', 'Laser', 'Riser'];
     const sorted = [...shown].sort((a, b) => { for (const k of sortKeys) { const d = cmpCrit(k, a, b); if (d) return d; } return a.meta.bpm - b.meta.bpm || a.meta.name.localeCompare(b.meta.name); });
     sortedRef.current = sorted;

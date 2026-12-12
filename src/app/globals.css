@@ -1089,3 +1089,10 @@ body { background: var(--bg); }
   .g-app .g-decks > .g-deck > .g-pf { padding-bottom: 3px; }
   .g-app .g-panel.g-lib.open .g-libbody { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent); }
 }
+
+/* the AUTO strip is one row at every size: it may scroll horizontally, never grow into a tall empty band */
+@media (min-width: 1000px) {
+  /* the AUTO strip is two compact rows of controls: it keeps its natural height, never stretches into an empty band */
+  .g-app .g-livestrip { height: auto; flex-wrap: wrap; align-content: flex-start; align-items: center; row-gap: 4px; column-gap: 10px; overflow: visible; }
+  .g-app .g-livestrip > * { flex: 0 0 auto; }
+}

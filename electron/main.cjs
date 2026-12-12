@@ -15,9 +15,11 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 360,
-    minHeight: 600,
-    backgroundColor: '#E8EEF6',
+    // the shell is designed at 1280x800 and the deck panels are the first thing to collapse below it;
+    // the window refuses to go smaller so that state is unreachable
+    minWidth: 1180,
+    minHeight: 800,
+    backgroundColor: '#0E1013',
     title: 'Gate 31',
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -25,6 +27,8 @@ function createWindow() {
   const allow = ['midi', 'midiSysex', 'audioCapture', 'media', 'clipboard-sanitized-write'];
   win.webContents.session.setPermissionRequestHandler((_wc, permission, cb) => cb(allow.includes(permission)));
   win.webContents.session.setPermissionCheckHandler((_wc, permission) => allow.includes(permission));
+  // a file dropped outside the app surface must never navigate the window to file://
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) e.preventDefault(); });
   win.loadURL('app://localhost/');
 }
 
