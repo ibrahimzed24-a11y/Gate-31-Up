@@ -699,7 +699,7 @@ body { background: var(--bg); }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] .g-kchip { background: var(--kbd); color: var(--kid); } }
 .g-tipp.up { top: auto; bottom: calc(100% + 8px); }
 
-.g-hots .g-btn.cue.auto::after { content: 'auto'; display: block; font-size: 8px; line-height: 8px; opacity: .65; }
+.g-hots .g-btn.cue.auto { border-style: dashed; }
 .g-phr .g-klabel { align-self: center; flex: 0 0 auto; }
 .g-note { font-size: 12px; color: var(--ink2); }
 .g-phr .g-note { align-self: center; }
@@ -1171,4 +1171,55 @@ body { background: var(--bg); }
   .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders .g-pf { grid-column: 2; grid-row: 1; }
   .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders .g-pf { grid-column: 1; grid-row: 1; }
   .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders .g-pfx { grid-column: 2; grid-row: 1; }
+}
+
+/* ---- one row, three columns: deck A | mixer | deck B, filling the window ---- */
+@media (min-width: 1000px) {
+  .g-app > .g-decks {
+    display: grid; gap: var(--g); margin: 0; min-height: 0; overflow: hidden;
+    grid-template-columns: minmax(0, 1fr) clamp(236px, 20vw, 320px) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    grid-template-areas: "da mx db" !important;
+  }
+  .g-app > .g-decks > .g-deck:nth-of-type(1) { grid-area: da; }
+  .g-app > .g-decks > .g-deck:nth-of-type(2) { grid-area: db; }
+  .g-app > .g-decks > .g-mixer {
+    grid-area: mx; min-height: 0; overflow: hidden;
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+    gap: 8px; padding: 8px 10px;
+  }
+  .g-app > .g-decks > .g-mixer > .g-ptitle { display: block; }
+  .g-app > .g-decks > .g-mixer .g-xf { margin-top: auto; }
+  .g-app > .g-decks > .g-mixer .g-meterwrap { flex: 0 0 auto; }
+
+  /* the deck card: header, waveform (the largest thing), transport, jog and pads, faders at the base */
+  .g-app .g-decks > .g-deck {
+    grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr) !important;
+    grid-template-areas:
+      "head head head"
+      "wave wave wave"
+      "tport tport tport"
+      "jog hots hots"
+      "jog trim trim"
+      "faders faders faders" !important;
+    grid-template-rows: 34px minmax(0, 1fr) auto auto auto auto !important;
+    row-gap: 5px;
+  }
+  .g-app .g-decks > .g-deck > .g-waverow { grid-area: wave; min-height: 0; display: flex; flex-direction: column; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-wave { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-zoom { height: auto; flex: 1 1 auto; min-height: 72px; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-over { height: 16px; flex: 0 0 auto; }
+  .g-app .g-decks > .g-deck > .g-faders { grid-area: faders; }
+}
+
+/* deck card rows: every row has a height it cannot lose, and the waveform takes all the slack */
+@media (min-width: 1000px) {
+  .g-app .g-decks > .g-deck {
+    grid-template-rows: 34px minmax(0, 1fr) 34px 58px 66px auto;
+    align-content: stretch;
+  }
+  .g-app .g-decks > .g-deck > .g-trim { min-height: 0; overflow: hidden; }
+  .g-app .g-decks > .g-deck > .g-trim .g-knobs { align-items: center; }
+  .g-app .g-decks > .g-deck > .g-hots { align-content: start; }
+  .g-app .g-decks > .g-deck > .g-faders .g-panel { padding: 5px 8px; }
 }
