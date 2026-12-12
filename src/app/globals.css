@@ -944,17 +944,26 @@ body { background: var(--bg); }
    Dark shell — the product surface. One block, no override passes.
    Tokens are variables so a light theme can be rebuilt on the same names.
    ========================================================================== */
-:root, :root[data-theme="light"], :root[data-theme="dark"], :root[data-theme="system"] {
+:root, :root[data-theme="dark"] {
   --bg: #0E1013; --panel: #16191E; --raise: #1F242B; --recess: #0B0E12;
   --ink: #F2F5FA; --ink2: #8A93A3; --accent: #4FC8F0; --onacc: #0B1016;
   --wave: #DCE6FA; --btnink: #F2F5FA; --inset: #101317; --hi: #1F242B; --sh: #070809; --bg2: #16191E;
   --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
   --warn: #E8A13A; --bad: #E2557B; --ok: #35C08A;
-  --r: 10px; --g: 8px;
+  --r: 10px; --g: 8px; --shadow: none; --well: #12161B; --stripe1: #12161B; --stripe2: #101419;
+}
+/* light is its own surface, not a tinted dark: real ink on real paper, hardware controls, no floating cards */
+:root[data-theme="light"] {
+  --bg: #E9EDF3; --panel: #FBFCFE; --raise: #FFFFFF; --recess: #DDE3EC;
+  --ink: #0E141C; --ink2: #4A5563; --accent: #0A6FA6; --onacc: #FFFFFF;
+  --wave: #46566B; --btnink: #0E141C; --inset: #EDF1F6; --hi: #FFFFFF; --sh: #C3CCD8; --bg2: #F3F6FA;
+  --line: rgba(14,20,28,.14); --line2: rgba(14,20,28,.26);
+  --warn: #8A5200; --bad: #A81D45; --ok: #0B6B49;
+  --shadow: 0 1px 0 rgba(14,20,28,.06); --well: #EFF3F8; --stripe1: #E7ECF3; --stripe2: #DEE5EE;
 }
 .g-app { background: var(--bg); color: var(--ink); font: 13px/1.35 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
 .g-app .g-panel, .g-app .g-deck, .g-app .g-mixer, .g-app .g-wave, .g-app .g-lib, .g-app .g-pads, .g-app .g-livestrip {
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow);
 }
 .g-app .g-ptitle, .g-app .g-klabel { color: var(--ink2); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
 .g-app .g-btn, .g-app select, .g-app .g-in {
@@ -962,20 +971,20 @@ body { background: var(--bg); }
   box-shadow: none; font-size: 11px; font-weight: 600;
 }
 .g-app .g-btn.on, .g-app .g-btn[aria-selected="true"], .g-app .g-btn.play.on { background: var(--accent); color: var(--onacc); border-color: var(--accent); }
-.g-app .g-switch { background: #262C35; border: 1px solid var(--line2); box-shadow: none; }
+.g-app .g-switch { background: var(--recess); border: 1px solid var(--line2); box-shadow: none; }
 .g-app .g-switch.on { background: var(--accent); border-color: var(--accent); }
-.g-app .g-switch i { background: #0E1013; box-shadow: none; }
+.g-app .g-switch i { background: var(--panel); box-shadow: none; }
 .g-app input[type="range"] { accent-color: var(--accent); }
-.g-app .g-status { background: #12161B; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; min-height: 26px; margin: 4px 0; font-size: 11.5px; }
+.g-app .g-status { background: var(--well); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; min-height: 26px; margin: 4px 0; font-size: 11.5px; }
 .g-app .g-wave { background: var(--recess); padding: 5px; }
 .g-app .g-zoom { height: 104px; width: 100%; display: block; }
 .g-app .g-over { height: 22px; width: 100%; display: block; margin-top: 4px; cursor: pointer; }
 .g-app .g-brand h1 { font-size: 20px; }
 
 /* unloaded deck: a deliberate empty state, not a void */
-.g-app .g-deck[data-empty="1"] .g-title { background: repeating-linear-gradient(135deg,#12161B 0 8px,#101419 8px 16px); border: 1px dashed var(--line2); border-radius: 8px; padding: 8px; justify-content: center; }
+.g-app .g-deck[data-empty="1"] .g-title { background: repeating-linear-gradient(135deg,var(--stripe1) 0 8px,var(--stripe2) 8px 16px); border: 1px dashed var(--line2); border-radius: 8px; padding: 8px; justify-content: center; }
 .g-app .g-deck[data-empty="1"] .g-title .g-name { color: var(--ink2); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
-.g-app .g-waverow[data-empty="1"] { position: relative; background: repeating-linear-gradient(135deg,#12161B 0 8px,#101419 8px 16px); border: 1px dashed var(--line2); border-radius: 8px; }
+.g-app .g-waverow[data-empty="1"] { position: relative; background: repeating-linear-gradient(135deg,var(--stripe1) 0 8px,var(--stripe2) 8px 16px); border: 1px dashed var(--line2); border-radius: 8px; }
 .g-app .g-waverow[data-empty="1"]::after { content: "no track loaded"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink2); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
 
 /* ---- one screen ---- */
@@ -1027,7 +1036,7 @@ body { background: var(--bg); }
   .g-app .g-deck .g-lj { display: none; }
 
   /* library: a drawer pinned to the bottom, over the surface, never resizing the decks */
-  .g-app .g-panel.g-lib { flex: 0 0 30px; height: 30px; max-height: 30px; overflow: hidden; margin: 0; background: #12161B; border: 1px solid var(--line2); }
+  .g-app .g-panel.g-lib { flex: 0 0 30px; height: 30px; max-height: 30px; overflow: hidden; margin: 0; background: var(--well); border: 1px solid var(--line2); }
   .g-app .g-panel.g-lib.open { position: fixed; left: 10px; right: 10px; bottom: 8px; z-index: 60; height: 31vh; max-height: 31vh; box-shadow: 0 -12px 36px rgba(0,0,0,.6); }
   .g-app .g-panel.g-lib .g-libhead { cursor: pointer; }
   .g-app .g-panel.g-lib .g-libbody { height: calc(31vh - 34px); overflow: auto; grid-template-columns: 150px minmax(0,1fr); }
@@ -1095,4 +1104,71 @@ body { background: var(--bg); }
   /* the AUTO strip is two compact rows of controls: it keeps its natural height, never stretches into an empty band */
   .g-app .g-livestrip { height: auto; flex-wrap: wrap; align-content: flex-start; align-items: center; row-gap: 4px; column-gap: 10px; overflow: visible; }
   .g-app .g-livestrip > * { flex: 0 0 auto; }
+}
+
+/* the empty deck is an invitation, not a void */
+.g-app .g-loadcta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 1px dashed var(--line2); border-radius: 9px; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.g-app .g-loadcta b { font-size: 15px; letter-spacing: .1em; }
+.g-app .g-loadcta span { font-size: 11px; color: var(--ink2); }
+.g-app .g-loadcta:hover { border-color: var(--accent); }
+.g-app .g-loadcta:hover b { color: var(--accent); }
+.g-app .g-deck[data-empty="1"] .g-title .g-name, .g-app .g-deck[data-empty="1"] .g-title .g-meta { display: none; }
+.g-app .g-deck[data-empty="1"] .g-title { background: none; border: 0; padding: 0; justify-content: flex-start; }
+/* light theme details that must not read as a grey form */
+:root[data-theme="light"] .g-app .g-btn, :root[data-theme="light"] .g-app select, :root[data-theme="light"] .g-app .g-in { background: var(--raise); box-shadow: 0 1px 0 rgba(14,20,28,.10); }
+:root[data-theme="light"] .g-app .g-btn.on, :root[data-theme="light"] .g-app .g-btn[aria-selected="true"] { box-shadow: none; }
+:root[data-theme="light"] .g-app .g-wave { background: var(--well); }
+:root[data-theme="light"] .g-app .g-panel .g-ptitle, :root[data-theme="light"] .g-app .g-klabel { color: var(--ink2); }
+
+/* ---- mirrored decks: B is A reflected across the mixer, the centre column is the only thing on the axis ---- */
+@media (min-width: 1000px) {
+  /* A reads outward to inward: jog, name/BPM, EQ, LEVEL, then the mixer */
+  .g-app .g-decks > .g-deck:nth-of-type(1) {
+    grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "head head head" "jog trim trim" "jog fx lvl" "tport tport tport" "hots hots hots";
+  }
+  /* B is the same rows mirrored: mixer, LEVEL, EQ, name/BPM, jog */
+  .g-app .g-decks > .g-deck:nth-of-type(2) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px;
+    grid-template-areas: "head head head" "trim trim jog" "lvl fx jog" "tport tport tport" "hots hots hots";
+  }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-dhead { flex-direction: row-reverse; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-dhead .g-title { align-items: flex-end; text-align: right; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-dhead .g-bpm { flex-direction: row-reverse; }
+  /* every row sits centred inside its own panel on both decks */
+  .g-app .g-decks > .g-deck .g-fr { justify-content: center; }
+  .g-app .g-decks > .g-deck .g-panel { display: flex; flex-direction: column; }
+  .g-app .g-decks > .g-deck .g-panel .g-fr { flex: 1 1 auto; }
+  .g-app .g-decks > .g-deck .g-ptitle { text-align: center; }
+  .g-app .g-decks > .g-deck > .g-hots, .g-app .g-decks > .g-deck > .g-transport { justify-content: center; }
+  /* the cue row mirrors too, so pad 1 sits on the outer edge of each deck */
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-hots { flex-direction: row-reverse; }
+  .g-app .g-decks > .g-deck .g-loadcta { align-items: center; text-align: center; width: 100%; }
+}
+
+/* library messages sit in the library, small and quiet */
+.g-app .g-libhead .g-libmsg { font-size: 11px; color: var(--ink2); margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60ch; }
+
+/* the fader row mirrors by reversing, which keeps the panels their real size */
+@media (min-width: 1000px) {
+  .g-app .g-decks > .g-deck > .g-faders { align-items: stretch; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders { flex-direction: row-reverse; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders { flex-direction: row; }
+}
+/* light: every button keeps readable ink on its own background */
+:root[data-theme="light"] .g-app .g-btn { color: var(--ink); }
+:root[data-theme="light"] .g-app .g-btn.on, :root[data-theme="light"] .g-app .g-btn[aria-selected="true"], :root[data-theme="light"] .g-app .g-btn.play.on { background: var(--accent); color: #FFFFFF; }
+:root[data-theme="light"] .g-app .g-btn.file { color: var(--ink); }
+:root[data-theme="light"] .g-app select { color: var(--ink); }
+:root[data-theme="light"] .g-app .g-switch { background: #C6CFDB; }
+:root[data-theme="light"] .g-app .g-switch.on { background: var(--accent); }
+:root[data-theme="light"] .g-app .g-plat { box-shadow: 0 1px 2px rgba(14,20,28,.12); }
+
+/* the fader row is a 2-column grid: mirror it by swapping the columns, and let the panels size to their controls */
+@media (min-width: 1000px) {
+  .g-app .g-decks > .g-deck > .g-faders { align-items: start; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders .g-pfx { grid-column: 1; grid-row: 1; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders .g-pf { grid-column: 2; grid-row: 1; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders .g-pf { grid-column: 1; grid-row: 1; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders .g-pfx { grid-column: 2; grid-row: 1; }
 }
