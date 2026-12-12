@@ -1263,3 +1263,87 @@ body { background: var(--bg); }
   .g-app .g-decks > .g-deck > .g-waverow .g-wave > *:last-child { flex: 0 0 26px !important; height: 26px !important; }
   .g-app .g-decks > .g-deck > .g-waverow .g-zoom { height: calc(100% - 28px) !important; min-height: 60px !important; }
 }
+
+@media (min-width: 1000px) {
+  /* pads get a real height and trim stays a compact strip */
+  .g-app .g-decks > .g-deck { grid-template-rows: 34px minmax(0, 1fr) 38px 46px 76px auto !important; }
+  /* the fader row mirrors: deck A reads FX then LEVEL, deck B reads LEVEL then FX */
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders { direction: ltr !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders > .g-pfx { grid-column: 1 !important; grid-row: 1 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders > .g-pf { grid-column: 2 !important; grid-row: 1 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders { direction: ltr !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders > .g-pf { grid-column: 1 !important; grid-row: 1 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders > .g-pfx { grid-column: 2 !important; grid-row: 1 !important; }
+  /* the mixer column spreads its controls down the full height */
+  .g-app > .g-decks > .g-mixer { justify-content: space-between !important; }
+  .g-app > .g-decks > .g-mixer .g-meterwrap { flex: 1 1 auto !important; min-height: 0; }
+}
+
+@media (min-width: 1000px) {
+  /* deck B's jog column is the same width as deck A's, so the two cards are exact mirrors */
+  .g-app .g-decks > .g-deck:nth-of-type(2) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 104px !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-platwrap { justify-self: end; }
+  /* the pads row and the trim strip get room to breathe */
+  .g-app .g-decks > .g-deck { grid-template-rows: 34px minmax(0, 1fr) 38px 52px 74px auto !important; }
+}
+
+@media (min-width: 1000px) {
+  /* the mixer column fills its column, with the crossfader where a hand falls */
+  .g-app > .g-decks > .g-mixer { align-self: stretch !important; height: auto !important; }
+  .g-app > .g-decks > .g-mixer .g-xf { margin-top: auto !important; }
+  .g-app > .g-decks > .g-mixer .g-meterwrap { flex: 1 1 auto !important; min-height: 120px; }
+  /* the waveform toolbar rides in the corner of the wave area instead of eating a row above the transport */
+  .g-app .g-decks > .g-deck > .g-waverow .g-wave { position: relative !important; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-wctl {
+    position: absolute !important; right: 4px; top: 2px; z-index: 3; height: 22px !important; flex: 0 0 22px !important;
+    background: color-mix(in srgb, var(--well) 78%, transparent); border-radius: 6px; padding: 0 3px;
+  }
+  .g-app .g-decks > .g-deck > .g-waverow .g-wctl .g-btn { padding: 1px 5px; font-size: 10px; }
+  .g-app .g-decks > .g-deck > .g-waverow .g-zoom { height: calc(100% - 22px) !important; }
+}
+
+@media (min-width: 1000px) {
+  /* the mixer spreads down its column: cue controls at the top, master in the middle, crossfader at the base */
+  .g-app > .g-decks > .g-mixer { justify-content: space-between !important; }
+  .g-app > .g-decks > .g-mixer .g-meterwrap { flex: 0 0 auto !important; min-height: 190px; }
+  .g-app > .g-decks > .g-mixer .g-meterwrap .g-fader input { height: 150px; }
+  .g-app > .g-decks > .g-mixer .g-hp { flex: 0 0 auto !important; }
+}
+
+@media (min-width: 1000px) {
+  /* the open library fits inside the window: no row is cut off at the bottom edge */
+  .g-app { overflow: hidden !important; }
+  .g-app .g-panel.g-lib.open { height: 26vh !important; max-height: 26vh !important; flex: 0 0 26vh !important; }
+  .g-app .g-panel.g-lib.open .g-libbody { height: calc(26vh - 34px) !important; overflow: auto !important; }
+}
+
+@media (min-width: 1000px) {
+  /* trim sits in the fader row with FX and level: three panels, no wide empty strip, mirrored across the mixer */
+  .g-app .g-decks > .g-deck { grid-template-areas:
+      "head head head"
+      "wave wave wave"
+      "tport tport tport"
+      "jog hots hots"
+      "faders faders faders" !important; }
+  .g-app .g-decks > .g-deck > .g-faders { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; align-items: stretch !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders > .g-pfx { grid-column: 1 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders > .g-pf { grid-column: 2 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(1) > .g-faders > .g-trim { grid-column: 3 !important; grid-row: 1 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders > .g-trim { grid-column: 1 !important; grid-row: 1 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders > .g-pf { grid-column: 2 !important; }
+  .g-app .g-decks > .g-deck:nth-of-type(2) > .g-faders > .g-pfx { grid-column: 3 !important; }
+  .g-app .g-decks > .g-deck > .g-faders .g-trim { min-height: 0; }
+  /* the pads row takes the space the trim strip used to hold */
+  .g-app .g-decks > .g-deck { grid-template-rows: 34px minmax(0, 1fr) 40px 74px auto !important; }
+}
+
+@media (min-width: 1000px) {
+  /* the trim knob sits inside its panel instead of being clipped by the top edge */
+  .g-app .g-decks > .g-deck > .g-faders > .g-trim { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 5px 8px 6px; overflow: hidden; }
+  .g-app .g-decks > .g-deck > .g-faders > .g-trim .g-knobs { display: flex; align-items: center; justify-content: center; width: 100%; }
+  .g-app .g-decks > .g-deck > .g-faders > .g-trim .g-knob { width: 34px; height: 34px; }
+  .g-app .g-decks > .g-deck > .g-faders > .g-trim .g-kcol { align-items: center; }
+  .g-app .g-decks > .g-deck > .g-faders { min-height: 104px; }
+  /* the settings panel scrolls inside the window instead of running past the bottom edge */
+  .g-app .g-settings, .g-app [class*="settings"] { max-height: 82vh; overflow: auto; }
+}
