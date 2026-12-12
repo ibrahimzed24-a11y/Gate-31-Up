@@ -1081,3 +1081,11 @@ body { background: var(--bg); }
   .g-app .g-panel.g-lib:not(.open) .g-libhead .g-klabel { color: var(--accent); opacity: 1; }
   .g-app .g-panel.g-lib .g-libhead { padding: 0; }
 }
+
+/* the tempo readout belongs inside its panel, and the open drawer shows there is more list below */
+@media (min-width: 1000px) {
+  .g-app .g-decks > .g-deck > .g-pf .g-fader .g-kval { position: static; display: block; margin-top: 1px; font-size: 9.5px; line-height: 1; }
+  .g-app .g-decks > .g-deck > .g-pf .g-fr { align-items: flex-start; overflow: hidden; }
+  .g-app .g-decks > .g-deck > .g-pf { padding-bottom: 3px; }
+  .g-app .g-panel.g-lib.open .g-libbody { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent); }
+}
