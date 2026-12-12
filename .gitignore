@@ -9,3 +9,6 @@ next-env.d.ts
 out/
 dist-desktop/
 .gate31-sha
+
+# build stamp written at build time, never committed: the app must say the commit it was built from
+.gate31-sha

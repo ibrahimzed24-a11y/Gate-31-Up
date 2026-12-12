@@ -638,7 +638,7 @@ export function App() {
     }, []);
     // a knob or fader you just dragged lets go of the keyboard: arrow keys scroll the page again instead of silently changing the value (Tab still focuses them for keyboard use)
     useEffect(() => { const f = () => { const a = document.activeElement as HTMLElement | null; if (a && a.getAttribute('role') === 'slider' && /g-pp-knob|g-knobsm|g-knobbig|g-vfader/.test(a.className)) a.blur(); }; window.addEventListener('pointerup', f); return () => window.removeEventListener('pointerup', f); }, []);
-    useEffect(() => { document.querySelector('.g-track.sel')?.scrollIntoView({ block: 'nearest' }); }, [selId]);
+    useEffect(() => { if (document.querySelector('.g-panel.g-lib.open')) return; document.querySelector('.g-track.sel')?.scrollIntoView({ block: 'nearest' }); }, [selId]);
     const [mixHelpOpen, setMixHelpOpen] = useState(false); const [setOpen, setSetOpen] = useState(false); const [, mtick] = useState(0);
     useEffect(() => { midi.load(); void midi.init(); const f = () => mtick((x) => x + 1); midi.subs.add(f); const iv = setInterval(() => engine.loops.forEach((l) => l.refresh()), 100); return () => { midi.subs.delete(f); clearInterval(iv); }; }, []);
     const noticeSeen = useRef(false);

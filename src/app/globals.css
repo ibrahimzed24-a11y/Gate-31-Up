@@ -1071,3 +1071,13 @@ body { background: var(--bg); }
   .g-app .g-panel.g-lib.open .g-track .g-tn { line-height: 1.15; }
   .g-app .g-panel.g-lib.open .g-libtools { margin-bottom: 2px; }
 }
+
+/* the closed library bar is a readable, clickable row: label, count, SHOW. No empty strip. */
+@media (min-width: 1000px) {
+  .g-app .g-panel.g-lib:not(.open) { padding: 0 10px; }
+  .g-app .g-panel.g-lib:not(.open) .g-libhead { height: 30px; max-height: 30px; }
+  .g-app .g-panel.g-lib:not(.open) .g-libbody { display: none; }
+  .g-app .g-panel.g-lib:not(.open) .g-libhead .g-ptitle { color: var(--ink2); }
+  .g-app .g-panel.g-lib:not(.open) .g-libhead .g-klabel { color: var(--accent); opacity: 1; }
+  .g-app .g-panel.g-lib .g-libhead { padding: 0; }
+}
