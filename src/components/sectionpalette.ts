@@ -36,4 +36,4 @@ export const SECTION_LABELS: Record<Section, string> = {
 };
 
 /** The wash alpha for the block body; the edge is drawn at full strength. */
-export const SECTION_FILL_ALPHA = 0.18;
+export const SECTION_FILL_ALPHA = 0.22;

@@ -85,14 +85,14 @@ function Wave({ deck, snap, idx }: { deck: () => Deck | null; snap?: () => Trans
             const dpr = window.devicePixelRatio || 1;
             const spans = sectionSpans(m);
             if (spans.length) {
-                zc.font = `bold ${Math.round(9 * dpr)}px sans-serif`;
+                zc.font = `bold ${Math.round(10 * dpr)}px sans-serif`;
                 for (const s2 of spans) {
                     const x1 = ((s2.start - p) / span + 0.5) * W, x2 = ((s2.end - p) / span + 0.5) * W;
                     if (x2 < 0 || x1 > W) continue;
                     const a = Math.max(0, x1), b2 = Math.min(W, x2), col = SECTION_COLORS[s2.section];
                     zc.fillStyle = col; zc.globalAlpha = SECTION_FILL_ALPHA; zc.fillRect(a, 0, b2 - a, H);
                     zc.globalAlpha = 0.95; zc.fillRect(a, 0, Math.max(1, b2 - a), Math.max(2, Math.round(3 * dpr)));
-                    if (b2 - a > 44 * dpr) {
+                    if (b2 - a > 40 * dpr) {
                         const lab = SECTION_LABELS[s2.section], tw = zc.measureText(lab).width;
                         zc.globalAlpha = 0.92; zc.fillRect(a + Math.round(3 * dpr), H - Math.round(15 * dpr), tw + Math.round(8 * dpr), Math.round(13 * dpr));
                         zc.globalAlpha = 1; zc.fillStyle = '#fff'; zc.fillText(lab, a + Math.round(7 * dpr), H - Math.round(4 * dpr));
@@ -318,7 +318,8 @@ export function App() {
     const waveH = layout.waveH ?? 60, libH = layout.liveLibH ?? 0;
     const [bkAudio, setBkAudio] = useState(false); const [bkMsg, setBkMsg] = useState('');
     const [items, setItems] = useState<Item[]>([]); const [playlists, setPlaylists] = useState<string[]>(['Library']); const [pl, setPl] = useState('Library');
-    const [newCrate, setNewCrate] = useState(''); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
+    const [newCrate, setNewCrate] = useState('');
+    const [libOpen, setLibOpen] = useState(true); const [tick, setTick] = useState(0); const [status, setStatus] = useState('');
     const [xf, setXf] = useState(0.5); const [master, setMaster] = useState(0.8); const [syncOn, setSyncOn] = useState(true); const [keyOn, setKeyOn] = useState(true); const [syncKind, setSyncKind] = useState<'full' | 'tempo'>('full'); const [busy, setBusy] = useState('');
     const [theme, setTheme] = useState<Theme>('light'); const [dv, setDv] = useState(0);
     const [mode, setMode] = useState<'live' | 'studio'>('live');
@@ -767,8 +768,8 @@ export function App() {
         <div className="g-decks" data-dv={dv} style={layout.waveH ? { ['--wave-h' as string]: layout.waveH + 'px' } : undefined}>
             <DeckView idx={0} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
             <DeckView idx={1} bump={bump} tick={tick} syncMode={syncMode} setStatus={setStatus} saveMeta={saveMeta} onManualTransport={manualTransport} />
-            <div className="g-waverow"><span className="g-wtag">A</span><Wave idx={0} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[0] : null)} /></div>
-            <div className="g-waverow"><span className="g-wtag">B</span><Wave idx={1} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[1] : null)} /></div>
+            <div className="g-waverow" data-empty={engine.ready && engine.decks[0]?.meta ? "0" : "1"}><span className="g-wtag">A</span><Wave idx={0} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[0] : null)} /></div>
+            <div className="g-waverow" data-empty={engine.ready && engine.decks[1]?.meta ? "0" : "1"}><span className="g-wtag">B</span><Wave idx={1} snap={() => ltRunner.current!.snapshot()} deck={() => (engine.ready ? engine.decks[1] : null)} /></div>
             <Splitter axis="y" inline label="Resize waveform height" value={waveH} min={60} max={320} def={60} onChange={(v) => setL('waveH', v)} />
             <section className="g-mixer"><span className="g-ptitle">MIXER</span>
                 <div className={'g-bpmlock' + (lockOn ? ' on' : '')}><span className="g-klabel">MASTER BPM</span><div className="g-row"><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM down" onClick={() => applyLock(lockOn, Math.max(60, +(lockVal - 0.5).toFixed(1)))}>-</button><input type="number" className="g-in" disabled={lockOn} readOnly={lockOn} min={60} max={200} step={0.1} value={lockVal} aria-label="Master BPM" onChange={(e) => { const v = parseFloat(e.target.value); if (v >= 60 && v <= 200) applyLock(lockOn, v); else setLockVal(isNaN(v) ? 120 : v); }} /><button type="button" className="g-btn tiny" disabled={lockOn} aria-label="BPM up" onClick={() => applyLock(lockOn, Math.min(200, +(lockVal + 0.5).toFixed(1)))}>+</button></div>
@@ -786,7 +787,7 @@ export function App() {
         {guide >= 0 && <p className="g-steps" role="status"><b>{Math.min(guide + 1, 6)}</b><span className="g-gtext"><small>{guide < 6 ? `STEP ${guide + 1} OF 6` : 'DONE'}</small>{guideText[guide]}</span><span className="g-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < guide ? 'done' : i === guide ? 'cur' : ''} />)}</span><button type="button" className="g-x" onClick={endGuide} aria-label="Close guide">Skip guide</button></p>}
         <div className="g-lower nol">
         
-        <section className="g-panel g-lib"><div className="g-libhead"><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span></div>
+        <section className={'g-panel g-lib' + (libOpen ? ' open' : '')}><div className="g-libhead" onClick={() => setLibOpen((v) => !v)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLibOpen((v) => !v); } }} aria-expanded={libOpen} aria-label={libOpen ? 'Collapse the library' : 'Open the library'}><span className="g-ptitle">LIBRARY</span><span className="g-count" aria-label="Track count">{items.length}</span><span className="g-klabel" style={{ marginLeft: 'auto', opacity: 0.7 }}>{libOpen ? 'HIDE' : 'SHOW'}</span></div>
             <div className="g-libbody"><aside className="g-crates"><span className="g-klabel">CRATES</span>
                 <button type="button" className={'g-crate' + (pl === 'Library' ? ' on' : '')} onClick={() => setPl('Library')}>All tracks<b>{items.length}</b></button>
                 {playlists.filter((p) => p !== 'Library').map((p) => <button type="button" key={p} className={'g-crate' + (pl === p ? ' on' : '')} onClick={() => setPl(p)}>{p}<b>{items.filter((x) => inCrate(x, p)).length}</b></button>)}
