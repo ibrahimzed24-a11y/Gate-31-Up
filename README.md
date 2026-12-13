@@ -4,6 +4,10 @@ Browser-based DJ software. Two decks, waveform with beat grid, BPM and key detec
 
 Your audio files stay on your device: they are decoded and analysed in the browser. Tracks downloaded from Suno (MP3/WAV) import like any other file.
 
+## Working in this repo
+Any agent working in this repo must read `AGENTS.md` first: it sets the six stages every change goes through and the design bar this product is judged against.
+The engineering discipline we adopt from open-source skill repositories is vendored under `skills/`; start at `skills/INDEX.md`.
+
 ## Stack
 - Next.js (App Router, TypeScript) on Vercel
 - Web Audio API for the engine (runs in the browser)
